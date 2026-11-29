@@ -6654,7 +6654,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                           width: "100%",
                                           boxSizing: "border-box",
                                         }}
-                                        placeholder="0-100"
+                                        placeholder="+"
                                       />
                                       {remedialPreview && (
                                         <span
