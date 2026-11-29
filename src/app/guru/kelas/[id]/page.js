@@ -6789,7 +6789,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                         width: "100%",
                                         boxSizing: "border-box"
                                       }}
-                                      placeholder="-"
+                                      placeholder="+"
                                       min={0}
                                       max={100}
                                     />

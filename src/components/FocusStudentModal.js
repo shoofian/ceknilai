@@ -446,7 +446,7 @@ export default function FocusStudentModal({
                                         id={`focus-student-grade-${inputIdx}`}
                                         value={currentVal}
                                         disabled={!isSubUnlocked}
-                                        placeholder="-"
+                                        placeholder="+"
                                         onChange={(e) => handleGradeChange(currentFocusStudent.nisn, sub.id, e.target.value)}
                                         onBlur={(e) => handleGradeBlur(currentFocusStudent.nisn, sub.id, e.target.value)}
                                         onWheel={(e) => e.target.blur()}
@@ -524,7 +524,7 @@ export default function FocusStudentModal({
                                 id={`focus-student-grade-${inputIdx}`}
                                 value={currentVal}
                                 disabled={!isColUnlocked}
-                                placeholder="-"
+                                placeholder="+"
                                 onChange={(e) => handleGradeChange(currentFocusStudent.nisn, col.id, e.target.value)}
                                 onBlur={(e) => handleGradeBlur(currentFocusStudent.nisn, col.id, e.target.value)}
                                 onWheel={(e) => e.target.blur()}
