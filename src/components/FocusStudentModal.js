@@ -728,10 +728,12 @@ export default function FocusStudentModal({
                           type="text"
                           inputMode="numeric"
                           pattern="[0-9]*"
+                          size={4}
+                          maxLength={3}
                           id={`focus-student-remedial-${idx}`}
                           value={inputVal}
                           disabled={!isUnlocked}
-                          placeholder={isPengayaan ? "Tes Pengayaan" : "Tes Remedial"}
+                          placeholder="Tes"
                           onChange={(e) => handleRemedialGradeChange(currentFocusStudent.nisn, comp.id, e.target.value)}
                           onBlur={(e) => handleRemedialGradeBlur(currentFocusStudent.nisn, comp.id, e.target.value)}
                           onWheel={(e) => e.target.blur()}
@@ -748,10 +750,10 @@ export default function FocusStudentModal({
                           }}
                           className="form-input"
                           style={{
-                            width: "96px",
+                            width: "75px",
                             textAlign: "center",
                             fontWeight: "700",
-                            fontSize: "0.92rem",
+                            fontSize: "0.95rem",
                             padding: "6px 8px",
                             borderRadius: "6px",
                             border: currentStatus === "failed" ? "2px solid var(--danger)" : currentStatus === "saved" ? "2px solid var(--success)" : "1.5px solid var(--border-color)",

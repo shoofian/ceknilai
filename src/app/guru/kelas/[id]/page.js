@@ -6590,7 +6590,7 @@ function DetailKelasContent({ params: paramsPromise }) {
 
                             return (
                               <td data-label={sub.nama || col.nama} key={sub.id} style={{ textAlign: "center", position: "relative", borderLeft: isFirstInGroup ? "2px solid var(--border-focus)" : undefined }}>
-                                <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", position: "relative", width: isRemedialTableMode && !sub.isPresensi ? "102px" : "80px", gap: isRemedialTableMode && !sub.isPresensi ? "3px" : 0 }}>
+                                <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", position: "relative", width: "80px", gap: isRemedialTableMode && !sub.isPresensi ? "2px" : 0 }}>
                                   {sub.isPresensi ? (
                                     <div 
                                       className="form-input" 
@@ -6616,15 +6616,15 @@ function DetailKelasContent({ params: paramsPromise }) {
                                     </div>
                                   ) : isRemedialTableMode ? (
                                     <>
-                                      <div style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.66rem", fontWeight: "700", lineHeight: 1.1 }}>
+                                      <div style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.64rem", fontWeight: "700", lineHeight: 1.1 }}>
                                         <span style={{ color: isBlank ? "var(--text-muted)" : isPengayaanCell ? "#10b981" : "#ef4444" }}>
-                                          {isBlank ? "Awal: -" : `Awal: ${originalGrade}`}
+                                          {isBlank ? "-" : `Awal ${originalGrade}`}
                                         </span>
                                         <span
                                           style={{
                                             padding: "0 4px",
                                             borderRadius: "4px",
-                                            fontSize: "0.62rem",
+                                            fontSize: "0.6rem",
                                             backgroundColor: isPengayaanCell ? "rgba(16, 185, 129, 0.14)" : "rgba(239, 68, 68, 0.14)",
                                             color: isPengayaanCell ? "#10b981" : "#ef4444",
                                           }}
@@ -6638,6 +6638,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                                         type="text"
                                         inputMode="numeric"
                                         pattern="[0-9]*"
+                                        size={4}
+                                        maxLength={3}
                                         value={remedialInputVal}
                                         onChange={(e) => handleRemedialGradeChange(student.nisn, sub.id, e.target.value)}
                                         onBlur={(e) => handleRemedialGradeBlur(student.nisn, sub.id, e.target.value)}
@@ -6662,7 +6664,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                         className="form-input"
                                         title={isPengayaanCell ? "Ketik nilai tes pengayaan" : "Ketik nilai tes remedial"}
                                         style={{
-                                          padding: "5px 6px",
+                                          padding: "6px 6px",
                                           fontSize: "0.86rem",
                                           fontWeight: "bold",
                                           textAlign: "center",
@@ -6686,18 +6688,18 @@ function DetailKelasContent({ params: paramsPromise }) {
                                           width: "100%",
                                           boxSizing: "border-box",
                                         }}
-                                        placeholder={isPengayaanCell ? "Pengayaan" : "Remedial"}
+                                        placeholder="Tes"
                                       />
                                       {remedialPreview && (
                                         <span
                                           style={{
-                                            fontSize: "0.65rem",
+                                            fontSize: "0.63rem",
                                             fontWeight: "800",
                                             color: remedialPreview.finalVal >= remedialConfig.kkm ? "#10b981" : "#ef4444",
                                             lineHeight: 1.1,
                                           }}
                                         >
-                                          → Akhir: {remedialPreview.finalVal}
+                                          → {remedialPreview.finalVal}
                                         </span>
                                       )}
                                     </>
