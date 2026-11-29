@@ -491,6 +491,7 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [remedialFilterMode, setRemedialFilterMode] = useState("all"); // "all" | "below_kkm" | "has_remedial"
   const [temporaryRemedialScores, setTemporaryRemedialScores] = useState({});
   const [remedialCapDraft, setRemedialCapDraft] = useState(null);
+  const [remedialSettingsOpen, setRemedialSettingsOpen] = useState(false);
 
   // States untuk Fitur Duplikasi Aspek
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
@@ -6019,26 +6020,27 @@ function DetailKelasContent({ params: paramsPromise }) {
 
         {/* Filter Siswa / Mode Penilaian Kelompok & Switch Mode Remedial */}
         {kelas?.siswa?.length > 0 && (
-          <div style={{ padding: "0 24px 14px 24px", display: "flex", flexDirection: "column", gap: "10px", flexShrink: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
-              <div style={{ position: "relative", flex: "1 1 260px", maxWidth: "460px" }}>
-                <span style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", fontSize: "0.85rem", opacity: 0.6, pointerEvents: "none" }}>
+          <div style={{ padding: "0 16px 10px 16px", display: "flex", flexDirection: "column", gap: "8px", flexShrink: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+              <div style={{ position: "relative", flex: "1 1 200px", maxWidth: "460px", minWidth: 0 }}>
+                <span style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", fontSize: "0.82rem", opacity: 0.6, pointerEvents: "none" }}>
                   👥
                 </span>
                 <input
                   type="text"
-                  placeholder="Cari siswa / anggota kelompok (pisahkan koma: ahmad, siti, budi)..."
+                  placeholder="Cari siswa / kelompok (pisah koma)..."
                   value={studentFilterQuery}
                   onChange={(e) => setStudentFilterQuery(e.target.value)}
                   className="form-input"
                   style={{
                     width: "100%",
-                    padding: "7px 28px 7px 32px",
-                    fontSize: "0.85rem",
+                    padding: "6px 26px 6px 30px",
+                    fontSize: "0.82rem",
                     borderRadius: "8px",
                     backgroundColor: studentFilterQuery ? "rgba(59,130,246,0.06)" : "var(--bg-primary)",
                     border: studentFilterQuery ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
-                    transition: "all 0.2s"
+                    transition: "all 0.2s",
+                    boxSizing: "border-box"
                   }}
                 />
                 {studentFilterQuery && (
@@ -6053,7 +6055,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                       background: "none",
                       border: "none",
                       cursor: "pointer",
-                      fontSize: "0.95rem",
+                      fontSize: "0.9rem",
                       color: "var(--text-muted)",
                       padding: "2px 6px"
                     }}
@@ -6064,17 +6066,17 @@ function DetailKelasContent({ params: paramsPromise }) {
                 )}
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", maxWidth: "100%", flex: "0 1 auto" }}>
                 {studentFilterQuery.trim() !== "" && (
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.76rem", color: "var(--text-secondary)" }}>
                     <span>
-                      <strong>{tableDisplayedStudents.length}</strong> / {sortedStudents.length} siswa
+                      <strong>{tableDisplayedStudents.length}</strong>/{sortedStudents.length}
                     </span>
                     <button
                       type="button"
                       onClick={() => setStudentFilterQuery("")}
                       className="btn btn-outline"
-                      style={{ padding: "3px 8px", fontSize: "0.75rem", borderRadius: "6px" }}
+                      style={{ padding: "2px 7px", fontSize: "0.72rem", borderRadius: "6px" }}
                     >
                       Reset
                     </button>
@@ -6089,21 +6091,23 @@ function DetailKelasContent({ params: paramsPromise }) {
                     style={{
                       display: "inline-flex",
                       alignItems: "center",
-                      padding: "3px",
-                      borderRadius: "10px",
+                      padding: "2px",
+                      borderRadius: "8px",
                       backgroundColor: "var(--bg-tertiary)",
                       border: "1px solid var(--border-color)",
-                      gap: "3px",
+                      gap: "2px",
+                      maxWidth: "100%",
+                      boxSizing: "border-box",
                     }}
                   >
                     <button
                       type="button"
                       onClick={() => setGradeTableMode("regular")}
                       style={{
-                        padding: "5px 12px",
-                        borderRadius: "7px",
+                        padding: "5px 10px",
+                        borderRadius: "6px",
                         border: "none",
-                        fontSize: "0.78rem",
+                        fontSize: "0.75rem",
                         fontWeight: "700",
                         cursor: "pointer",
                         backgroundColor: !isRemedialTableMode ? "var(--primary)" : "transparent",
@@ -6112,16 +6116,16 @@ function DetailKelasContent({ params: paramsPromise }) {
                         whiteSpace: "nowrap",
                       }}
                     >
-                      📊 Nilai Reguler
+                      📊 Reguler
                     </button>
                     <button
                       type="button"
                       onClick={() => setGradeTableMode("remedial")}
                       style={{
-                        padding: "5px 12px",
-                        borderRadius: "7px",
+                        padding: "5px 10px",
+                        borderRadius: "6px",
                         border: "none",
-                        fontSize: "0.78rem",
+                        fontSize: "0.75rem",
                         fontWeight: "700",
                         cursor: "pointer",
                         backgroundColor: isRemedialTableMode ? "#8b5cf6" : "transparent",
@@ -6131,137 +6135,169 @@ function DetailKelasContent({ params: paramsPromise }) {
                       }}
                       title="Input nilai tes remedial & pengayaan untuk banyak komponen sekaligus"
                     >
-                      ✨ Mode Remedial / Pengayaan
+                      ✨ Remedial
                     </button>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Remedial Mode Control Bar */}
-            {isRemedialTableMode && (
-              <div
-                className="animate-fade-in"
-                style={{
-                  padding: "10px 14px",
-                  borderRadius: "10px",
-                  backgroundColor: "rgba(139, 92, 246, 0.07)",
-                  border: "1px solid rgba(139, 92, 246, 0.25)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "8px",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
-                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-                    <span style={{ fontSize: "0.76rem", fontWeight: "700", padding: "3px 9px", borderRadius: "999px", backgroundColor: "rgba(239, 68, 68, 0.12)", color: "#ef4444" }}>
-                      KKM: {remedialConfig.kkm}
-                    </span>
+            {/* Compact Remedial Mode Control Bar */}
+            {isRemedialTableMode && (() => {
+              const shortPolicyMap = {
+                max_kkm: "Maks KKM",
+                average: "Rata-rata",
+                max_value: "Tertinggi",
+                actual: "Murni",
+              };
+              const shortPolicy = shortPolicyMap[remedialConfig.remedialPolicy] || "Maks KKM";
 
-                    <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                      <label style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--text-secondary)" }}>Metode:</label>
+              return (
+                <div
+                  className="animate-fade-in"
+                  style={{
+                    padding: "6px 10px",
+                    borderRadius: "8px",
+                    backgroundColor: "rgba(139, 92, 246, 0.07)",
+                    border: "1px solid rgba(139, 92, 246, 0.25)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "6px",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "6px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flex: "1 1 auto", minWidth: 0 }}>
                       <select
-                        value={remedialConfig.remedialPolicy}
-                        disabled={kelas.archived || isLocked}
-                        onChange={(e) => handleUpdateRemedialSchema({ remedialPolicy: e.target.value })}
+                        aria-label="Filter siswa mode remedial"
+                        value={remedialFilterMode}
+                        onChange={(e) => setRemedialFilterMode(e.target.value)}
                         style={{
                           padding: "4px 8px",
-                          fontSize: "0.76rem",
-                          fontWeight: "600",
+                          fontSize: "0.74rem",
+                          fontWeight: "700",
                           borderRadius: "6px",
-                          border: "1px solid var(--border-color)",
+                          border: "1px solid rgba(139, 92, 246, 0.35)",
                           backgroundColor: "var(--bg-secondary)",
                           color: "var(--text-primary)",
+                          maxWidth: "100%",
                         }}
                       >
-                        <option value="max_kkm">Maksimal KKM ({remedialConfig.kkm})</option>
-                        <option value="average">Rata-rata (Awal + Tes / 2)</option>
-                        <option value="max_value">Nilai Tertinggi</option>
-                        <option value="actual">Nilai Tes Murni</option>
+                        <option value="all">Semua ({displayedStudents.length})</option>
+                        <option value="below_kkm">Perlu Remedial &lt; {remedialConfig.kkm} ({remedialFilterStats.belowKkmCount})</option>
+                        <option value="has_remedial">Sudah Diisi ({remedialFilterStats.hasRemedialCount})</option>
                       </select>
+
+                      <span className="hide-on-mobile" style={{ fontSize: "0.71rem", fontWeight: "600", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
+                        <span style={{ color: "#ef4444" }}>● R &lt; KKM</span> • <span style={{ color: "#10b981" }}>● P ≥ KKM</span>
+                      </span>
                     </div>
 
-                    <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                      <label style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--text-secondary)" }}>Batas Maks:</label>
-                      <input
-                        type="number"
-                        min={remedialConfig.kkm}
-                        max={100}
-                        disabled={kelas.archived || isLocked}
-                        value={remedialCapDraft !== null ? remedialCapDraft : remedialConfig.effectiveMaxCap}
-                        onChange={(e) => setRemedialCapDraft(e.target.value)}
-                        onBlur={() => {
-                          if (remedialCapDraft === null) return;
-                          const raw = remedialCapDraft.trim();
-                          setRemedialCapDraft(null);
-                          if (raw === "") return;
-                          const num = Math.min(100, Math.max(remedialConfig.kkm, Number(raw)));
-                          if (!isNaN(num) && num !== remedialConfig.effectiveMaxCap) {
-                            handleUpdateRemedialSchema({ remedialMaxCap: num });
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.currentTarget.blur();
-                          }
-                        }}
-                        style={{
-                          width: "62px",
-                          padding: "4px 6px",
-                          fontSize: "0.78rem",
-                          fontWeight: "700",
-                          textAlign: "center",
-                          borderRadius: "6px",
-                          border: "1px solid var(--border-color)",
-                          backgroundColor: "var(--bg-secondary)",
-                          color: "var(--text-primary)",
-                        }}
-                      />
+                    <button
+                      type="button"
+                      onClick={() => setRemedialSettingsOpen(prev => !prev)}
+                      style={{
+                        padding: "4px 9px",
+                        borderRadius: "6px",
+                        border: "1px solid rgba(139, 92, 246, 0.3)",
+                        backgroundColor: remedialSettingsOpen ? "#8b5cf6" : "var(--bg-secondary)",
+                        color: remedialSettingsOpen ? "#ffffff" : "var(--text-primary)",
+                        fontSize: "0.72rem",
+                        fontWeight: "700",
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "5px",
+                        whiteSpace: "nowrap",
+                      }}
+                      title="Ubah metode & batas nilai remedial"
+                    >
+                      <span>⚙️ KKM {remedialConfig.kkm} • {shortPolicy} • Maks {remedialConfig.effectiveMaxCap}</span>
+                      <span style={{ fontSize: "0.62rem" }}>{remedialSettingsOpen ? "▲" : "▼"}</span>
+                    </button>
+                  </div>
+
+                  {remedialSettingsOpen && (
+                    <div
+                      style={{
+                        paddingTop: "6px",
+                        borderTop: "1px dashed rgba(139, 92, 246, 0.25)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "6px",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                          <label style={{ fontSize: "0.73rem", fontWeight: "700", color: "var(--text-secondary)" }}>Metode:</label>
+                          <select
+                            value={remedialConfig.remedialPolicy}
+                            disabled={kelas.archived || isLocked}
+                            onChange={(e) => handleUpdateRemedialSchema({ remedialPolicy: e.target.value })}
+                            style={{
+                              padding: "4px 8px",
+                              fontSize: "0.74rem",
+                              fontWeight: "600",
+                              borderRadius: "6px",
+                              border: "1px solid var(--border-color)",
+                              backgroundColor: "var(--bg-secondary)",
+                              color: "var(--text-primary)",
+                            }}
+                          >
+                            <option value="max_kkm">Maksimal KKM ({remedialConfig.kkm})</option>
+                            <option value="average">Rata-rata (Awal + Tes / 2)</option>
+                            <option value="max_value">Nilai Tertinggi</option>
+                            <option value="actual">Nilai Tes Murni</option>
+                          </select>
+                        </div>
+
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                          <label style={{ fontSize: "0.73rem", fontWeight: "700", color: "var(--text-secondary)" }}>Batas Maks:</label>
+                          <input
+                            type="number"
+                            min={remedialConfig.kkm}
+                            max={100}
+                            disabled={kelas.archived || isLocked}
+                            value={remedialCapDraft !== null ? remedialCapDraft : remedialConfig.effectiveMaxCap}
+                            onChange={(e) => setRemedialCapDraft(e.target.value)}
+                            onBlur={() => {
+                              if (remedialCapDraft === null) return;
+                              const raw = remedialCapDraft.trim();
+                              setRemedialCapDraft(null);
+                              if (raw === "") return;
+                              const num = Math.min(100, Math.max(remedialConfig.kkm, Number(raw)));
+                              if (!isNaN(num) && num !== remedialConfig.effectiveMaxCap) {
+                                handleUpdateRemedialSchema({ remedialMaxCap: num });
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            style={{
+                              width: "56px",
+                              padding: "4px 6px",
+                              fontSize: "0.75rem",
+                              fontWeight: "700",
+                              textAlign: "center",
+                              borderRadius: "6px",
+                              border: "1px solid var(--border-color)",
+                              backgroundColor: "var(--bg-secondary)",
+                              color: "var(--text-primary)",
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div style={{ fontSize: "0.7rem", color: "var(--text-secondary)", lineHeight: 1.35 }}>
+                        <span style={{ color: "#ef4444", fontWeight: "700" }}>● R</span>: &lt; KKM (Remedial) •{" "}
+                        <span style={{ color: "#10b981", fontWeight: "700" }}>● P</span>: ≥ KKM (Pengayaan) • Kosongkan input tes untuk kembali ke nilai awal.
+                      </div>
                     </div>
-                  </div>
-
-                  {/* Quick Filter Pills */}
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                    {[
-                      { id: "all", label: `Semua (${displayedStudents.length})` },
-                      { id: "below_kkm", label: `Perlu Remedial < KKM (${remedialFilterStats.belowKkmCount})` },
-                      { id: "has_remedial", label: `Sudah Diisi (${remedialFilterStats.hasRemedialCount})` },
-                    ].map(f => {
-                      const active = remedialFilterMode === f.id;
-                      return (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => setRemedialFilterMode(f.id)}
-                          style={{
-                            padding: "4px 10px",
-                            borderRadius: "999px",
-                            fontSize: "0.73rem",
-                            fontWeight: "700",
-                            border: active ? "1px solid #8b5cf6" : "1px solid var(--border-color)",
-                            backgroundColor: active ? "#8b5cf6" : "var(--bg-secondary)",
-                            color: active ? "#ffffff" : "var(--text-secondary)",
-                            cursor: "pointer",
-                          }}
-                        >
-                          {f.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  )}
                 </div>
-
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", fontSize: "0.73rem", color: "var(--text-secondary)" }}>
-                  <span>
-                    Ketik <strong>Nilai Tes</strong> langsung di tiap sel (tekan <kbd style={{ padding: "1px 5px", borderRadius: "4px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)", fontSize: "0.68rem" }}>Tab</kbd> untuk komponen berikutnya di siswa yang sama). Kosongkan input untuk kembali ke nilai awal.
-                  </span>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: "10px", fontWeight: "600" }}>
-                    <span style={{ color: "#ef4444" }}>● R: Remedial (&lt; KKM)</span>
-                    <span style={{ color: "#10b981" }}>● P: Pengayaan (≥ KKM)</span>
-                  </span>
-                </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
 
