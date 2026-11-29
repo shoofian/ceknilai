@@ -26,6 +26,7 @@ import {
 const RaporIntegrationModal = dynamic(() => import("@/components/RaporIntegrationModal"), { ssr: false });
 const RemedialModal = dynamic(() => import("@/components/RemedialModal"), { ssr: false });
 const RemedialReportModal = dynamic(() => import("@/components/RemedialReportModal"), { ssr: false });
+const RemedialRulesModal = dynamic(() => import("@/components/RemedialRulesModal"), { ssr: false });
 const GradeNoteModal = dynamic(() => import("@/components/GradeNoteModal"), { ssr: false });
 const AdvancedToolsModal = dynamic(() => import("@/components/AdvancedToolsModal"), { ssr: false });
 const BackupManagerModal = dynamic(() => import("@/components/BackupManagerModal"), { ssr: false });
@@ -490,8 +491,7 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [gradeTableMode, setGradeTableMode] = useState("regular"); // "regular" | "remedial"
   const [remedialFilterMode, setRemedialFilterMode] = useState("all"); // "all" | "below_kkm" | "has_remedial"
   const [temporaryRemedialScores, setTemporaryRemedialScores] = useState({});
-  const [remedialCapDraft, setRemedialCapDraft] = useState(null);
-  const [remedialSettingsOpen, setRemedialSettingsOpen] = useState(false);
+  const [remedialRulesModalOpen, setRemedialRulesModalOpen] = useState(false);
 
   // States untuk Fitur Duplikasi Aspek
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
@@ -6199,13 +6199,13 @@ function DetailKelasContent({ params: paramsPromise }) {
 
                     <button
                       type="button"
-                      onClick={() => setRemedialSettingsOpen(prev => !prev)}
+                      onClick={() => setRemedialRulesModalOpen(true)}
                       style={{
                         padding: "4px 10px",
                         borderRadius: "7px",
                         border: "1px solid rgba(139, 92, 246, 0.35)",
-                        backgroundColor: remedialSettingsOpen ? "#8b5cf6" : "var(--bg-secondary)",
-                        color: remedialSettingsOpen ? "#ffffff" : "var(--text-primary)",
+                        backgroundColor: "var(--bg-secondary)",
+                        color: "var(--text-primary)",
                         fontSize: "0.72rem",
                         fontWeight: "700",
                         cursor: "pointer",
@@ -6214,15 +6214,27 @@ function DetailKelasContent({ params: paramsPromise }) {
                         gap: "5px",
                         whiteSpace: "nowrap",
                       }}
-                      title="Atur rumus perhitungan dan batas nilai remedial"
+                      title="Buka pengaturan rumus & simulasi nilai remedial/pengayaan"
                     >
-                      <span>⚙️ Aturan</span>
-                      <span style={{ fontSize: "0.6rem" }}>{remedialSettingsOpen ? "▲" : "▼"}</span>
+                      <span>⚙️ Aturan &amp; Simulasi</span>
                     </button>
                   </div>
 
                   {/* Row 2: Ultra-clear 1-line Rule Summary */}
-                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "4px 10px", fontSize: "0.71rem", color: "var(--text-secondary)", lineHeight: 1.3 }}>
+                  <div
+                    onClick={() => setRemedialRulesModalOpen(true)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "4px 10px",
+                      fontSize: "0.71rem",
+                      color: "var(--text-secondary)",
+                      lineHeight: 1.3,
+                      cursor: "pointer",
+                    }}
+                    title="Klik untuk membuka pengaturan & simulasi aturan"
+                  >
                     <span>
                       KKM <strong style={{ color: "var(--text-primary)" }}>{remedialConfig.kkm}</strong>
                     </span>
@@ -6236,86 +6248,6 @@ function DetailKelasContent({ params: paramsPromise }) {
                       <strong style={{ color: "#10b981" }}>P</strong> ≥ KKM
                     </span>
                   </div>
-
-                  {/* Expandable Settings Drawer */}
-                  {remedialSettingsOpen && (
-                    <div
-                      style={{
-                        paddingTop: "7px",
-                        borderTop: "1px dashed rgba(139, 92, 246, 0.25)",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "6px",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-                        <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                          <label style={{ fontSize: "0.73rem", fontWeight: "700", color: "var(--text-secondary)" }}>Rumus:</label>
-                          <select
-                            value={remedialConfig.remedialPolicy}
-                            disabled={kelas.archived || isLocked}
-                            onChange={(e) => handleUpdateRemedialSchema({ remedialPolicy: e.target.value })}
-                            style={{
-                              padding: "4px 8px",
-                              fontSize: "0.74rem",
-                              fontWeight: "600",
-                              borderRadius: "6px",
-                              border: "1px solid var(--border-color)",
-                              backgroundColor: "var(--bg-secondary)",
-                              color: "var(--text-primary)",
-                            }}
-                          >
-                            <option value="max_kkm">Maksimal KKM ({remedialConfig.kkm})</option>
-                            <option value="average">Rata-rata (Awal + Perbaikan / 2)</option>
-                            <option value="max_value">Nilai Tertinggi</option>
-                            <option value="actual">Nilai Perbaikan Murni</option>
-                          </select>
-                        </div>
-
-                        <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                          <label style={{ fontSize: "0.73rem", fontWeight: "700", color: "var(--text-secondary)" }}>Batas Maks:</label>
-                          <input
-                            type="number"
-                            min={remedialConfig.kkm}
-                            max={100}
-                            disabled={kelas.archived || isLocked}
-                            value={remedialCapDraft !== null ? remedialCapDraft : remedialConfig.effectiveMaxCap}
-                            onChange={(e) => setRemedialCapDraft(e.target.value)}
-                            onBlur={() => {
-                              if (remedialCapDraft === null) return;
-                              const raw = remedialCapDraft.trim();
-                              setRemedialCapDraft(null);
-                              if (raw === "") return;
-                              const num = Math.min(100, Math.max(remedialConfig.kkm, Number(raw)));
-                              if (!isNaN(num) && num !== remedialConfig.effectiveMaxCap) {
-                                handleUpdateRemedialSchema({ remedialMaxCap: num });
-                              }
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.currentTarget.blur();
-                              }
-                            }}
-                            style={{
-                              width: "56px",
-                              padding: "4px 6px",
-                              fontSize: "0.75rem",
-                              fontWeight: "700",
-                              textAlign: "center",
-                              borderRadius: "6px",
-                              border: "1px solid var(--border-color)",
-                              backgroundColor: "var(--bg-secondary)",
-                              color: "var(--text-primary)",
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      <div style={{ fontSize: "0.7rem", color: "var(--text-secondary)", lineHeight: 1.35 }}>
-                        Isi nilai hasil perbaikan (0–100) langsung di sel tabel. Kosongkan input untuk mengembalikan ke nilai awal.
-                      </div>
-                    </div>
-                  )}
                 </div>
               );
             })()}
@@ -9998,6 +9930,16 @@ function DetailKelasContent({ params: paramsPromise }) {
       )}
 
       {/* ============= MODAL REMEDIAL, PENGAYAAN & BONUS ============= */}
+      {remedialRulesModalOpen && (
+        <RemedialRulesModal
+          isOpen={remedialRulesModalOpen}
+          onClose={() => setRemedialRulesModalOpen(false)}
+          skemaPenilaian={kelas?.skemaPenilaian || {}}
+          isDisabled={!!kelas?.archived || isLocked}
+          onSave={handleUpdateRemedialSchema}
+        />
+      )}
+
       <RemedialModal
         isOpen={remedialModalOpen}
         onClose={() => setRemedialModalOpen(false)}
