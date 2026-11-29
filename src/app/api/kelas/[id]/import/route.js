@@ -140,59 +140,77 @@ export async function POST(request, { params }) {
         }
       }
 
-      // Bersihkan nilai agar sesuai dengan kolomNilai yang ada
-      const cleanedNilai = {};
+      const existingIndex = currentStudents.findIndex(s => s.nisn === cleanNisn);
+
+      // Kumpulkan hanya nilai valid yang benar-benar ada di file impor agar tidak menimpa nilai lama dengan null
+      const importedNilaiOnly = {};
       kelas.kolomNilai.forEach(col => {
         if (col.isGroup && col.subKolom && col.subKolom.length > 0) {
           col.subKolom.forEach(sub => {
-            // Prioritas 1: nilai dikirim langsung dengan sub.id sebagai key
-            if (nilai && nilai[sub.id] !== undefined && nilai[sub.id] !== null && nilai[sub.id] !== '') {
-              cleanedNilai[sub.id] = Number(nilai[sub.id]);
-            // Prioritas 2 (backward compat): nilai dikirim dengan format "NamaGrup - NamaSub"
-            } else {
-              const keyName = `${col.nama} - ${sub.nama}`;
-              if (nilai && nilai[keyName] !== undefined && nilai[keyName] !== null && nilai[keyName] !== '') {
-                cleanedNilai[sub.id] = Number(nilai[keyName]);
-              } else {
-                cleanedNilai[sub.id] = sub.defaultNilai !== undefined && sub.defaultNilai !== null ? sub.defaultNilai : null;
-              }
+            const keyName = `${col.nama} - ${sub.nama}`;
+            const rawVal = (nilai && nilai[sub.id] !== undefined && nilai[sub.id] !== null && nilai[sub.id] !== '')
+              ? nilai[sub.id]
+              : (nilai && nilai[keyName] !== undefined && nilai[keyName] !== null && nilai[keyName] !== '')
+                ? nilai[keyName]
+                : null;
+            if (rawVal !== null && !isNaN(Number(rawVal))) {
+              importedNilaiOnly[sub.id] = Number(rawVal);
             }
           });
         } else {
-          // Prioritas 1: nilai dikirim langsung dengan col.id sebagai key
-          if (nilai && nilai[col.id] !== undefined && nilai[col.id] !== null && nilai[col.id] !== '') {
-            cleanedNilai[col.id] = Number(nilai[col.id]);
-          // Prioritas 2 (backward compat): nilai dikirim dengan col.nama sebagai key
-          } else if (nilai && nilai[col.nama] !== undefined && nilai[col.nama] !== null && nilai[col.nama] !== '') {
-            cleanedNilai[col.id] = Number(nilai[col.nama]);
-          } else {
-            cleanedNilai[col.id] = col.defaultNilai !== undefined && col.defaultNilai !== null ? col.defaultNilai : null;
+          const rawVal = (nilai && nilai[col.id] !== undefined && nilai[col.id] !== null && nilai[col.id] !== '')
+            ? nilai[col.id]
+            : (nilai && nilai[col.nama] !== undefined && nilai[col.nama] !== null && nilai[col.nama] !== '')
+              ? nilai[col.nama]
+              : null;
+          if (rawVal !== null && !isNaN(Number(rawVal))) {
+            importedNilaiOnly[col.id] = Number(rawVal);
           }
         }
       });
 
-      const existingIndex = currentStudents.findIndex(s => s.nisn === cleanNisn);
-
       if (existingIndex !== -1) {
-        // Update siswa yang sudah ada
+        // Update siswa yang sudah ada: pertahankan nilai lama untuk kolom yang tidak diisi di Excel
+        const mergedNilai = {
+          ...(currentStudents[existingIndex].nilai || {}),
+          ...importedNilaiOnly
+        };
+        // Jika kolom yang diimpor memiliki riwayat remedial dan nilainya berubah, bersihkan riwayat remedial lama
+        Object.keys(importedNilaiOnly).forEach(colKey => {
+          const remKey = `${colKey}_remedial`;
+          if (mergedNilai[remKey] && Number(mergedNilai[remKey].nilaiAkhir) !== Number(importedNilaiOnly[colKey])) {
+            delete mergedNilai[remKey];
+          }
+        });
         currentStudents[existingIndex] = {
           ...currentStudents[existingIndex],
           nama: cleanNama,
           tanggalLahir: cleanTanggal || currentStudents[existingIndex].tanggalLahir,
-          // Merge nilai: pertahankan nilai lama jika kolom baru tidak ada di Excel
-          nilai: {
-            ...currentStudents[existingIndex].nilai,
-            ...cleanedNilai
-          }
+          nilai: mergedNilai
         };
         updatedCount++;
       } else {
+        // Siswa baru: inisialisasi seluruh kolom dengan defaultNilai atau null, lalu isi nilai hasil impor
+        const initialNilai = {};
+        kelas.kolomNilai.forEach(col => {
+          if (col.isGroup && col.subKolom && col.subKolom.length > 0) {
+            col.subKolom.forEach(sub => {
+              initialNilai[sub.id] = importedNilaiOnly[sub.id] !== undefined
+                ? importedNilaiOnly[sub.id]
+                : (sub.defaultNilai !== undefined && sub.defaultNilai !== null ? sub.defaultNilai : null);
+            });
+          } else {
+            initialNilai[col.id] = importedNilaiOnly[col.id] !== undefined
+              ? importedNilaiOnly[col.id]
+              : (col.defaultNilai !== undefined && col.defaultNilai !== null ? col.defaultNilai : null);
+          }
+        });
         // Tambah siswa baru
         currentStudents.push({
           nisn: cleanNisn,
           nama: cleanNama,
           tanggalLahir: cleanTanggal,
-          nilai: cleanedNilai
+          nilai: initialNilai
         });
         addedCount++;
       }

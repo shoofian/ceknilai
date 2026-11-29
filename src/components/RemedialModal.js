@@ -13,8 +13,7 @@ export default function RemedialModal({
 }) {
   const [activeTab, setActiveTab] = useState("remedial"); // 'remedial' | 'pengayaan'
   const [remedialPolicy, setRemedialPolicy] = useState("max_kkm");
-  const [maxCap, setMaxCap] = useState(100);
-  const [cappingScope, setCappingScope] = useState("bonus_only");
+  const [remedialMaxCap, setRemedialMaxCap] = useState(100);
   const [kkm, setKkm] = useState(75);
 
   // Local state for edits
@@ -25,8 +24,8 @@ export default function RemedialModal({
     if (skemaPenilaian) {
       setKkm(Number(skemaPenilaian.kkm) || 75);
       setRemedialPolicy(skemaPenilaian.remedialPolicy || "max_kkm");
-      setMaxCap(skemaPenilaian.maxCap !== undefined ? Number(skemaPenilaian.maxCap) : 100);
-      setCappingScope(skemaPenilaian.cappingScope || "bonus_only");
+      const fallbackCap = skemaPenilaian.remedialMaxCap ?? skemaPenilaian.maxCap ?? 100;
+      setRemedialMaxCap(Number(fallbackCap));
     }
   }, [skemaPenilaian]);
 
@@ -54,6 +53,12 @@ export default function RemedialModal({
   }, [kolom, siswaList]);
 
   if (!isOpen || !kolom) return null;
+
+  const classMaxCap = skemaPenilaian?.maxCap !== undefined ? Number(skemaPenilaian.maxCap) : 100;
+  const effectiveMaxCap =
+    remedialMaxCap === "" || isNaN(Number(remedialMaxCap))
+      ? classMaxCap
+      : Math.min(100, Math.max(kkm, Number(remedialMaxCap)));
 
   // Helper function to extract original pre-remedial grade
   const getOriginalGrade = (s) => {
@@ -92,7 +97,7 @@ export default function RemedialModal({
     }
 
     // Apply Capping
-    return Math.min(finalVal, maxCap);
+    return Math.min(finalVal, effectiveMaxCap);
   };
 
   const computePengayaanFinal = (nilaiAwal, tesInput) => {
@@ -113,7 +118,7 @@ export default function RemedialModal({
     }
 
     // Apply Capping
-    return Math.min(finalVal, maxCap);
+    return Math.min(finalVal, effectiveMaxCap);
   };
 
   // Group students: candidates based on original pre-remedial grade
@@ -170,8 +175,7 @@ export default function RemedialModal({
 
     onSave(updatedSiswa, {
       remedialPolicy,
-      maxCap,
-      cappingScope,
+      remedialMaxCap: effectiveMaxCap,
       kkm
     });
   };
@@ -216,16 +220,18 @@ export default function RemedialModal({
           </div>
 
           <div style={controlItemStyle}>
-            <label style={labelStyle}>Batas Nilai Maks (MaxCap):</label>
+            <label style={labelStyle}>Batas Nilai Maks Remedial:</label>
             <input
               type="number"
               min={kkm}
               max={100}
-              value={maxCap}
-              onChange={(e) => setMaxCap(Number(e.target.value) || 100)}
+              value={remedialMaxCap}
+              onChange={(e) => setRemedialMaxCap(e.target.value === "" ? "" : Number(e.target.value))}
               style={inputNumberStyle}
             />
-            <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>Contoh: 90, 95, 100</span>
+            <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+              Khusus hasil remedial/pengayaan (MaxCap N. AKHIR kelas: <strong>{classMaxCap}</strong>)
+            </span>
           </div>
         </div>
 
@@ -307,9 +313,9 @@ export default function RemedialModal({
                             }}>
                               {finalVal}
                             </span>
-                            {maxCap < 100 && finalVal === maxCap && (
+                            {effectiveMaxCap < 100 && finalVal === effectiveMaxCap && (
                               <span style={{ fontSize: "0.68rem", display: "block", color: "var(--text-muted)", fontWeight: "600" }}>
-                                (MaxCap {maxCap})
+                                (Batas Remedial {effectiveMaxCap})
                               </span>
                             )}
                           </td>
@@ -381,9 +387,9 @@ export default function RemedialModal({
                             }}>
                               {finalVal}
                             </span>
-                            {maxCap < 100 && finalVal === maxCap && (
+                            {effectiveMaxCap < 100 && finalVal === effectiveMaxCap && (
                               <span style={{ fontSize: "0.68rem", display: "block", color: "var(--text-muted)", fontWeight: "600" }}>
-                                (MaxCap {maxCap})
+                                (Batas Remedial {effectiveMaxCap})
                               </span>
                             )}
                           </td>
@@ -400,7 +406,7 @@ export default function RemedialModal({
         {/* Modal Footer */}
         <div style={footerStyle}>
           <button
-            onClick={() => onOpenReport && onOpenReport(kolom, { remedialPolicy, maxCap, kkm })}
+            onClick={() => onOpenReport && onOpenReport(kolom, { remedialPolicy, maxCap: effectiveMaxCap, kkm })}
             style={btnSecondaryStyle}
           >
             🖨️ Cetak Berita Acara

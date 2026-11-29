@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
 import { checkAuth } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/rateLimit';
+import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from '@/lib/bonusStars';
 import {
   getGuru,
   getKelas,
@@ -28,7 +29,7 @@ Peta Fitur & Menu CekNilai:
   - **Input Nilai Cepat**: Ketik langsung di tabel, copy-paste banyak baris sekaligus dari Excel (Ctrl+V), atau impor Excel (.xlsx).
   - **Fitur Lanjutan (🧪)**:
     1. *Program Remedial & Pengayaan*: Kelola tes remedial siswa di bawah KKM & cetak Berita Acara.
-    2. *Poin Bonus Keaktifan (⭐)*: Aktifkan kolom bintang; bisa diatur apakah menambah Nilai Akhir (+1 poin/bintang) atau hanya rekap keaktifan. Jumlah bintang juga ikut terekspor ke Excel.
+    2. *Poin Bonus Keaktifan (⭐)*: Aktifkan kolom bintang; bisa diatur apakah menambah Nilai Akhir (bobot poin per bintang bisa diatur guru, default +1 poin/bintang) atau hanya rekap keaktifan. Jumlah bintang juga ikut terekspor ke Excel.
     3. *Normalisasi Nilai Akhir*: Linear, Min-Max, atau Scale to Max.
     4. *MaxCap*: Batas nilai maksimal.
   - **Katrol Rahasia (🔒)**: Klik ikon/sel pada kolom N. AKHIR untuk penyesuaian nilai rapor.
@@ -194,14 +195,10 @@ function computeStudentFinalScore(kelas, student) {
     }
   });
 
-  let totalStars = 0;
-  Object.keys(student.nilai || {}).forEach((k) => {
-    if (k.endsWith('_bonus')) totalStars += Number(student.nilai[k]?.poin) || 0;
-  });
-
-  const addBonus = skema.enableBonusStars && skema.bonusStarsAddToFinal !== false;
+  const totalStars = getStudentTotalStarsCount(student.nilai);
+  const bonusPoints = getStudentBonusFinalPoints(student.nilai, skema);
   const maxCap = Number(skema.maxCap) || 100;
-  const rawFinal = totalNilaiTerisi + (Number(student.nilai?._katrol) || 0) + (addBonus ? totalStars : 0);
+  const rawFinal = totalNilaiTerisi + (Number(student.nilai?._katrol) || 0) + (Number(student.nilai?._norm) || 0) + bonusPoints;
   const finalScore = Number(Math.min(maxCap, rawFinal).toFixed(2));
 
   return { finalScore, filledCount, totalStars, details };

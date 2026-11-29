@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { getStudentBonusFinalPoints } from "@/lib/bonusStars";
 
 export default function CetakLaporan() {
   const [loading, setLoading] = useState(true);
@@ -136,18 +137,9 @@ export default function CetakLaporan() {
 
   const handleSaveSettings = async (e) => {
     e.preventDefault();
-    
-    // Save to localStorage
-    localStorage.setItem("rep_namaSekolah", namaSekolah);
-    localStorage.setItem("rep_alamatSekolah", alamatSekolah);
-    localStorage.setItem("rep_telpSekolah", telpSekolah);
-    localStorage.setItem("rep_namaKepsek", namaKepsek);
-    localStorage.setItem("rep_nipKepsek", nipKepsek);
-    localStorage.setItem("rep_kotaCetak", kotaCetak);
-    localStorage.setItem("rep_nipGuru", nipGuru);
 
-    // Save to Supabase (if class is selected)
     if (selectedClassId && selectedClass) {
+      // Simpan pengaturan kop surat khusus untuk kelas yang dipilih agar tidak menimpa global / e-Rapor
       try {
         const updatedSkema = {
           ...(selectedClass.skemaPenilaian || {}),
@@ -173,7 +165,6 @@ export default function CetakLaporan() {
         });
 
         if (response.ok) {
-          // Update local state
           setSelectedClass(prev => ({
             ...prev,
             skemaPenilaian: updatedSkema
@@ -184,6 +175,15 @@ export default function CetakLaporan() {
       } catch (err) {
         console.error("Gagal menyimpan config laporan ke database", err);
       }
+    } else {
+      // Hanya simpan sebagai default global jika belum memilih kelas tertentu
+      localStorage.setItem("rep_namaSekolah", namaSekolah);
+      localStorage.setItem("rep_alamatSekolah", alamatSekolah);
+      localStorage.setItem("rep_telpSekolah", telpSekolah);
+      localStorage.setItem("rep_namaKepsek", namaKepsek);
+      localStorage.setItem("rep_nipKepsek", nipKepsek);
+      localStorage.setItem("rep_kotaCetak", kotaCetak);
+      localStorage.setItem("rep_nipGuru", nipGuru);
     }
 
     setShowSettings(false);
@@ -293,8 +293,13 @@ export default function CetakLaporan() {
         total += attAvg * (presensiConfig.bobot / 100);
       }
 
-      // Tambahkan Nilai Katrol jika ada
-      total += (Number(siswa.nilai?._katrol) || 0);
+      // Tambahkan Poin Bonus Keaktifan jika diaktifkan
+      const totalPoinBonus = getStudentBonusFinalPoints(siswa.nilai, skema);
+
+      // Tambahkan Nilai Katrol & Normalisasi + terapkan batas MaxCap kelas
+      total += (Number(siswa.nilai?._katrol) || 0) + (Number(siswa.nilai?._norm) || 0) + totalPoinBonus;
+      const maxCap = Number(skema.maxCap) || 100;
+      total = Math.min(maxCap, total);
 
       const finalScoreRounded = Number(total.toFixed(2));
       scoresList.push(finalScoreRounded);

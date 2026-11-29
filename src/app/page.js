@@ -7,6 +7,7 @@ import Link from "next/link";
 import html2canvas from "html2canvas";
 import PushNotificationManager from "@/components/PushNotificationManager";
 import PinDigitInput from "@/components/PinDigitInput";
+import { getBonusStarWeight } from "@/lib/bonusStars";
 
 function StudentPortalContent() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
@@ -25,7 +26,10 @@ function StudentPortalContent() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState({});
 
-  // Student PIN Security States
+  // Student PIN Security & Flexible Login States
+  const [loginMode, setLoginMode] = useState("dob"); // 'dob' | 'pin'
+  const [quickPin, setQuickPin] = useState("");
+  const [rememberNisn, setRememberNisn] = useState(false);
   const [pinRequired, setPinRequired] = useState(false);
   const [hasPin, setHasPin] = useState(false);
   const [pinSecurityQuestion, setPinSecurityQuestion] = useState("");
@@ -83,12 +87,21 @@ function StudentPortalContent() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const kelas = params.get("kelas");
-      if (kelas) {
-        setJoinKodeKelas(kelas);
-        setJoinModalOpen(true);
-        // Remove parameter from URL to prevent reopening on manual refresh
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
+      queueMicrotask(() => {
+        if (kelas) {
+          setJoinKodeKelas(kelas);
+          setJoinModalOpen(true);
+          // Remove parameter from URL to prevent reopening on manual refresh
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+        try {
+          const savedNisn = localStorage.getItem("ceknilai_saved_nisn");
+          if (savedNisn) {
+            setNisn(savedNisn);
+            setRememberNisn(true);
+          }
+        } catch (_) {}
+      });
     }
   }, []);
 
@@ -177,8 +190,9 @@ function StudentPortalContent() {
     }, 1000);
   };
 
-  const executeSearch = async (pinToVerify = null) => {
-    const isPinSubmit = pinToVerify !== null;
+  const executeSearch = async (pinToVerify = null, overrideMode = null) => {
+    const activeMode = overrideMode || loginMode;
+    const isPinSubmit = pinToVerify !== null && activeMode === "dob";
     if (isPinSubmit) {
       setPinVerifying(true);
       setPinError("");
@@ -202,16 +216,24 @@ function StudentPortalContent() {
     }
 
     try {
+      const effectivePin = activeMode === "pin" ? (pinToVerify ?? quickPin.trim()) : pinToVerify;
       const res = await fetch("/api/pencarian", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nisn: nisn.trim(),
-          tanggalLahir,
-          pin: pinToVerify
+          tanggalLahir: activeMode === "dob" ? tanggalLahir : null,
+          pin: effectivePin,
+          loginMode: activeMode
         })
       });
       const data = await res.json();
+
+      if (res.status === 400 && data.requiresBirthDate) {
+        setLoginMode("dob");
+        setError(data.error || "Siswa ini belum mengaktifkan PIN. Silakan masuk dengan NISN + Tanggal Lahir.");
+        return;
+      }
 
       if (res.status === 401 && data.requiresPin) {
         setPinRequired(true);
@@ -235,18 +257,26 @@ function StudentPortalContent() {
         return;
       }
 
+      const resolvedNisn = data.resolvedNisn || nisn.trim();
       setPinRequired(false);
       setHasPin(!!data.hasPin);
       if (data.securityQuestion) setPinSecurityQuestion(data.securityQuestion);
 
       if (data.hasil && data.hasil.length > 0) {
+        try {
+          if (rememberNisn && resolvedNisn) {
+            localStorage.setItem("ceknilai_saved_nisn", resolvedNisn);
+          } else {
+            localStorage.removeItem("ceknilai_saved_nisn");
+          }
+        } catch (_) {}
         setResults(data.hasil);
         setActiveClassId(null);
         setSimulationScores({});
 
         if (!data.hasPin) {
           try {
-            const dismissed = localStorage.getItem(`pin_prompt_dismissed_${nisn.trim()}`);
+            const dismissed = localStorage.getItem(`pin_prompt_dismissed_${resolvedNisn}`);
             if (dismissed !== "true") {
               setPinPromptOpen(true);
             }
@@ -263,7 +293,11 @@ function StudentPortalContent() {
         }, 100);
       } else {
         setResults([]);
-        setError("Data nilai tidak ditemukan. Periksa kembali NISN dan Tanggal Lahir Anda.");
+        setError(
+          activeMode === "pin"
+            ? "Data nilai tidak ditemukan. Periksa kembali NISN dan PIN Anda."
+            : "Data nilai tidak ditemukan. Periksa kembali NISN dan Tanggal Lahir Anda."
+        );
       }
     } catch (err) {
       console.error(err);
@@ -280,11 +314,19 @@ function StudentPortalContent() {
 
   const handleSearch = async (e) => {
     e.preventDefault();
+    if (loginMode === "pin") {
+      if (!nisn.trim() || !/^\d{6}$/.test(quickPin.trim())) {
+        setError("Harap isi NISN dan tepat 6 digit PIN.");
+        return;
+      }
+      await executeSearch(quickPin.trim(), "pin");
+      return;
+    }
     if (!nisn.trim() || !tanggalLahir) {
       setError("Harap isi NISN dan Tanggal Lahir.");
       return;
     }
-    await executeSearch(null);
+    await executeSearch(null, "dob");
   };
 
   const handleVerifyPin = async (e) => {
@@ -293,11 +335,15 @@ function StudentPortalContent() {
       setPinError("Masukkan PIN pengaman Anda.");
       return;
     }
-    await executeSearch(pinInput.trim());
+    await executeSearch(pinInput.trim(), "dob");
   };
 
   const handleResetPin = async (e) => {
     e.preventDefault();
+    if (!tanggalLahir) {
+      setPinError("Isi Tanggal Lahir siswa untuk verifikasi reset PIN.");
+      return;
+    }
     if (!resetAnswer.trim() || !/^\d{6}$/.test(resetNewPin.trim())) {
       setPinError("Isi jawaban pertanyaan keamanan dan PIN baru (tepat 6 digit angka).");
       return;
@@ -323,7 +369,7 @@ function StudentPortalContent() {
       setResetAnswer("");
       setResetNewPin("");
       setPinInput(newPinVal);
-      await executeSearch(newPinVal);
+      await executeSearch(newPinVal, "dob");
     } catch (err) {
       setPinError(err.message || "Gagal mereset PIN.");
     } finally {
@@ -354,7 +400,7 @@ function StudentPortalContent() {
         body: JSON.stringify({
           action: "setup",
           nisn: nisn.trim(),
-          tanggalLahir,
+          tanggalLahir: tanggalLahir || null,
           currentPin: hasPin ? setupCurrentPin.trim() : undefined,
           newPin: setupNewPin.trim(),
           question: setupQuestion.trim(),
@@ -391,7 +437,7 @@ function StudentPortalContent() {
         body: JSON.stringify({
           action: "disable",
           nisn: nisn.trim(),
-          tanggalLahir,
+          tanggalLahir: tanggalLahir || null,
           currentPin: setupCurrentPin.trim()
         })
       });
@@ -464,14 +510,77 @@ function StudentPortalContent() {
           {/* Right Column: Search Card Form */}
           <div className="portal-form-panel">
             <div className="glass-card shadow-lg animate-fade-in" style={{ width: "100%", padding: "24px", border: "1px solid var(--border-color)" }}>
-              <div style={{ marginBottom: "16px", textAlign: "center" }}>
+              <div style={{ marginBottom: "14px", textAlign: "center" }}>
                 <h3 style={{ fontSize: "1.4rem", fontWeight: "800", color: "var(--text-primary)", letterSpacing: "-0.02em" }}>Cari Nilai Siswa</h3>
-                <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "4px" }}>Isi form di bawah untuk mengakses nilai rapot.</p>
+                <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "4px" }}>Pilih metode masuk untuk mengakses nilai rapot.</p>
+              </div>
+
+              {/* Mode Login Toggle */}
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "6px",
+                padding: "4px",
+                borderRadius: "10px",
+                backgroundColor: "var(--bg-secondary)",
+                border: "1px solid var(--border-color)",
+                marginBottom: "16px"
+              }}>
+                <button
+                  type="button"
+                  onClick={() => { setLoginMode("dob"); setError(""); }}
+                  style={{
+                    padding: "8px 10px",
+                    borderRadius: "7px",
+                    border: "none",
+                    fontSize: "0.78rem",
+                    fontWeight: "700",
+                    cursor: "pointer",
+                    backgroundColor: loginMode === "dob" ? "var(--primary)" : "transparent",
+                    color: loginMode === "dob" ? "#ffffff" : "var(--text-secondary)",
+                    transition: "all 0.15s ease"
+                  }}
+                >
+                  📅 NISN + Tgl Lahir
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setLoginMode("pin"); setError(""); setPinRequired(false); }}
+                  style={{
+                    padding: "8px 10px",
+                    borderRadius: "7px",
+                    border: "none",
+                    fontSize: "0.78rem",
+                    fontWeight: "700",
+                    cursor: "pointer",
+                    backgroundColor: loginMode === "pin" ? "var(--primary)" : "transparent",
+                    color: loginMode === "pin" ? "#ffffff" : "var(--text-secondary)",
+                    transition: "all 0.15s ease"
+                  }}
+                >
+                  🔐 NISN + PIN
+                </button>
               </div>
 
               <form onSubmit={handleSearch} style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label" htmlFor="nisn" style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-secondary)", marginBottom: "6px" }}>NISN Siswa</label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                    <label className="form-label" htmlFor="nisn" style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-secondary)", margin: 0 }}>NISN Siswa</label>
+                    {nisn && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNisn("");
+                          setRememberNisn(false);
+                          try { localStorage.removeItem("ceknilai_saved_nisn"); } catch (_) {}
+                        }}
+                        style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "0.72rem", fontWeight: "600", cursor: "pointer", padding: 0 }}
+                        title="Hapus NISN yang tersimpan"
+                      >
+                        ✕ Ganti NISN
+                      </button>
+                    )}
+                  </div>
                   <div style={{ position: "relative" }}>
                     <span style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)", display: "flex" }}>
                       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c0 2 2.5 3 6 3s6-1 6-3v-5"/></svg>
@@ -483,30 +592,80 @@ function StudentPortalContent() {
                       className="form-input"
                       style={{ paddingLeft: "42px" }}
                       value={nisn}
-                      onChange={(e) => setNisn(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNisn(val);
+                        if (rememberNisn) {
+                          try {
+                            if (val.trim()) localStorage.setItem("ceknilai_saved_nisn", val.trim());
+                            else localStorage.removeItem("ceknilai_saved_nisn");
+                          } catch (_) {}
+                        }
+                      }}
                       maxLength={20}
                       required
                     />
                   </div>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", marginTop: "8px", fontSize: "0.74rem", color: "var(--text-secondary)", cursor: "pointer", userSelect: "none" }}>
+                    <input
+                      type="checkbox"
+                      checked={rememberNisn}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setRememberNisn(checked);
+                        try {
+                          if (checked && nisn.trim()) localStorage.setItem("ceknilai_saved_nisn", nisn.trim());
+                          else if (!checked) localStorage.removeItem("ceknilai_saved_nisn");
+                        } catch (_) {}
+                      }}
+                      style={{ accentColor: "var(--primary)", cursor: "pointer" }}
+                    />
+                    <span>Ingat NISN di perangkat ini</span>
+                  </label>
                 </div>
                 
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label" htmlFor="tgl-lahir" style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-secondary)", marginBottom: "6px" }}>Tanggal Lahir</label>
-                  <div style={{ position: "relative" }}>
-                    <span style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)", display: "flex" }}>
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                    </span>
-                    <input
-                      id="tgl-lahir"
-                      type="date"
-                      className="form-input"
-                      style={{ paddingLeft: "42px" }}
-                      value={tanggalLahir}
-                      onChange={(e) => setTanggalLahir(e.target.value)}
-                      required
-                    />
+                {loginMode === "dob" ? (
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label" htmlFor="tgl-lahir" style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-secondary)", marginBottom: "6px" }}>Tanggal Lahir</label>
+                    <div style={{ position: "relative" }}>
+                      <span style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)", display: "flex" }}>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                      </span>
+                      <input
+                        id="tgl-lahir"
+                        type="date"
+                        className="form-input"
+                        style={{ paddingLeft: "42px" }}
+                        value={tanggalLahir}
+                        onChange={(e) => setTanggalLahir(e.target.value)}
+                        required
+                      />
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label" style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-secondary)", marginBottom: "6px" }}>
+                      PIN Pengaman (6 Digit)
+                    </label>
+                    <PinDigitInput
+                      value={quickPin}
+                      onChange={setQuickPin}
+                      disabled={loading}
+                    />
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px", marginTop: "6px", flexWrap: "wrap" }}>
+                      <p style={{ fontSize: "0.72rem", color: "var(--text-muted)", margin: 0, lineHeight: 1.4, flex: 1 }}>
+                        Untuk siswa yang sudah memasang PIN pengaman. Belum punya PIN? Masuk lewat NISN + Tgl Lahir.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => { setLoginMode("dob"); setError(""); }}
+                        style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "0.72rem", fontWeight: "700", cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}
+                      >
+                        Lupa PIN?
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <button 
                   type="submit" 
@@ -1119,23 +1278,27 @@ function StudentPortalContent() {
                       )}
 
                       {/* Info Bonus Keaktifan */}
-                      {res.skema?.enableBonusStars && res.bonusStars > 0 && (
-                        <div style={{ backgroundColor: "rgba(16, 185, 129, 0.1)", border: "1px solid rgba(16, 185, 129, 0.3)", borderRadius: "var(--radius-sm)", padding: "12px 16px", marginBottom: "16px", display: "flex", alignItems: "center", gap: "12px", boxShadow: "0 4px 14px rgba(16, 185, 129, 0.05)" }}>
-                          <span style={{ fontSize: "1.8rem" }}>⭐</span>
-                          <div>
-                            <h5 style={{ margin: "0 0 4px 0", fontSize: "0.95rem", fontWeight: "800", color: "var(--success)" }}>
-                              {res.skema?.bonusStarsAddToFinal !== false
-                                ? `Apresiasi Keaktifan: +${res.bonusStars} Poin Bonus!`
-                                : `Apresiasi Keaktifan: ${res.bonusStars} Bintang ⭐`}
-                            </h5>
-                            <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
-                              {res.skema?.bonusStarsAddToFinal !== false
-                                ? <>Selamat! Anda mendapatkan bintang keaktifan kelas. Tambahan {res.bonusStars} poin ini <strong>sudah otomatis ditambahkan</strong> ke dalam akumulasi Nilai Akhir Anda.</>
-                                : <>Selamat! Anda mendapatkan {res.bonusStars} bintang keaktifan kelas sebagai catatan apresiasi keaktifan (tidak ditambahkan ke Nilai Akhir).</>}
-                            </p>
+                      {res.skema?.enableBonusStars && res.bonusStars > 0 && (() => {
+                        const starWeight = getBonusStarWeight(res.skema);
+                        const bonusPoints = res.bonusPoints !== undefined ? res.bonusPoints : Number((res.bonusStars * starWeight).toFixed(2));
+                        return (
+                          <div style={{ backgroundColor: "rgba(16, 185, 129, 0.1)", border: "1px solid rgba(16, 185, 129, 0.3)", borderRadius: "var(--radius-sm)", padding: "12px 16px", marginBottom: "16px", display: "flex", alignItems: "center", gap: "12px", boxShadow: "0 4px 14px rgba(16, 185, 129, 0.05)" }}>
+                            <span style={{ fontSize: "1.8rem" }}>⭐</span>
+                            <div>
+                              <h5 style={{ margin: "0 0 4px 0", fontSize: "0.95rem", fontWeight: "800", color: "var(--success)" }}>
+                                {res.skema?.bonusStarsAddToFinal !== false
+                                  ? `Apresiasi Keaktifan: +${bonusPoints} Poin Bonus (${res.bonusStars} ⭐)`
+                                  : `Apresiasi Keaktifan: ${res.bonusStars} Bintang ⭐`}
+                              </h5>
+                              <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
+                                {res.skema?.bonusStarsAddToFinal !== false
+                                  ? <>Selamat! Anda mendapatkan {res.bonusStars} bintang keaktifan kelas (1 ⭐ = +{starWeight} poin). Tambahan {bonusPoints} poin ini <strong>sudah otomatis ditambahkan</strong> ke dalam akumulasi Nilai Akhir Anda.</>
+                                  : <>Selamat! Anda mendapatkan {res.bonusStars} bintang keaktifan kelas sebagai catatan apresiasi keaktifan (tidak ditambahkan ke Nilai Akhir).</>}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {/* Compact Action Toolbar */}
                       <div className="no-print compact-action-toolbar" data-html2canvas-ignore="true">

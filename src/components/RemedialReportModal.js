@@ -22,17 +22,24 @@ export default function RemedialReportModal({
   const keyRemedial = `${kolom.id}_remedial`;
   const keyBonus = `${kolom.id}_bonus`;
 
+  const isMatchingRemedialRecord = (s, remData) => {
+    if (!remData || remData.nilaiAkhir === undefined) return false;
+    const currentGrade = s.nilai?.[kolom.id];
+    if (currentGrade === undefined || currentGrade === null || currentGrade === "") return false;
+    return Number(currentGrade) === Number(remData.nilaiAkhir);
+  };
+
   const pesertasRemedial = siswaList
     .map((s) => {
       const remData = s.nilai?.[keyRemedial];
-      return remData && remData.status !== "PENGAYAAN" ? { ...s, remData } : null;
+      return isMatchingRemedialRecord(s, remData) && remData.status !== "PENGAYAAN" ? { ...s, remData } : null;
     })
     .filter(Boolean);
 
   const pesertasPengayaan = siswaList
     .map((s) => {
       const pengData = s.nilai?.[keyRemedial];
-      return pengData && pengData.status === "PENGAYAAN" ? { ...s, pengData } : null;
+      return isMatchingRemedialRecord(s, pengData) && pengData.status === "PENGAYAAN" ? { ...s, pengData } : null;
     })
     .filter(Boolean);
 
@@ -72,7 +79,7 @@ export default function RemedialReportModal({
             <div><strong>Asesmen / Kolom:</strong> {kolom.nama}</div>
             <div><strong>KKM / KKTP:</strong> {kkm}</div>
             <div><strong>Metode Remedial:</strong> {policyLabelMap[config.remedialPolicy] || "Maksimal KKM"}</div>
-            <div><strong>Batas Maksimal (MaxCap):</strong> {maxCap}</div>
+            <div><strong>Batas Maksimal Remedial:</strong> {maxCap}</div>
           </div>
         </div>
 

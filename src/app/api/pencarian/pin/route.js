@@ -72,10 +72,18 @@ export async function POST(request) {
   try {
     const ip = getClientIp(request);
     const body = await request.json();
-    const { action, nisn, tanggalLahir, newPin, currentPin, question, answer } = body;
+    const { action, nisn, tanggalLahir = null, newPin, currentPin, question, answer } = body;
 
-    if (!nisn || !tanggalLahir || !action) {
+    if (!nisn || !action) {
       return NextResponse.json({ error: 'Data tidak lengkap.' }, { status: 400 });
+    }
+
+    if (action === 'reset' && !tanggalLahir) {
+      return NextResponse.json({ error: 'Tanggal lahir wajib diisi untuk mereset PIN.' }, { status: 400 });
+    }
+
+    if (!tanggalLahir && !currentPin) {
+      return NextResponse.json({ error: 'Tanggal lahir atau PIN saat ini wajib diisi.' }, { status: 400 });
     }
 
     const cleanNisn = String(nisn).trim();
@@ -87,7 +95,7 @@ export async function POST(request) {
       );
     }
 
-    const { found, pinConfig } = await getSiswaPinConfig(cleanNisn, tanggalLahir);
+    const { found, pinConfig } = await getSiswaPinConfig(cleanNisn, tanggalLahir || null);
     if (!found) {
       return NextResponse.json({ error: 'Data siswa tidak ditemukan.' }, { status: 404 });
     }
@@ -111,6 +119,8 @@ export async function POST(request) {
         if (!currentPin || !bcrypt.compareSync(String(currentPin).trim(), pinConfig.pinHash)) {
           return NextResponse.json({ error: 'PIN lama tidak sesuai.' }, { status: 401 });
         }
+      } else if (!tanggalLahir) {
+        return NextResponse.json({ error: 'Verifikasi Tanggal Lahir wajib untuk pemasangan PIN pertama kali.' }, { status: 400 });
       }
 
       const nextConfig = {
@@ -121,7 +131,7 @@ export async function POST(request) {
         updatedAt: new Date().toISOString()
       };
 
-      const ok = await updateSiswaPinConfig(cleanNisn, tanggalLahir, nextConfig);
+      const ok = await updateSiswaPinConfig(cleanNisn, tanggalLahir || null, nextConfig);
       if (!ok) {
         return NextResponse.json({ error: 'Gagal menyimpan PIN pengaman.' }, { status: 500 });
       }
@@ -180,7 +190,7 @@ export async function POST(request) {
       if (!currentPin || !bcrypt.compareSync(String(currentPin).trim(), pinConfig.pinHash)) {
         return NextResponse.json({ error: 'PIN saat ini salah.' }, { status: 401 });
       }
-      const ok = await updateSiswaPinConfig(cleanNisn, tanggalLahir, null);
+      const ok = await updateSiswaPinConfig(cleanNisn, tanggalLahir || null, null);
       if (!ok) {
         return NextResponse.json({ error: 'Gagal menonaktifkan PIN.' }, { status: 500 });
       }

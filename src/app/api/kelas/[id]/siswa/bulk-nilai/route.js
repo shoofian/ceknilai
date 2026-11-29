@@ -59,15 +59,27 @@ export async function PATCH(request, { params }) {
       const changedColNames = [];
 
       Object.keys(nilaiPatch).forEach((k) => {
-        if ((nilaiPatch[k] === null || nilaiPatch[k] === "") && (k.endsWith('_remedial') || k.endsWith('_catatan'))) {
+        if ((nilaiPatch[k] === null || nilaiPatch[k] === "") && (k.endsWith('_remedial') || k.endsWith('_catatan') || k === '_katrol' || k === '_norm')) {
           delete mergedNilai[k];
         } else {
           mergedNilai[k] = nilaiPatch[k];
-          if (!k.endsWith('_catatan') && !k.endsWith('_remedial') && !k.endsWith('_bonus') && k !== '_katrol') {
+          if (!k.endsWith('_catatan') && !k.endsWith('_remedial') && !k.endsWith('_bonus') && k !== '_katrol' && k !== '_norm') {
             const oldVal = siswaLama.nilai ? siswaLama.nilai[k] : null;
             const newVal = nilaiPatch[k];
             if (oldVal !== newVal && newVal !== null && newVal !== undefined && newVal !== "") {
               changedColNames.push(resolveColName(k));
+            }
+          }
+        }
+      });
+
+      Object.keys(nilaiPatch).forEach((k) => {
+        if (!k.startsWith('_') && !k.endsWith('_catatan') && !k.endsWith('_remedial') && !k.endsWith('_bonus')) {
+          const remKey = `${k}_remedial`;
+          if (nilaiPatch[remKey] === undefined && mergedNilai[remKey]) {
+            const newVal = nilaiPatch[k];
+            if (newVal === null || newVal === "" || Number(mergedNilai[remKey].nilaiAkhir) !== Number(newVal)) {
+              delete mergedNilai[remKey];
             }
           }
         }

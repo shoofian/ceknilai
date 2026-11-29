@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { cache } from 'react';
+import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from './bonusStars';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -88,6 +89,7 @@ function mapKelasFromDb(k) {
       cappingScope: "bonus_only",
       enableBonusStars: false,
       bonusStarsAddToFinal: true,
+      bonusStarWeight: 1,
       ...(k.skema_penilaian || {})
     },
     kolomNilai: sortKolomNilai(k.kolom_nilai || [], k.skema_penilaian).map(col => {
@@ -988,15 +990,20 @@ export async function getKelasBackupById(backupId) {
 }
 
 // === SEARCH STUDENT (SISWA PORTAL) ===
-export async function getSiswaPinConfig(nisn, tanggalLahir) {
-  if (!supabase || !nisn || !tanggalLahir) return { found: false, pinConfig: null, rows: [] };
+export async function getSiswaPinConfig(nisn, tanggalLahir = null) {
+  if (!supabase || !nisn) return { found: false, pinConfig: null, rows: [] };
   try {
-    const { data, error } = await supabase
+    let query = supabase
       .from('siswa')
-      .select('kelas_id, nisn, nilai')
+      .select('kelas_id, nisn, tanggal_lahir, nilai')
       .eq('nisn', nisn.trim())
-      .eq('tanggal_lahir', tanggalLahir)
       .is('deleted_at', null);
+
+    if (tanggalLahir) {
+      query = query.eq('tanggal_lahir', tanggalLahir);
+    }
+
+    const { data, error } = await query;
 
     if (error || !data || data.length === 0) {
       return { found: false, pinConfig: null, rows: [] };
@@ -1013,15 +1020,20 @@ export async function getSiswaPinConfig(nisn, tanggalLahir) {
   }
 }
 
-export async function updateSiswaPinConfig(nisn, tanggalLahir, pinConfig) {
-  if (!supabase || !nisn || !tanggalLahir) return false;
+export async function updateSiswaPinConfig(nisn, tanggalLahir = null, pinConfig = null) {
+  if (!supabase || !nisn) return false;
   try {
-    const { data: rows, error } = await supabase
+    let query = supabase
       .from('siswa')
       .select('kelas_id, nisn, nilai')
       .eq('nisn', nisn.trim())
-      .eq('tanggal_lahir', tanggalLahir)
       .is('deleted_at', null);
+
+    if (tanggalLahir) {
+      query = query.eq('tanggal_lahir', tanggalLahir);
+    }
+
+    const { data: rows, error } = await query;
 
     if (error || !rows || rows.length === 0) return false;
 
@@ -1078,26 +1090,79 @@ export async function resetSiswaPinByGuru(nisn) {
   }
 }
 
-export async function pencarianSiswa(nisn, tanggalLahir, pin = null) {
+export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, options = {}) {
   if (!supabase) return { requiresPin: false, hasPin: false, securityQuestion: '', hasil: [] };
+  const { loginMode = 'dob' } = options || {};
+
   try {
-    const { data, error } = await supabase
+    const resolvedNisn = nisn ? String(nisn).trim() : '';
+    if (!resolvedNisn) {
+      return { requiresPin: false, hasPin: false, securityQuestion: '', hasil: [] };
+    }
+
+    let query = supabase
       .from('siswa')
       .select('*, kelas(*, kolom_nilai(*))')
-      .eq('nisn', nisn.trim())
-      .eq('tanggal_lahir', tanggalLahir)
+      .eq('nisn', resolvedNisn)
       .is('deleted_at', null);
 
+    if (loginMode !== 'pin') {
+      if (!tanggalLahir) {
+        return { requiresPin: false, hasPin: false, securityQuestion: '', hasil: [] };
+      }
+      query = query.eq('tanggal_lahir', tanggalLahir);
+    }
+
+    const { data: rawData, error } = await query;
+
     const hasil = [];
-    if (error || !data) {
+    if (error || !rawData) {
       if (error) console.error('Error searching student:', error);
       return { requiresPin: false, hasPin: false, securityQuestion: '', hasil };
     }
 
+    let data = rawData;
+
     const rowWithPin = data.find(r => r.nilai && r.nilai._pin_config && r.nilai._pin_config.pinHash);
     const pinConfig = rowWithPin ? rowWithPin.nilai._pin_config : null;
+    const hasStudentPin = !!(pinConfig && pinConfig.pinHash);
 
-    if (pinConfig && pinConfig.pinHash) {
+    if (loginMode === 'pin') {
+      if (data.length === 0) {
+        return { requiresPin: false, hasPin: false, securityQuestion: '', hasil: [] };
+      }
+      if (!hasStudentPin) {
+        return {
+          requiresBirthDate: true,
+          requiresPin: false,
+          hasPin: false,
+          securityQuestion: '',
+          hasil: []
+        };
+      }
+      if (!pin || String(pin).trim() === '') {
+        return {
+          requiresPin: true,
+          hasPin: true,
+          securityQuestion: pinConfig.question || 'Pertanyaan Keamanan',
+          hasil: []
+        };
+      }
+      const bcrypt = await import('bcryptjs');
+      const isPinValid = bcrypt.compareSync(String(pin).trim(), pinConfig.pinHash);
+      if (!isPinValid) {
+        return {
+          requiresPin: true,
+          hasPin: true,
+          pinInvalid: true,
+          securityQuestion: pinConfig.question || 'Pertanyaan Keamanan',
+          hasil: []
+        };
+      }
+      if (rowWithPin?.tanggal_lahir) {
+        data = data.filter(r => !r.tanggal_lahir || r.tanggal_lahir === rowWithPin.tanggal_lahir);
+      }
+    } else if (hasStudentPin) {
       if (!pin || String(pin).trim() === '') {
         return {
           requiresPin: true,
@@ -1352,17 +1417,12 @@ export async function pencarianSiswa(nisn, tanggalLahir, pin = null) {
       });
 
       // Hitung Poin Bonus Keaktifan
-      let totalPoinBonus = 0;
-      if (skema.enableBonusStars) {
-        Object.keys(nilaiObj).forEach(k => {
-          if (k.endsWith("_bonus")) totalPoinBonus += (Number(nilaiObj[k]?.poin) || 0);
-        });
-      }
+      const totalStars = skema.enableBonusStars ? getStudentTotalStarsCount(nilaiObj) : 0;
+      const totalPoinBonus = getStudentBonusFinalPoints(nilaiObj, skema);
 
-      // Rumus baru: Menggunakan nilai akumulasi mentah (aktual) + Nilai Katrol (jika ada) + Poin Bonus (jika diaktifkan menambah nilai akhir)
+      // Rumus baru: Menggunakan nilai akumulasi mentah (aktual) + Nilai Katrol + Normalisasi (jika ada) + Poin Bonus (jika diaktifkan menambah nilai akhir)
       const maxCap = Number(skema.maxCap) || 100;
-      const addBonusToFinal = skema.bonusStarsAddToFinal !== false;
-      const rawFinalScore = totalNilaiTerisi + (Number(nilaiObj._katrol) || 0) + (addBonusToFinal ? totalPoinBonus : 0);
+      const rawFinalScore = totalNilaiTerisi + (Number(nilaiObj._katrol) || 0) + (Number(nilaiObj._norm) || 0) + totalPoinBonus;
       const finalScore = Math.min(maxCap, rawFinalScore);
       const finalScoreRounded = Number(finalScore.toFixed(2));
 
@@ -1509,8 +1569,9 @@ export async function pencarianSiswa(nisn, tanggalLahir, pin = null) {
         },
         detailNilai,
         nilaiAkhir: finalScoreRounded,
-        katrol: Number(nilaiObj._katrol) || 0,
-        bonusStars: totalPoinBonus,
+        katrol: (Number(nilaiObj._katrol) || 0) + (Number(nilaiObj._norm) || 0),
+        bonusStars: totalStars,
+        bonusPoints: totalPoinBonus,
         predikat,
         statusKelulusan,
         kkm: skema.kkm,
@@ -1532,6 +1593,7 @@ export async function pencarianSiswa(nisn, tanggalLahir, pin = null) {
     return {
       requiresPin: false,
       hasPin: !!(pinConfig && pinConfig.pinHash),
+      resolvedNisn,
       securityQuestion: pinConfig?.question || '',
       hasil
     };
@@ -2243,14 +2305,9 @@ export async function getLegerData(sekolahId, walikelasTingkatan, walikelasRombe
         });
         studentsMap[s.nisn].kehadiranMapel[k.mataPelajaran] = attPerMapel;
         
-        let totalPoinBonus = 0;
-        if (skema.enableBonusStars && skema.bonusStarsAddToFinal !== false) {
-          Object.keys(s.nilai || {}).forEach(key => {
-            if (key.endsWith("_bonus")) totalPoinBonus += (Number(s.nilai[key]?.poin) || 0);
-          });
-        }
+        const totalPoinBonus = getStudentBonusFinalPoints(s.nilai, skema);
         const maxCap = Number(skema.maxCap) || 100;
-        const rawFinalScore = totalNilaiTerisi + totalPresensiScore + (Number(s.nilai?._katrol) || 0) + totalPoinBonus;
+        const rawFinalScore = totalNilaiTerisi + totalPresensiScore + (Number(s.nilai?._katrol) || 0) + (Number(s.nilai?._norm) || 0) + totalPoinBonus;
         const finalScore = Math.min(maxCap, rawFinalScore);
         
         studentsMap[s.nisn].nilaiMapel[k.mataPelajaran] = Number(finalScore.toFixed(2));

@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import InputEkskulPanel from "@/components/InputEkskulPanel";
+import { getStudentBonusFinalPoints } from "@/lib/bonusStars";
 
 export default function WaliKelasDashboard() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
@@ -524,7 +525,11 @@ export default function WaliKelasDashboard() {
                 totalPresensiScore = attAvg * (presensiConfig.bobot / 100);
               }
               
-              return total + totalPresensiScore + (Number(s.nilai?._katrol) || 0);
+              const totalPoinBonus = getStudentBonusFinalPoints(s.nilai, skema);
+
+              const maxCap = Number(skema.maxCap) || 100;
+              const rawFinal = total + totalPresensiScore + (Number(s.nilai?._katrol) || 0) + (Number(s.nilai?._norm) || 0) + totalPoinBonus;
+              return Math.min(maxCap, rawFinal);
             };
 
             const finals = allStudents.map(s => calcFinal(s));

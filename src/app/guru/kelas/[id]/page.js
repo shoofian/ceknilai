@@ -11,6 +11,17 @@ import html2canvas from "html2canvas";
 import dynamic from "next/dynamic";
 
 import { ASPEK_PRESETS } from '@/lib/presets';
+import {
+  getRemedialConfig,
+  getCellOriginalGrade,
+  computeRemedialOrPengayaanFinal,
+  buildRemedialCellPayload,
+} from '@/lib/remedial';
+import {
+  getBonusStarWeight,
+  getStudentTotalStarsCount,
+  getStudentBonusFinalPoints,
+} from '@/lib/bonusStars';
 
 const RaporIntegrationModal = dynamic(() => import("@/components/RaporIntegrationModal"), { ssr: false });
 const RemedialModal = dynamic(() => import("@/components/RemedialModal"), { ssr: false });
@@ -21,6 +32,13 @@ const BackupManagerModal = dynamic(() => import("@/components/BackupManagerModal
 const CetakEksporModal = dynamic(() => import("@/components/CetakEksporModal"), { ssr: false });
 const QrScannerModal = dynamic(() => import("@/components/QrScannerModal"), { ssr: false });
 const QrCardGeneratorModal = dynamic(() => import("@/components/QrCardGeneratorModal"), { ssr: false });
+const PanduanModal = dynamic(() => import("@/components/PanduanModal"), { ssr: false });
+const StudentKhsPrintView = dynamic(() => import("@/components/StudentKhsPrintView"), { ssr: false });
+const KatrolModal = dynamic(() => import("@/components/KatrolModal"), { ssr: false });
+const NormalisasiModal = dynamic(() => import("@/components/NormalisasiModal"), { ssr: false });
+const FocusStudentModal = dynamic(() => import("@/components/FocusStudentModal"), { ssr: false });
+const ExcelImportPreviewModal = dynamic(() => import("@/components/ExcelImportPreviewModal"), { ssr: false });
+const SyncBankDataModal = dynamic(() => import("@/components/SyncBankDataModal"), { ssr: false });
 
 
 function DetailKelasContent({ params: paramsPromise }) {
@@ -177,9 +195,16 @@ function DetailKelasContent({ params: paramsPromise }) {
         skemaPenilaian: updatedSkema
       }));
 
-      // Bersihkan temporaryScores untuk kolom/sub-kolom terkait agar input langsung ter-update
+      // Bersihkan temporaryScores & temporaryRemedialScores untuk kolom/sub-kolom terkait agar input langsung ter-update
       if (selectedRemedialKolom?.id) {
         setTemporaryScores((prev) => {
+          const next = { ...prev };
+          updatedSiswaList.forEach((s) => {
+            delete next[`${s.nisn}-${selectedRemedialKolom.id}`];
+          });
+          return next;
+        });
+        setTemporaryRemedialScores((prev) => {
           const next = { ...prev };
           updatedSiswaList.forEach((s) => {
             delete next[`${s.nisn}-${selectedRemedialKolom.id}`];
@@ -248,6 +273,8 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [gradeC, setGradeC] = useState(65);
   const [gradeD, setGradeD] = useState(50);
   const [kkm, setKkm] = useState("");
+  const [maxCap, setMaxCap] = useState(100);
+  const [initialMaxCap, setInitialMaxCap] = useState(100);
   // Label status untuk setiap rentang
   const [statusA, setStatusA] = useState('A');
   const [statusB, setStatusB] = useState('B');
@@ -294,7 +321,6 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [defaultBulkStatus, setDefaultBulkStatus] = useState(""); // empty/blank by default
 
   const [panduanModalOpen, setPanduanModalOpen] = useState(false);
-  const [panduanActiveTab, setPanduanActiveTab] = useState("komponen"); // komponen, kkm, siswa, ekspor, erapor, katrol
   const [switcherOpen, setSwitcherOpen] = useState(false);
 
 
@@ -461,11 +487,16 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [catatanDraft, setCatatanDraft] = useState({}); // { [nisn]: string }
   const [savingCatatan, setSavingCatatan] = useState({}); // { [nisn]: boolean }
   const [temporaryScores, setTemporaryScores] = useState({}); // For real-time updates while typing
+  const [gradeTableMode, setGradeTableMode] = useState("regular"); // "regular" | "remedial"
+  const [remedialFilterMode, setRemedialFilterMode] = useState("all"); // "all" | "below_kkm" | "has_remedial"
+  const [temporaryRemedialScores, setTemporaryRemedialScores] = useState({});
+  const [remedialCapDraft, setRemedialCapDraft] = useState(null);
 
   // States untuk Fitur Duplikasi Aspek
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
   const [duplicateSyncBobot, setDuplicateSyncBobot] = useState(true);
   const [duplicateRemoveMissing, setDuplicateRemoveMissing] = useState(false);
+  const [duplicateSyncSkema, setDuplicateSyncSkema] = useState(true);
   const [availableClasses, setAvailableClasses] = useState([]);
   const [fetchingClasses, setFetchingClasses] = useState(false);
   const [initialKolomNilai, setInitialKolomNilai] = useState([]);
@@ -483,34 +514,10 @@ function DetailKelasContent({ params: paramsPromise }) {
   // States untuk Katrol Nilai Baru
   const [katrolModalOpen, setKatrolModalOpen] = useState(false);
   const [katrolSiswa, setKatrolSiswa] = useState(null);
-  const [katrolValue, setKatrolValue] = useState("");
-  const [isSavingKatrol, setIsSavingKatrol] = useState(false);
-  const [katrolMultiSiswa, setKatrolMultiSiswa] = useState([]); // NISN siswa tambahan yang dipilih
-  const [katrolShowMulti, setKatrolShowMulti] = useState(false); // toggle tampilkan pilihan multi-siswa
 
   // States untuk Alat Lanjutan & Normalisasi Nilai
   const [showAdvancedTools, setShowAdvancedTools] = useState(false);
   const [normModalOpen, setNormModalOpen] = useState(false);
-  const [normMethod, setNormMethod] = useState("linear"); // "linear" | "minmax" | "scalemax" | "rescale"
-  const [normLinearPoin, setNormLinearPoin] = useState("");
-  const [normMinTarget, setNormMinTarget] = useState("");
-  const [normMaxTarget, setNormMaxTarget] = useState("");
-  const [normMaxOnlyTarget, setNormMaxOnlyTarget] = useState("");
-  const [normRescaleMin, setNormRescaleMin] = useState("");
-  const [normRescaleMax, setNormRescaleMax] = useState("");
-  const [isSavingNorm, setIsSavingNorm] = useState(false);
-
-  useEffect(() => {
-    if (normModalOpen) {
-      // Buka modal dengan kolom bersih (tidak terisi hardcoded otomatis)
-      setNormLinearPoin("");
-      setNormMinTarget("");
-      setNormMaxTarget("");
-      setNormMaxOnlyTarget("");
-      setNormRescaleMin("");
-      setNormRescaleMax("");
-    }
-  }, [normModalOpen]);
 
   // State untuk Navigasi Panel Mobile di Modal Atur Komponen
   const [mobileActiveView, setMobileActiveView] = useState("list"); // "list" atau "detail"
@@ -519,6 +526,9 @@ function DetailKelasContent({ params: paramsPromise }) {
     if (kolomModalOpen && kelas) {
       setInitialKolomNilai(JSON.parse(JSON.stringify(kelas.kolomNilai)));
       setInitialHiddenAspek(JSON.parse(JSON.stringify(kelas.skemaPenilaian?.hiddenAspek || [])));
+      const currentCap = kelas.skemaPenilaian?.maxCap !== undefined ? Number(kelas.skemaPenilaian.maxCap) : 100;
+      setMaxCap(currentCap);
+      setInitialMaxCap(currentCap);
       setDeletedKolomIds([]);
       setMobileActiveView("list"); // Reset ke daftar komponen di mobile
       if (kelas.kolomNilai && kelas.kolomNilai.length > 0) {
@@ -542,6 +552,7 @@ function DetailKelasContent({ params: paramsPromise }) {
     if (kelas.kolomNilai.length !== initialKolomNilai.length) return true;
     for (let i = 0; i < kelas.kolomNilai.length; i++) {
       const col = kelas.kolomNilai[i];
+      if (!initialKolomNilai[i] || col.id !== initialKolomNilai[i].id) return true;
       const initCol = initialKolomNilai.find(c => c.id === col.id);
       if (!initCol) return true;
       if (col.nama !== initCol.nama) return true;
@@ -554,6 +565,7 @@ function DetailKelasContent({ params: paramsPromise }) {
       if (sub.length !== initSub.length) return true;
       for (let j = 0; j < sub.length; j++) {
         const s = sub[j];
+        if (!initSub[j] || s.id !== initSub[j].id) return true;
         const isSub = initSub.find(x => x.id === s.id);
         if (!isSub) return true;
         if (s.nama !== isSub.nama) return true;
@@ -563,6 +575,9 @@ function DetailKelasContent({ params: paramsPromise }) {
 
     const currentHidden = kelas.skemaPenilaian?.hiddenAspek || [];
     if (JSON.stringify(currentHidden) !== JSON.stringify(initialHiddenAspek)) return true;
+
+    const normalizedMaxCap = maxCap === "" || isNaN(Number(maxCap)) ? 100 : Number(maxCap);
+    if (normalizedMaxCap !== Number(initialMaxCap)) return true;
 
     return false;
   };
@@ -967,14 +982,9 @@ function DetailKelasContent({ params: paramsPromise }) {
           }
         }
       });
-      let totalPoinBonus = 0;
-      if (kelas.skemaPenilaian?.enableBonusStars && kelas.skemaPenilaian?.bonusStarsAddToFinal !== false) {
-        Object.keys(student.nilai || {}).forEach(k => {
-          if (k.endsWith("_bonus")) totalPoinBonus += (Number(student.nilai[k]?.poin) || 0);
-        });
-      }
+      const totalPoinBonus = getStudentBonusFinalPoints(student.nilai, kelas.skemaPenilaian);
       const maxCap = Number(kelas.skemaPenilaian?.maxCap) || 100;
-      const rawFinalScore = totalNilaiTerisi + (Number(student.nilai?._katrol) || 0) + totalPoinBonus;
+      const rawFinalScore = totalNilaiTerisi + (Number(student.nilai?._katrol) || 0) + (Number(student.nilai?._norm) || 0) + totalPoinBonus;
       const finalScore = Math.min(maxCap, rawFinalScore);
 
       return {
@@ -1121,6 +1131,54 @@ function DetailKelasContent({ params: paramsPromise }) {
     return list;
   }, [kelas?.kolomNilai]);
 
+  const isRemedialEnabled = kelas?.skemaPenilaian?.enableRemedial !== false;
+  const isRemedialTableMode = gradeTableMode === "remedial" && isRemedialEnabled;
+  const remedialConfig = useMemo(
+    () => getRemedialConfig(kelas?.skemaPenilaian),
+    [kelas?.skemaPenilaian]
+  );
+
+  const remedialFilterStats = useMemo(() => {
+    const assessmentCols = flatGradeComponents.filter(c => !c.isPresensi);
+    let belowKkmCount = 0;
+    let hasRemedialCount = 0;
+
+    displayedStudents.forEach(student => {
+      let hasBelow = false;
+      let hasRem = false;
+      assessmentCols.forEach(col => {
+        const { originalGrade, isBlank, activeRemedial } = getCellOriginalGrade(student, col.id);
+        if (!isBlank && originalGrade < remedialConfig.kkm) hasBelow = true;
+        if (activeRemedial) hasRem = true;
+      });
+      if (hasBelow) belowKkmCount++;
+      if (hasRem) hasRemedialCount++;
+    });
+
+    return { belowKkmCount, hasRemedialCount };
+  }, [displayedStudents, flatGradeComponents, remedialConfig.kkm]);
+
+  const tableDisplayedStudents = useMemo(() => {
+    if (!isRemedialTableMode || remedialFilterMode === "all") return displayedStudents;
+    const assessmentCols = flatGradeComponents.filter(c => !c.isPresensi);
+
+    return displayedStudents.filter(student => {
+      if (remedialFilterMode === "below_kkm") {
+        return assessmentCols.some(col => {
+          const { originalGrade, isBlank } = getCellOriginalGrade(student, col.id);
+          return !isBlank && originalGrade < remedialConfig.kkm;
+        });
+      }
+      if (remedialFilterMode === "has_remedial") {
+        return assessmentCols.some(col => {
+          const { activeRemedial } = getCellOriginalGrade(student, col.id);
+          return Boolean(activeRemedial);
+        });
+      }
+      return true;
+    });
+  }, [isRemedialTableMode, remedialFilterMode, displayedStudents, flatGradeComponents, remedialConfig.kkm]);
+
   const focusPresensiStats = useMemo(() => {
     if (!currentFocusStudent || !kelas?.skemaPenilaian?.pertemuan) {
       return { H: 0, I: 0, S: 0, A: 0, D: 0, totalPertemuan: 0, totalTerisi: 0, pct: 0 };
@@ -1201,13 +1259,8 @@ function DetailKelasContent({ params: paramsPromise }) {
       });
       
       // Tambahkan Nilai Katrol & Bonus jika ada
-      let totalPoinBonus = 0;
-      if (skema.enableBonusStars && skema.bonusStarsAddToFinal !== false) {
-        Object.keys(student.nilai || {}).forEach(k => {
-          if (k.endsWith("_bonus")) totalPoinBonus += (Number(student.nilai[k]?.poin) || 0);
-        });
-      }
-      total += (Number(student.nilai?._katrol) || 0) + totalPoinBonus;
+      const totalPoinBonus = getStudentBonusFinalPoints(student.nilai, skema);
+      total += (Number(student.nilai?._katrol) || 0) + (Number(student.nilai?._norm) || 0) + totalPoinBonus;
       
       const maxCap = Number(skema.maxCap) || 100;
       total = Math.min(maxCap, total);
@@ -1388,6 +1441,7 @@ function DetailKelasContent({ params: paramsPromise }) {
           setGradeC(data.skemaPenilaian.C ?? 65);
           setGradeD(data.skemaPenilaian.D ?? 50);
           setKkm(data.skemaPenilaian.kkm ?? "");
+          setMaxCap(data.skemaPenilaian.maxCap !== undefined ? Number(data.skemaPenilaian.maxCap) : 100);
           setStatusA(data.skemaPenilaian.statusA ?? 'A');
           setStatusB(data.skemaPenilaian.statusB ?? 'B');
           setStatusC(data.skemaPenilaian.statusC ?? 'C');
@@ -2226,7 +2280,7 @@ function DetailKelasContent({ params: paramsPromise }) {
     }
   };
 
-  const handleMoveKolom = async (index, direction) => {
+  const handleMoveKolom = (index, direction) => {
     if (!kelas || !kelas.kolomNilai) return;
     const newKolom = [...kelas.kolomNilai];
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
@@ -2237,19 +2291,8 @@ function DetailKelasContent({ params: paramsPromise }) {
     newKolom[index] = newKolom[targetIndex];
     newKolom[targetIndex] = temp;
     
-    // Update local state immediately
+    // Perbarui state lokal; penyimpanan ke server dilakukan bersama tombol "Simpan Semua Pengaturan"
     setKelas({ ...kelas, kolomNilai: newKolom });
-    
-    // Save new order to database (async)
-    try {
-      await fetch(`/api/kelas/${kelas.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kolomNilai: newKolom })
-      });
-    } catch (e) {
-      console.error("Gagal menukar posisi aspek", e);
-    }
   };
 
   const handleMoveNewAspect = (index, direction) => {
@@ -2434,6 +2477,9 @@ function DetailKelasContent({ params: paramsPromise }) {
     } else {
       confirmMsg += `• Komponen yang sudah ada di kelas ini tetap dipertahankan.\n`;
     }
+    if (duplicateSyncSkema && sourceClass.skemaPenilaian) {
+      confirmMsg += `• KKM, rentang predikat (A–D), dan batas nilai akhir (MaxCap) ikut disalin dari "${sourceClass.nama}".\n`;
+    }
 
     triggerConfirm(
       confirmMsg,
@@ -2579,7 +2625,32 @@ function DetailKelasContent({ params: paramsPromise }) {
           return aOrigIdx - bOrigIdx;
         });
 
-        setKelas({ ...kelas, kolomNilai: updatedCols });
+        let nextSkemaPenilaian = kelas.skemaPenilaian;
+        if (duplicateSyncSkema && sourceClass.skemaPenilaian) {
+          const srcSkema = sourceClass.skemaPenilaian;
+          const syncedSkemaFields = {};
+          ['kkm', 'maxCap', 'A', 'B', 'C', 'D', 'statusA', 'statusB', 'statusC', 'statusD'].forEach((key) => {
+            if (srcSkema[key] !== undefined) {
+              syncedSkemaFields[key] = srcSkema[key];
+            }
+          });
+          nextSkemaPenilaian = {
+            ...(kelas.skemaPenilaian || {}),
+            ...syncedSkemaFields
+          };
+          if (srcSkema.A !== undefined) setGradeA(srcSkema.A ?? 85);
+          if (srcSkema.B !== undefined) setGradeB(srcSkema.B ?? 75);
+          if (srcSkema.C !== undefined) setGradeC(srcSkema.C ?? 65);
+          if (srcSkema.D !== undefined) setGradeD(srcSkema.D ?? 50);
+          if (srcSkema.kkm !== undefined) setKkm(srcSkema.kkm ?? "");
+          if (srcSkema.maxCap !== undefined) setMaxCap(Number(srcSkema.maxCap));
+          if (srcSkema.statusA !== undefined) setStatusA(srcSkema.statusA ?? 'A');
+          if (srcSkema.statusB !== undefined) setStatusB(srcSkema.statusB ?? 'B');
+          if (srcSkema.statusC !== undefined) setStatusC(srcSkema.statusC ?? 'C');
+          if (srcSkema.statusD !== undefined) setStatusD(srcSkema.statusD ?? 'D');
+        }
+
+        setKelas({ ...kelas, kolomNilai: updatedCols, skemaPenilaian: nextSkemaPenilaian });
         setNewAspects([]);
         if (aspectsToAdd.length > 0) {
           setActiveAspectId(aspectsToAdd[0].id);
@@ -2588,7 +2659,7 @@ function DetailKelasContent({ params: paramsPromise }) {
         setDuplicateModalOpen(false);
 
         triggerAlert(
-          `Berhasil menyalin komponen dari "${sourceClass.nama}"!${duplicateSyncBobot ? " Bobot komponen telah disesuaikan." : ""}${duplicateRemoveMissing ? " Komponen yang tidak ada telah dibersihkan." : ""}`,
+          `Berhasil menyalin komponen dari "${sourceClass.nama}"!${duplicateSyncBobot ? " Bobot komponen telah disesuaikan." : ""}${duplicateRemoveMissing ? " Komponen yang tidak ada telah dibersihkan." : ""}${duplicateSyncSkema && sourceClass.skemaPenilaian ? " KKM, rentang predikat (A–D), & MaxCap ikut disalin." : ""}`,
           null,
           { title: "📋 SALIN KOMPONEN SELESAI" }
         );
@@ -2637,7 +2708,7 @@ function DetailKelasContent({ params: paramsPromise }) {
     const targetNames = selectedTargetClasses.map(c => c.nama).join(", ");
 
     const confirmationMsg = applyMode === "replace"
-      ? `⚠️ PERINGATAN: Apakah Anda yakin ingin menggantikan seluruh komponen penilaian di ${applySelectedClassIds.length} kelas berikut dengan konfigurasi kelas "${kelas.nama}"?\n\n- ${targetNames}\n\n*Seluruh komponen lama di kelas tujuan akan dihapus dan diganti sepenuhnya.`
+      ? `⚠️ PERINGATAN: Apakah Anda yakin ingin menggantikan seluruh struktur komponen penilaian di ${applySelectedClassIds.length} kelas berikut dengan konfigurasi kelas "${kelas.nama}"?\n\n- ${targetNames}\n\n*Komponen dengan nama sama akan mempertahankan nilai siswa yang sudah ada; komponen lama yang tidak ada di kelas ini akan dihapus, dan KKM/predikat/MaxCap ikut diselaraskan.`
       : (() => {
           let msg = `Apakah Anda yakin ingin menerapkan komponen dari kelas "${kelas.nama}" ke ${applySelectedClassIds.length} kelas berikut?\n\n- ${targetNames}\n\nKetentuan penerapan:\n• Komponen baru dari kelas "${kelas.nama}" akan ditambahkan ke kelas tujuan.\n`;
           if (applySyncBobot) {
@@ -2650,6 +2721,7 @@ function DetailKelasContent({ params: paramsPromise }) {
           } else {
             msg += `• Komponen yang sudah ada di kelas tujuan tetap dipertahankan.\n`;
           }
+          msg += `• KKM, rentang predikat (A–D), dan MaxCap ikut diselaraskan.\n`;
           return msg;
         })();
 
@@ -2674,18 +2746,33 @@ function DetailKelasContent({ params: paramsPromise }) {
               let updatedKolomNilai = [];
 
               if (applyMode === "replace") {
-                // Gantikan seluruhnya: petakan komponen dari kelas asal dengan ID baru untuk kelas tujuan
+                // Gantikan seluruhnya: pertahankan ID komponen/sub-komponen yang namanya cocok agar nilai siswa tidak terhapus
+                const targetByName = new Map();
+                (fullTargetClass.kolomNilai || []).forEach(tc => {
+                  targetByName.set(tc.nama.trim().toLowerCase(), tc);
+                });
+
                 updatedKolomNilai = currentAspects.map((col, i) => {
-                  const newColId = 'col-' + Date.now() + '-' + i + '-' + Math.random().toString(36).substr(2, 5);
+                  const matchedCol = targetByName.get(col.nama.trim().toLowerCase());
+                  const resolvedColId = matchedCol ? matchedCol.id : ('col-' + Date.now() + '-' + i + '-' + Math.random().toString(36).substr(2, 5));
+                  const targetSubByName = new Map();
+                  if (matchedCol && Array.isArray(matchedCol.subKolom)) {
+                    matchedCol.subKolom.forEach(ts => {
+                      targetSubByName.set(ts.nama.trim().toLowerCase(), ts);
+                    });
+                  }
                   return {
                     ...col,
-                    id: newColId,
+                    id: resolvedColId,
                     bobot: Number(col.bobot) || 0,
-                    subKolom: col.subKolom ? col.subKolom.map((sub, j) => ({
-                      ...sub,
-                      id: `${newColId}-sub-${Date.now()}-${j}-${Math.random().toString(36).substr(2, 4)}`,
-                      bobot: sub.bobot !== undefined && sub.bobot !== null ? Number(sub.bobot) : null
-                    })) : []
+                    subKolom: col.subKolom ? col.subKolom.map((sub, j) => {
+                      const matchedSub = targetSubByName.get(sub.nama.trim().toLowerCase());
+                      return {
+                        ...sub,
+                        id: matchedSub ? matchedSub.id : `${resolvedColId}-sub-${Date.now()}-${j}-${Math.random().toString(36).substr(2, 4)}`,
+                        bobot: sub.bobot !== undefined && sub.bobot !== null ? Number(sub.bobot) : null
+                      };
+                    }) : []
                   };
                 });
               } else {
@@ -2832,7 +2919,15 @@ function DetailKelasContent({ params: paramsPromise }) {
                 });
               }
               
-              // Kirim update ke API kelas target
+              // Kirim update ke API kelas target (selaraskan KKM, rentang predikat, dan MaxCap secara utuh)
+              const skemaToSync = {};
+              if (kelas.skemaPenilaian) {
+                ['kkm', 'maxCap', 'A', 'B', 'C', 'D', 'statusA', 'statusB', 'statusC', 'statusD'].forEach((key) => {
+                  if (kelas.skemaPenilaian[key] !== undefined) {
+                    skemaToSync[key] = kelas.skemaPenilaian[key];
+                  }
+                });
+              }
               const resPatch = await fetch(`/api/kelas/${targetClass.id}/kolom`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
@@ -2840,7 +2935,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                   kolomNilai: updatedKolomNilai,
                   skemaPenilaian: {
                     ...(fullTargetClass.skemaPenilaian || {}),
-                    ...(kelas.skemaPenilaian ? { kkm: kelas.skemaPenilaian.kkm, gradeRanges: kelas.skemaPenilaian.gradeRanges } : {})
+                    ...skemaToSync
                   }
                 }),
               });
@@ -3194,6 +3289,13 @@ function DetailKelasContent({ params: paramsPromise }) {
           return;
         }
 
+        const parsedMaxCap = maxCap === "" ? 100 : Number(maxCap);
+        if (isNaN(parsedMaxCap) || parsedMaxCap < 50 || parsedMaxCap > 100) {
+          triggerAlert('Gagal menyimpan: Batas Nilai Akhir (MaxCap) harus di antara 50 sampai 100.', null, { title: "Kesalahan Input", isDanger: true });
+          setIsSavingBobot(false);
+          return;
+        }
+
         // Kirim satu permintaan PATCH untuk melakukan semua perubahan (tambah, hapus, update) secara sekaligus di database
         const response = await fetch(`/api/kelas/${classId}/kolom`, {
           method: "PATCH",
@@ -3207,6 +3309,7 @@ function DetailKelasContent({ params: paramsPromise }) {
               C: gradeC,
               D: gradeD,
               kkm: kkm,
+              maxCap: parsedMaxCap,
               statusA: statusA.trim() || 'A',
               statusB: statusB.trim() || 'B',
               statusC: statusC.trim() || 'C',
@@ -3387,18 +3490,150 @@ function DetailKelasContent({ params: paramsPromise }) {
     }
   };
 
+  // === REMEDIAL & PENGAYAAN INLINE SPREADSHEET AUTO-SAVE ===
+  const handleRemedialGradeChange = (studentNisn, colId, rawVal) => {
+    let val = rawVal;
+    if (val !== "") {
+      val = val.replace(/[^0-9]/g, '');
+      if (val !== "") {
+        const num = parseInt(val, 10);
+        if (num > 100) val = val.slice(0, 2);
+        else val = num.toString();
+      }
+    }
+    const cellKey = `${studentNisn}-${colId}`;
+    const timerKey = `rem-${cellKey}`;
+    setTemporaryRemedialScores(prev => ({ ...prev, [cellKey]: val }));
+
+    if (debounceSaveTimers.current[timerKey]) {
+      clearTimeout(debounceSaveTimers.current[timerKey]);
+    }
+    debounceSaveTimers.current[timerKey] = setTimeout(() => {
+      delete debounceSaveTimers.current[timerKey];
+      handleRemedialGradeBlur(studentNisn, colId, val);
+    }, 5000);
+  };
+
+  const handleRemedialGradeBlur = async (studentNisn, colId, value) => {
+    const cellKey = `${studentNisn}-${colId}`;
+    const remKey = `rem-${cellKey}`;
+
+    if (debounceSaveTimers.current[remKey]) {
+      clearTimeout(debounceSaveTimers.current[remKey]);
+      delete debounceSaveTimers.current[remKey];
+    }
+
+    const student = kelas?.siswa?.find(s => s.nisn === studentNisn);
+    if (!student) return;
+
+    const { activeRemedial } = getCellOriginalGrade(student, colId);
+    const existingTes = activeRemedial?.nilaiTes !== undefined ? String(activeRemedial.nilaiTes) : "";
+    const normalizedInput = value === null || value === undefined ? "" : String(value).trim();
+
+    if (normalizedInput === existingTes) {
+      setTemporaryRemedialScores(prev => { const next = { ...prev }; delete next[cellKey]; return next; });
+      return;
+    }
+
+    if (normalizedInput !== "") {
+      const numVal = Number(normalizedInput);
+      if (isNaN(numVal) || numVal < 0 || numVal > 100) {
+        await alertAsync("Nilai tes remedial/pengayaan harus antara 0 sampai 100!");
+        return;
+      }
+    }
+
+    const payloadNilai = buildRemedialCellPayload({
+      student,
+      colId,
+      tesInput: normalizedInput,
+      skemaPenilaian: kelas?.skemaPenilaian || {},
+    });
+
+    if (!payloadNilai) {
+      setTemporaryRemedialScores(prev => { const next = { ...prev }; delete next[cellKey]; return next; });
+      return;
+    }
+
+    if (pendingSaveRequests.current[remKey]) {
+      pendingSaveRequests.current[remKey].abort();
+    }
+    const controller = new AbortController();
+    pendingSaveRequests.current[remKey] = controller;
+
+    const seq = (saveSequenceRef.current[remKey] || 0) + 1;
+    saveSequenceRef.current[remKey] = seq;
+
+    setSaveStatus(prev => ({ ...prev, [remKey]: "saving" }));
+
+    try {
+      const response = await fetch(`/api/kelas/${classId}/siswa/${studentNisn}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nilai: payloadNilai }),
+        signal: controller.signal
+      });
+
+      if (saveSequenceRef.current[remKey] !== seq) return;
+
+      if (response.ok) {
+        setSaveStatus(prev => ({ ...prev, [remKey]: "saved" }));
+        setKelas(prevKelas => {
+          if (!prevKelas) return prevKelas;
+          const updatedSiswa = prevKelas.siswa.map(s => {
+            if (s.nisn !== studentNisn) return s;
+            const nextNilai = { ...(s.nilai || {}), ...payloadNilai };
+            if (payloadNilai[`${colId}_remedial`] === null) {
+              delete nextNilai[`${colId}_remedial`];
+            }
+            return { ...s, nilai: nextNilai };
+          });
+          return { ...prevKelas, siswa: updatedSiswa };
+        });
+
+        setTemporaryRemedialScores(prev => {
+          const next = { ...prev };
+          delete next[cellKey];
+          return next;
+        });
+
+        setTimeout(() => {
+          if (saveSequenceRef.current[remKey] === seq) {
+            setSaveStatus(prev => ({ ...prev, [remKey]: "idle" }));
+          }
+        }, 1500);
+      } else {
+        setSaveStatus(prev => ({ ...prev, [remKey]: "failed" }));
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      console.error("Remedial grade update failed", err);
+      setSaveStatus(prev => ({ ...prev, [remKey]: "failed" }));
+    }
+  };
+
+  const handleUpdateRemedialSchema = async (patch) => {
+    const updatedSkema = {
+      ...(kelas?.skemaPenilaian || {}),
+      ...patch
+    };
+    setKelas(prev => (prev ? { ...prev, skemaPenilaian: updatedSkema } : prev));
+    try {
+      await fetch(`/api/kelas/${classId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ skemaPenilaian: updatedSkema })
+      });
+    } catch (err) {
+      console.error("Gagal memperbarui pengaturan remedial:", err);
+    }
+  };
+
   // === 1-CLICK QUICK STAR ⭐ FOR ACTIVE STUDENTS (1 STAR = +1 POINT) ===
   const [starToast, setStarToast] = useState(null);
 
   const getStudentTotalStars = (student) => {
-    if (!student || !student.nilai) return 0;
-    let totalPoinBonus = 0;
-    Object.keys(student.nilai).forEach((k) => {
-      if (k.endsWith("_bonus")) {
-        totalPoinBonus += Number(student.nilai[k]?.poin) || 0;
-      }
-    });
-    return Math.max(0, Math.floor(totalPoinBonus)); // 1 Star = 1 Point
+    return getStudentTotalStarsCount(student?.nilai);
   };
 
   const handleToggleEnableBonusStars = async () => {
@@ -3451,9 +3686,10 @@ function DetailKelasContent({ params: paramsPromise }) {
     const newStarCount = newPoin;
     const shortName = (student.nama || "Siswa").split(" ")[0];
     const addBonusToFinal = kelas.skemaPenilaian?.bonusStarsAddToFinal !== false;
+    const bonusWeight = getBonusStarWeight(kelas.skemaPenilaian);
     setStarToast(
       addBonusToFinal
-        ? `⭐ +1 Bonus (+1 Poin) untuk ${shortName}! (Total: ${newStarCount} ⭐)`
+        ? `⭐ +1 Bonus (+${bonusWeight} Poin) untuk ${shortName}! (Total: ${newStarCount} ⭐)`
         : `⭐ +1 Bintang untuk ${shortName}! (Total: ${newStarCount} ⭐)`
     );
     setTimeout(() => setStarToast(null), 2500);
@@ -3566,7 +3802,13 @@ function DetailKelasContent({ params: paramsPromise }) {
       ...prev,
       siswa: (prev.siswa || []).map(s => {
         const match = bulkUpdates.find(u => u.nisn === s.nisn);
-        return match ? { ...s, nilai: { ...(s.nilai || {}), ...match.nilai } } : s;
+        if (!match) return s;
+        const nextNilai = { ...(s.nilai || {}), ...match.nilai };
+        const remKey = `${colId}_remedial`;
+        if (nextNilai[remKey] && Number(nextNilai[remKey].nilaiAkhir) !== Number(match.nilai[colId])) {
+          delete nextNilai[remKey];
+        }
+        return { ...s, nilai: nextNilai };
       })
     }));
 
@@ -3646,13 +3888,11 @@ function DetailKelasContent({ params: paramsPromise }) {
           const totalStars = getStudentTotalStars(siswa);
           row.push(totalStars);
           if (addBonusToFinal) {
-            Object.keys(siswa.nilai || {}).forEach(k => {
-              if (k.endsWith("_bonus")) totalPoinBonus += (Number(siswa.nilai[k]?.poin) || 0);
-            });
+            totalPoinBonus = getStudentBonusFinalPoints(siswa.nilai, kelas.skemaPenilaian);
           }
         }
 
-        const rawFinalScore = totalNilaiTerisi + (Number(siswa.nilai?._katrol) || 0) + totalPoinBonus;
+        const rawFinalScore = totalNilaiTerisi + (Number(siswa.nilai?._katrol) || 0) + (Number(siswa.nilai?._norm) || 0) + totalPoinBonus;
         const finalScore = Math.min(maxCap, rawFinalScore);
         
         row.push(Number(finalScore.toFixed(2)));
@@ -3861,11 +4101,11 @@ function DetailKelasContent({ params: paramsPromise }) {
                 const colIdx = headerCol ? headers.indexOf(headerCol) : -1;
  
                 if (colIdx !== -1 && cols[colIdx] !== "" && cols[colIdx] !== undefined && cols[colIdx] !== null) {
-                  const parsedVal = Number(cols[colIdx]);
-                  // Simpan dengan sub.id sebagai key agar API tidak perlu matching nama
-                  nilaiObj[sub.id] = isNaN(parsedVal) ? null : parsedVal;
-                } else {
-                  nilaiObj[sub.id] = null;
+                  const parsedVal = Number(String(cols[colIdx]).replace(/,/g, "."));
+                  if (!isNaN(parsedVal)) {
+                    // Simpan dengan sub.id sebagai key agar API tidak perlu matching nama
+                    nilaiObj[sub.id] = Math.min(100, Math.max(0, parsedVal));
+                  }
                 }
               });
             } else {
@@ -3873,11 +4113,11 @@ function DetailKelasContent({ params: paramsPromise }) {
               const colIdx = headerCol ? headers.indexOf(headerCol) : -1;
  
               if (colIdx !== -1 && cols[colIdx] !== "" && cols[colIdx] !== undefined && cols[colIdx] !== null) {
-                const parsedVal = Number(cols[colIdx]);
-                // Simpan dengan col.id sebagai key agar API tidak perlu matching nama
-                nilaiObj[col.id] = isNaN(parsedVal) ? null : parsedVal;
-              } else {
-                nilaiObj[col.id] = null;
+                const parsedVal = Number(String(cols[colIdx]).replace(/,/g, "."));
+                if (!isNaN(parsedVal)) {
+                  // Simpan dengan col.id sebagai key agar API tidak perlu matching nama
+                  nilaiObj[col.id] = Math.min(100, Math.max(0, parsedVal));
+                }
               }
             }
           });
@@ -4554,6 +4794,19 @@ function DetailKelasContent({ params: paramsPromise }) {
                             {s.complete ? (
                               <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: "2px" }}>
                                 <span style={{ fontWeight: "800", fontSize: "1.1rem", color: s.finalScore >= analyticsData.kkmVal ? "var(--success)" : "var(--danger)" }}>{s.finalScore}</span>
+                                {s.nilai?._norm ? (
+                                  <span style={{ 
+                                    fontSize: "0.62rem", 
+                                    backgroundColor: "rgba(139, 92, 246, 0.15)", 
+                                    color: "#a78bfa", 
+                                    border: "1px solid rgba(139, 92, 246, 0.3)", 
+                                    padding: "0 4px", 
+                                    borderRadius: "3px",
+                                    fontWeight: "700" 
+                                  }} title="Penyesuaian Normalisasi Kelas">
+                                    📐 {Number(s.nilai._norm) > 0 ? `+${s.nilai._norm}` : s.nilai._norm}
+                                  </span>
+                                ) : null}
                                 {s.nilai?._katrol ? (
                                   <span style={{ 
                                     fontSize: "0.62rem", 
@@ -5764,65 +6017,249 @@ function DetailKelasContent({ params: paramsPromise }) {
           </div>
         </div>
 
-        {/* Filter Siswa / Mode Penilaian Kelompok */}
+        {/* Filter Siswa / Mode Penilaian Kelompok & Switch Mode Remedial */}
         {kelas?.siswa?.length > 0 && (
-          <div style={{ padding: "0 24px 14px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", flexShrink: 0 }}>
-            <div style={{ position: "relative", flex: "1 1 300px", maxWidth: "520px" }}>
-              <span style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", fontSize: "0.85rem", opacity: 0.6, pointerEvents: "none" }}>
-                👥
-              </span>
-              <input
-                type="text"
-                placeholder="Cari siswa / anggota kelompok (pisahkan koma: ahmad, siti, budi)..."
-                value={studentFilterQuery}
-                onChange={(e) => setStudentFilterQuery(e.target.value)}
-                className="form-input"
-                style={{
-                  width: "100%",
-                  padding: "7px 28px 7px 32px",
-                  fontSize: "0.85rem",
-                  borderRadius: "8px",
-                  backgroundColor: studentFilterQuery ? "rgba(59,130,246,0.06)" : "var(--bg-primary)",
-                  border: studentFilterQuery ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
-                  transition: "all 0.2s"
-                }}
-              />
-              {studentFilterQuery && (
-                <button
-                  type="button"
-                  onClick={() => setStudentFilterQuery("")}
+          <div style={{ padding: "0 24px 14px 24px", display: "flex", flexDirection: "column", gap: "10px", flexShrink: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
+              <div style={{ position: "relative", flex: "1 1 260px", maxWidth: "460px" }}>
+                <span style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", fontSize: "0.85rem", opacity: 0.6, pointerEvents: "none" }}>
+                  👥
+                </span>
+                <input
+                  type="text"
+                  placeholder="Cari siswa / anggota kelompok (pisahkan koma: ahmad, siti, budi)..."
+                  value={studentFilterQuery}
+                  onChange={(e) => setStudentFilterQuery(e.target.value)}
+                  className="form-input"
                   style={{
-                    position: "absolute",
-                    right: "6px",
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    background: "none",
-                    border: "none",
-                    cursor: "pointer",
-                    fontSize: "0.95rem",
-                    color: "var(--text-muted)",
-                    padding: "2px 6px"
+                    width: "100%",
+                    padding: "7px 28px 7px 32px",
+                    fontSize: "0.85rem",
+                    borderRadius: "8px",
+                    backgroundColor: studentFilterQuery ? "rgba(59,130,246,0.06)" : "var(--bg-primary)",
+                    border: studentFilterQuery ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
+                    transition: "all 0.2s"
                   }}
-                  title="Bersihkan filter"
-                >
-                  ✕
-                </button>
-              )}
+                />
+                {studentFilterQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setStudentFilterQuery("")}
+                    style={{
+                      position: "absolute",
+                      right: "6px",
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      background: "none",
+                      border: "none",
+                      cursor: "pointer",
+                      fontSize: "0.95rem",
+                      color: "var(--text-muted)",
+                      padding: "2px 6px"
+                    }}
+                    title="Bersihkan filter"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                {studentFilterQuery.trim() !== "" && (
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                    <span>
+                      <strong>{tableDisplayedStudents.length}</strong> / {sortedStudents.length} siswa
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setStudentFilterQuery("")}
+                      className="btn btn-outline"
+                      style={{ padding: "3px 8px", fontSize: "0.75rem", borderRadius: "6px" }}
+                    >
+                      Reset
+                    </button>
+                  </div>
+                )}
+
+                {/* Segmented Mode Switcher: Reguler vs Remedial/Pengayaan */}
+                {isRemedialEnabled && (
+                  <div
+                    role="group"
+                    aria-label="Mode tampilan tabel nilai"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      padding: "3px",
+                      borderRadius: "10px",
+                      backgroundColor: "var(--bg-tertiary)",
+                      border: "1px solid var(--border-color)",
+                      gap: "3px",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setGradeTableMode("regular")}
+                      style={{
+                        padding: "5px 12px",
+                        borderRadius: "7px",
+                        border: "none",
+                        fontSize: "0.78rem",
+                        fontWeight: "700",
+                        cursor: "pointer",
+                        backgroundColor: !isRemedialTableMode ? "var(--primary)" : "transparent",
+                        color: !isRemedialTableMode ? "#ffffff" : "var(--text-secondary)",
+                        transition: "all 0.15s ease",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      📊 Nilai Reguler
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGradeTableMode("remedial")}
+                      style={{
+                        padding: "5px 12px",
+                        borderRadius: "7px",
+                        border: "none",
+                        fontSize: "0.78rem",
+                        fontWeight: "700",
+                        cursor: "pointer",
+                        backgroundColor: isRemedialTableMode ? "#8b5cf6" : "transparent",
+                        color: isRemedialTableMode ? "#ffffff" : "var(--text-secondary)",
+                        transition: "all 0.15s ease",
+                        whiteSpace: "nowrap",
+                      }}
+                      title="Input nilai tes remedial & pengayaan untuk banyak komponen sekaligus"
+                    >
+                      ✨ Mode Remedial / Pengayaan
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
-            {studentFilterQuery.trim() !== "" && (
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.82rem", color: "var(--text-secondary)" }}>
-                <span>
-                  Menampilkan <strong>{displayedStudents.length}</strong> dari {sortedStudents.length} siswa
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setStudentFilterQuery("")}
-                  className="btn btn-outline"
-                  style={{ padding: "3px 8px", fontSize: "0.75rem", borderRadius: "6px" }}
-                >
-                  Reset Filter
-                </button>
+            {/* Remedial Mode Control Bar */}
+            {isRemedialTableMode && (
+              <div
+                className="animate-fade-in"
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  backgroundColor: "rgba(139, 92, 246, 0.07)",
+                  border: "1px solid rgba(139, 92, 246, 0.25)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "8px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
+                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                    <span style={{ fontSize: "0.76rem", fontWeight: "700", padding: "3px 9px", borderRadius: "999px", backgroundColor: "rgba(239, 68, 68, 0.12)", color: "#ef4444" }}>
+                      KKM: {remedialConfig.kkm}
+                    </span>
+
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                      <label style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--text-secondary)" }}>Metode:</label>
+                      <select
+                        value={remedialConfig.remedialPolicy}
+                        disabled={kelas.archived || isLocked}
+                        onChange={(e) => handleUpdateRemedialSchema({ remedialPolicy: e.target.value })}
+                        style={{
+                          padding: "4px 8px",
+                          fontSize: "0.76rem",
+                          fontWeight: "600",
+                          borderRadius: "6px",
+                          border: "1px solid var(--border-color)",
+                          backgroundColor: "var(--bg-secondary)",
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        <option value="max_kkm">Maksimal KKM ({remedialConfig.kkm})</option>
+                        <option value="average">Rata-rata (Awal + Tes / 2)</option>
+                        <option value="max_value">Nilai Tertinggi</option>
+                        <option value="actual">Nilai Tes Murni</option>
+                      </select>
+                    </div>
+
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                      <label style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--text-secondary)" }}>Batas Maks:</label>
+                      <input
+                        type="number"
+                        min={remedialConfig.kkm}
+                        max={100}
+                        disabled={kelas.archived || isLocked}
+                        value={remedialCapDraft !== null ? remedialCapDraft : remedialConfig.effectiveMaxCap}
+                        onChange={(e) => setRemedialCapDraft(e.target.value)}
+                        onBlur={() => {
+                          if (remedialCapDraft === null) return;
+                          const raw = remedialCapDraft.trim();
+                          setRemedialCapDraft(null);
+                          if (raw === "") return;
+                          const num = Math.min(100, Math.max(remedialConfig.kkm, Number(raw)));
+                          if (!isNaN(num) && num !== remedialConfig.effectiveMaxCap) {
+                            handleUpdateRemedialSchema({ remedialMaxCap: num });
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.currentTarget.blur();
+                          }
+                        }}
+                        style={{
+                          width: "62px",
+                          padding: "4px 6px",
+                          fontSize: "0.78rem",
+                          fontWeight: "700",
+                          textAlign: "center",
+                          borderRadius: "6px",
+                          border: "1px solid var(--border-color)",
+                          backgroundColor: "var(--bg-secondary)",
+                          color: "var(--text-primary)",
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Quick Filter Pills */}
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                    {[
+                      { id: "all", label: `Semua (${displayedStudents.length})` },
+                      { id: "below_kkm", label: `Perlu Remedial < KKM (${remedialFilterStats.belowKkmCount})` },
+                      { id: "has_remedial", label: `Sudah Diisi (${remedialFilterStats.hasRemedialCount})` },
+                    ].map(f => {
+                      const active = remedialFilterMode === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setRemedialFilterMode(f.id)}
+                          style={{
+                            padding: "4px 10px",
+                            borderRadius: "999px",
+                            fontSize: "0.73rem",
+                            fontWeight: "700",
+                            border: active ? "1px solid #8b5cf6" : "1px solid var(--border-color)",
+                            backgroundColor: active ? "#8b5cf6" : "var(--bg-secondary)",
+                            color: active ? "#ffffff" : "var(--text-secondary)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {f.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", fontSize: "0.73rem", color: "var(--text-secondary)" }}>
+                  <span>
+                    Ketik <strong>Nilai Tes</strong> langsung di tiap sel (tekan <kbd style={{ padding: "1px 5px", borderRadius: "4px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)", fontSize: "0.68rem" }}>Tab</kbd> untuk komponen berikutnya di siswa yang sama). Kosongkan input untuk kembali ke nilai awal.
+                  </span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "10px", fontWeight: "600" }}>
+                    <span style={{ color: "#ef4444" }}>● R: Remedial (&lt; KKM)</span>
+                    <span style={{ color: "#10b981" }}>● P: Pengayaan (≥ KKM)</span>
+                  </span>
+                </div>
               </div>
             )}
           </div>
@@ -6041,8 +6478,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                     )}
                   </thead>
                   <tbody>
-                  {displayedStudents.length > 0 ? (
-                    displayedStudents.map((student, idx) => {
+                  {tableDisplayedStudents.length > 0 ? (
+                    tableDisplayedStudents.map((student, idx) => {
                       
                       // Nilai akhir sudah dihitung di useMemo
                       const finalScore = student.finalScore;
@@ -6087,12 +6524,37 @@ function DetailKelasContent({ params: paramsPromise }) {
                           
                           return colsToRender.map((sub, subIdx) => {
                             const cellKey = `${student.nisn}-${sub.id}`;
-                            const currentStatus = saveStatus[cellKey] || "idle";
+                            const remSaveKey = `rem-${cellKey}`;
+                            const currentStatus = isRemedialTableMode
+                              ? (saveStatus[remSaveKey] || "idle")
+                              : (saveStatus[cellKey] || "idle");
                             const isFirstInGroup = subIdx === 0;
+                            const { originalGrade, isBlank, activeRemedial } = getCellOriginalGrade(student, sub.id);
+                            const isPengayaanCell = !isBlank && originalGrade >= remedialConfig.kkm;
+                            const remedialInputVal =
+                              temporaryRemedialScores[cellKey] !== undefined
+                                ? temporaryRemedialScores[cellKey]
+                                : activeRemedial?.nilaiTes !== undefined
+                                  ? activeRemedial.nilaiTes
+                                  : "";
+                            const hasRemedialInput =
+                              remedialInputVal !== "" &&
+                              remedialInputVal !== null &&
+                              !isNaN(Number(remedialInputVal));
+                            const remedialPreview =
+                              isRemedialTableMode && !sub.isPresensi && hasRemedialInput
+                                ? computeRemedialOrPengayaanFinal({
+                                    nilaiAwal: originalGrade,
+                                    tesInput: remedialInputVal,
+                                    kkm: remedialConfig.kkm,
+                                    remedialPolicy: remedialConfig.remedialPolicy,
+                                    effectiveMaxCap: remedialConfig.effectiveMaxCap,
+                                  })
+                                : null;
 
                             return (
                               <td data-label={sub.nama || col.nama} key={sub.id} style={{ textAlign: "center", position: "relative", borderLeft: isFirstInGroup ? "2px solid var(--border-focus)" : undefined }}>
-                                <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", position: "relative", width: "80px" }}>
+                                <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", position: "relative", width: isRemedialTableMode && !sub.isPresensi ? "102px" : "80px", gap: isRemedialTableMode && !sub.isPresensi ? "3px" : 0 }}>
                                   {sub.isPresensi ? (
                                     <div 
                                       className="form-input" 
@@ -6116,6 +6578,93 @@ function DetailKelasContent({ params: paramsPromise }) {
                                     >
                                       {getColScore(student, sub, null).score !== null ? Math.round(getColScore(student, sub, null).score) : "-"}
                                     </div>
+                                  ) : isRemedialTableMode ? (
+                                    <>
+                                      <div style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.66rem", fontWeight: "700", lineHeight: 1.1 }}>
+                                        <span style={{ color: isBlank ? "var(--text-muted)" : isPengayaanCell ? "#10b981" : "#ef4444" }}>
+                                          {isBlank ? "Awal: -" : `Awal: ${originalGrade}`}
+                                        </span>
+                                        <span
+                                          style={{
+                                            padding: "0 4px",
+                                            borderRadius: "4px",
+                                            fontSize: "0.62rem",
+                                            backgroundColor: isPengayaanCell ? "rgba(16, 185, 129, 0.14)" : "rgba(239, 68, 68, 0.14)",
+                                            color: isPengayaanCell ? "#10b981" : "#ef4444",
+                                          }}
+                                          title={isPengayaanCell ? "Program Pengayaan (≥ KKM)" : "Program Remedial (< KKM)"}
+                                        >
+                                          {isPengayaanCell ? "P" : "R"}
+                                        </span>
+                                      </div>
+                                      <input
+                                        id={`rem-grade-${student.nisn}-${sub.id}`}
+                                        type="text"
+                                        inputMode="numeric"
+                                        pattern="[0-9]*"
+                                        value={remedialInputVal}
+                                        onChange={(e) => handleRemedialGradeChange(student.nisn, sub.id, e.target.value)}
+                                        onBlur={(e) => handleRemedialGradeBlur(student.nisn, sub.id, e.target.value)}
+                                        onWheel={(e) => e.target.blur()}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter") {
+                                            e.preventDefault();
+                                            handleRemedialGradeBlur(student.nisn, sub.id, e.target.value);
+                                            const currentRowIdx = tableDisplayedStudents.findIndex(s => s.nisn === student.nisn);
+                                            const nextStudent = tableDisplayedStudents[currentRowIdx + 1];
+                                            if (nextStudent) {
+                                              const nextInput = document.getElementById(`rem-grade-${nextStudent.nisn}-${sub.id}`);
+                                              if (nextInput) {
+                                                nextInput.focus();
+                                                nextInput.select();
+                                              }
+                                            }
+                                          }
+                                        }}
+                                        readOnly={kelas.archived || isLocked}
+                                        onClick={() => handleLockedAction()}
+                                        className="form-input"
+                                        title={isPengayaanCell ? "Ketik nilai tes pengayaan" : "Ketik nilai tes remedial"}
+                                        style={{
+                                          padding: "5px 6px",
+                                          fontSize: "0.86rem",
+                                          fontWeight: "bold",
+                                          textAlign: "center",
+                                          border: currentStatus === "saved"
+                                            ? "2px solid var(--success)"
+                                            : currentStatus === "saving"
+                                              ? "2px solid #8b5cf6"
+                                              : currentStatus === "failed"
+                                                ? "2px solid var(--danger)"
+                                                : activeRemedial
+                                                  ? "1.5px solid rgba(16, 185, 129, 0.55)"
+                                                  : "1.5px solid var(--border-color)",
+                                          backgroundColor: currentStatus === "saving"
+                                            ? "rgba(139, 92, 246, 0.08)"
+                                            : activeRemedial
+                                              ? "rgba(16, 185, 129, 0.05)"
+                                              : "var(--bg-primary)",
+                                          transition: "all 0.15s ease",
+                                          cursor: (kelas.archived || isLocked) ? "not-allowed" : "text",
+                                          borderRadius: "var(--radius-sm)",
+                                          width: "100%",
+                                          boxSizing: "border-box",
+                                        }}
+                                        placeholder={isPengayaanCell ? "Pengayaan" : "Remedial"}
+                                      />
+                                      {remedialPreview && (
+                                        <span
+                                          style={{
+                                            fontSize: "0.65rem",
+                                            fontWeight: "800",
+                                            color: remedialPreview.finalVal >= remedialConfig.kkm ? "#10b981" : "#ef4444",
+                                            lineHeight: 1.1,
+                                          }}
+                                        >
+                                          → Akhir: {remedialPreview.finalVal}
+                                        </span>
+                                      )}
+                                    </>
                                   ) : (
                                     <input
                                       id={`grade-${student.nisn}-${sub.id}`}
@@ -6201,8 +6750,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                                         if (e.key === "Enter") {
                                           e.preventDefault();
                                           handleGradeBlur(student.nisn, sub.id, e.target.value);
-                                          const currentRowIdx = displayedStudents.findIndex(s => s.nisn === student.nisn);
-                                          const nextStudent = displayedStudents[currentRowIdx + 1];
+                                          const currentRowIdx = tableDisplayedStudents.findIndex(s => s.nisn === student.nisn);
+                                          const nextStudent = tableDisplayedStudents[currentRowIdx + 1];
                                           if (nextStudent) {
                                             const nextInput = document.getElementById(`grade-${nextStudent.nisn}-${sub.id}`);
                                             if (nextInput) {
@@ -6242,8 +6791,23 @@ function DetailKelasContent({ params: paramsPromise }) {
                                     />
                                   )}
 
+                                  {!isRemedialTableMode && !sub.isPresensi && activeRemedial && (
+                                    <span
+                                      style={{
+                                        fontSize: "0.6rem",
+                                        fontWeight: "700",
+                                        color: activeRemedial.status === "PENGAYAAN" ? "#10b981" : "#8b5cf6",
+                                        lineHeight: 1.1,
+                                        marginTop: "2px",
+                                      }}
+                                      title={`${activeRemedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Awal ${activeRemedial.nilaiAwal} → Tes ${activeRemedial.nilaiTes}`}
+                                    >
+                                      {activeRemedial.status === "PENGAYAAN" ? "P" : "R"}: {activeRemedial.nilaiAwal}→{activeRemedial.nilaiAkhir}
+                                    </span>
+                                  )}
+
                                   {/* Corner Marker for Grade Note */}
-                                  {student.nilai[`${sub.id}_catatan`] && (
+                                  {!isRemedialTableMode && student.nilai[`${sub.id}_catatan`] && (
                                     <span
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -6332,7 +6896,11 @@ function DetailKelasContent({ params: paramsPromise }) {
                                   alignItems: "center",
                                   gap: "3px"
                                 }}
-                                title="Tambah 1 Bonus (+1 ⭐ = +1 Poin)"
+                                title={
+                                  kelas.skemaPenilaian?.bonusStarsAddToFinal !== false
+                                    ? `Tambah 1 Bonus (+1 ⭐ = +${getBonusStarWeight(kelas.skemaPenilaian)} Poin)`
+                                    : "Tambah 1 Bintang (⭐)"
+                                }
                               >
                                 ⭐ {getStudentTotalStars(student) > 0 ? getStudentTotalStars(student) : "+"}
                               </button>
@@ -6346,9 +6914,6 @@ function DetailKelasContent({ params: paramsPromise }) {
                           onClick={() => {
                             if (kelas.isNilaiAkhirGenerated && !kelas.archived && !isLocked) {
                               setKatrolSiswa(student);
-                              setKatrolValue(student.nilai?._katrol !== undefined && student.nilai?._katrol !== null ? student.nilai._katrol.toString() : "");
-                              setKatrolMultiSiswa([]);
-                              setKatrolShowMulti(false);
                               setKatrolModalOpen(true);
                             }
                           }}
@@ -6378,19 +6943,34 @@ function DetailKelasContent({ params: paramsPromise }) {
                                     <span style={{ fontSize: "0.68rem", opacity: 0.15, transition: "opacity 0.2s" }} className="hover-lock"> 🔒</span>
                                   )}
                                 </span>
-                                {student.nilai?._katrol ? (
+                                {(student.nilai?._katrol || student.nilai?._norm) ? (
                                   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px" }}>
-                                    <span style={{ 
-                                      fontSize: "0.62rem", 
-                                      backgroundColor: "rgba(16, 185, 129, 0.15)", 
-                                      color: "#34d399", 
-                                      border: "1px solid rgba(16, 185, 129, 0.25)", 
-                                      padding: "0 4px", 
-                                      borderRadius: "3px",
-                                      fontWeight: "700" 
-                                    }} title="Nilai Katrol / Normalisasi Aktif">
-                                      🔒 {Number(student.nilai._katrol) > 0 ? `+${student.nilai._katrol}` : student.nilai._katrol}
-                                    </span>
+                                    {student.nilai?._norm ? (
+                                      <span style={{ 
+                                        fontSize: "0.62rem", 
+                                        backgroundColor: "rgba(139, 92, 246, 0.15)", 
+                                        color: "#a78bfa", 
+                                        border: "1px solid rgba(139, 92, 246, 0.3)", 
+                                        padding: "0 4px", 
+                                        borderRadius: "3px",
+                                        fontWeight: "700" 
+                                      }} title="Penyesuaian Normalisasi Kelas Aktif">
+                                        📐 {Number(student.nilai._norm) > 0 ? `+${student.nilai._norm}` : student.nilai._norm}
+                                      </span>
+                                    ) : null}
+                                    {student.nilai?._katrol ? (
+                                      <span style={{ 
+                                        fontSize: "0.62rem", 
+                                        backgroundColor: "rgba(16, 185, 129, 0.15)", 
+                                        color: "#34d399", 
+                                        border: "1px solid rgba(16, 185, 129, 0.25)", 
+                                        padding: "0 4px", 
+                                        borderRadius: "3px",
+                                        fontWeight: "700" 
+                                      }} title="Nilai Katrol Rahasia Aktif">
+                                        🔒 {Number(student.nilai._katrol) > 0 ? `+${student.nilai._katrol}` : student.nilai._katrol}
+                                      </span>
+                                    ) : null}
                                     {!isSelesai && (
                                       <span style={{ 
                                         fontSize: "0.58rem", 
@@ -6401,7 +6981,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                         borderRadius: "3px", 
                                         fontWeight: "700",
                                         whiteSpace: "nowrap"
-                                      }} title="Perhatian: Komponen nilai belum lengkap, tetapi nilai katrol/normalisasi sudah aktif. Nilai baru yang diisi akan menambah nilai akhir di atas katrol ini.">
+                                      }} title="Perhatian: Komponen nilai belum lengkap, tetapi penyesuaian nilai akhir sudah aktif. Nilai baru yang diisi akan menambah nilai akhir di atas penyesuaian ini.">
                                         ⚠️ Komponen Belum Lengkap
                                       </span>
                                     )}
@@ -6442,6 +7022,22 @@ function DetailKelasContent({ params: paramsPromise }) {
                     </Fragment>
                   );
                 })
+              ) : kelas.siswa.length > 0 && isRemedialTableMode && remedialFilterMode !== "all" ? (
+                <tr>
+                  <td colSpan={7 + kelas.kolomNilai.reduce((sum, col) => sum + (col.isGroup && col.subKolom?.length > 0 ? col.subKolom.length : 1), 0)} style={{ padding: "40px", textAlign: "center", color: "var(--text-muted)" }}>
+                    <div style={{ fontSize: "1.1rem", marginBottom: "8px" }}>
+                      {remedialFilterMode === "below_kkm" ? "🎉 Tidak ada siswa yang perlu remedial (< KKM)" : "Belum ada nilai perbaikan yang diisi"}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRemedialFilterMode("all")}
+                      className="btn btn-outline"
+                      style={{ fontSize: "0.82rem", padding: "6px 14px", borderRadius: "6px", marginTop: "8px" }}
+                    >
+                      Tampilkan Semua Siswa
+                    </button>
+                  </td>
+                </tr>
               ) : kelas.siswa.length > 0 && studentFilterQuery.trim() !== "" ? (
                 <tr>
                   <td colSpan={7 + kelas.kolomNilai.reduce((sum, col) => sum + (col.isGroup && col.subKolom?.length > 0 ? col.subKolom.length : 1), 0)} style={{ padding: "40px", textAlign: "center", color: "var(--text-muted)" }}>
@@ -6495,12 +7091,38 @@ function DetailKelasContent({ params: paramsPromise }) {
           setSelectedRemedialKolom(col);
           setRemedialModalOpen(true);
         }}
+        onResetNormalisasi={() => {
+          if (handleLockedAction()) return;
+          triggerConfirm(
+            "Nonaktifkan Normalisasi Nilai? Semua penyesuaian normalisasi di kelas ini akan direset ke 0 (nilai asli & katrol rahasia tetap dipertahankan).",
+            async () => {
+              try {
+                const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    updates: (kelas.siswa || []).map(s => ({ nisn: s.nisn, nilai: { _norm: null } }))
+                  }),
+                });
+                if (!res.ok) throw new Error("Gagal mereset normalisasi");
+                await fetchClassDetail();
+              } catch {
+                triggerAlert("Gagal menonaktifkan normalisasi.", null, { title: "Gagal", isDanger: true });
+              }
+            },
+            { confirmText: "Ya, Nonaktifkan", isDanger: true }
+          );
+        }}
         onToggleBonusStars={handleToggleEnableBonusStars}
         onUpdateSkema={(newSkema) => {
           const updatedSkema = {
             ...(kelas.skemaPenilaian || {}),
             ...newSkema
           };
+          if (newSkema.maxCap !== undefined) {
+            setMaxCap(Number(newSkema.maxCap));
+            setInitialMaxCap(Number(newSkema.maxCap));
+          }
           setKelas(prev => ({ ...prev, skemaPenilaian: updatedSkema }));
           fetch(`/api/kelas/${classId}`, {
             method: "PATCH",
@@ -7078,104 +7700,15 @@ function DetailKelasContent({ params: paramsPromise }) {
       )}
 
       {/* MODAL: PREMIUM EXCEL IMPORT PREVIEW & CONFIRMATION */}
-      {previewModalOpen && (
-        <div style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", zIndex: 250, display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
-          <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "800px", maxHeight: "85vh", display: "flex", flexDirection: "column", gap: "20px" }}>
-            <div>
-              <h3 style={{ fontSize: "1.5rem", fontWeight: "800" }}>📤 Pratinjau Impor Data Excel</h3>
-              <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                Berikut adalah data siswa dan nilai yang berhasil di-parse dari file Excel Anda. Klik <strong>Konfirmasi Impor</strong> untuk menyimpannya ke basis data kelas.
-              </p>
-            </div>
-
-            {importWarnings.length > 0 && (
-              <div style={{
-                maxHeight: "130px",
-                overflowY: "auto",
-                backgroundColor: "rgba(245, 158, 11, 0.08)",
-                border: "1px solid rgba(245, 158, 11, 0.2)",
-                borderRadius: "var(--radius-sm)",
-                padding: "10px 14px",
-                fontSize: "0.8rem",
-                color: "var(--text-primary)",
-                display: "flex",
-                flexDirection: "column",
-                gap: "6px"
-              }}>
-                <strong style={{ color: "var(--warning)" }}>⚠️ Pemberitahuan: {importWarnings.length} siswa tidak berhasil ditambahkan karena data tidak lengkap:</strong>
-                <ul style={{ paddingLeft: "16px", margin: 0, display: "flex", flexDirection: "column", gap: "2px" }}>
-                  {importWarnings.map((warn, idx) => (
-                    <li key={idx}>{warn}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {/* Table preview scrollable */}
-            <div style={{ flex: 1, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)" }}>
-              <table className="premium-table" style={{ margin: 0 }}>
-                <thead>
-                  <tr>
-                    <th>NISN</th>
-                    <th>Nama</th>
-                    <th>Tanggal Lahir</th>
-                    {kelas.kolomNilai.map(col => (
-                      col.isGroup && col.subKolom?.length > 0
-                        ? col.subKolom.map(sub => (
-                            <th key={sub.id} style={{ textAlign: "center" }}>{col.nama} - {sub.nama}</th>
-                          ))
-                        : <th key={col.id} style={{ textAlign: "center" }}>{col.nama}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {previewList.map((ps, idx) => (
-                    <tr key={idx}>
-                      <td style={{ fontFamily: "monospace", fontSize: "0.8rem", fontWeight: "600" }}>{ps.nisn}</td>
-                      <td style={{ fontWeight: "700" }}>{ps.nama}</td>
-                      <td>{ps.tanggalLahir}</td>
-                      {kelas.kolomNilai.map(col => (
-                        col.isGroup && col.subKolom?.length > 0
-                          ? col.subKolom.map(sub => (
-                              <td key={sub.id} style={{ textAlign: "center", fontWeight: "700" }}>
-                                {ps.nilai[sub.id] !== null && ps.nilai[sub.id] !== undefined ? ps.nilai[sub.id] : "-"}
-                              </td>
-                            ))
-                          : <td key={col.id} style={{ textAlign: "center", fontWeight: "700" }}>
-                              {ps.nilai[col.id] !== null && ps.nilai[col.id] !== undefined ? ps.nilai[col.id] : "-"}
-                            </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Confirm Actions */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--border-color)", paddingTop: "16px" }}>
-              <span style={{ fontSize: "0.85rem", color: "var(--text-primary)", fontWeight: "600" }}>
-                Total: <strong>{previewList.length}</strong> record siswa siap diimpor.
-              </span>
-              
-              <div style={{ display: "flex", gap: "10px" }}>
-                <button type="button" onClick={() => setPreviewModalOpen(false)} className="btn btn-secondary" disabled={importing}>
-                  Batal
-                </button>
-                <button type="button" onClick={confirmImport} className="btn btn-success" disabled={importing}>
-                  {importing ? (
-                    <>
-                      <span className="btn-spinner" />
-                      Mengimpor...
-                    </>
-                  ) : (
-                    "✅ Konfirmasi Impor"
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <ExcelImportPreviewModal
+        isOpen={previewModalOpen}
+        onClose={() => setPreviewModalOpen(false)}
+        importWarnings={importWarnings}
+        kelas={kelas}
+        previewList={previewList}
+        importing={importing}
+        confirmImport={confirmImport}
+      />
 
       {/* Global pulse CSS helper */}
       <style jsx global>{`
@@ -7515,6 +8048,15 @@ function DetailKelasContent({ params: paramsPromise }) {
                   style={{ accentColor: "var(--primary)", cursor: "pointer" }}
                 />
                 <span>Sesuaikan bobot komponen yang sudah ada</span>
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", color: "var(--text-primary)" }}>
+                <input 
+                  type="checkbox" 
+                  checked={duplicateSyncSkema} 
+                  onChange={(e) => setDuplicateSyncSkema(e.target.checked)}
+                  style={{ accentColor: "var(--primary)", cursor: "pointer" }}
+                />
+                <span>Salin juga KKM, rentang predikat (A–D), &amp; MaxCap</span>
               </label>
               <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", color: duplicateRemoveMissing ? "var(--danger)" : "var(--text-secondary)" }}>
                 <input 
@@ -8306,306 +8848,7 @@ function DetailKelasContent({ params: paramsPromise }) {
       )}
 
       {/* ============= MODAL PANDUAN PENGGUNAAN FITUR ============= */}
-      {panduanModalOpen && (
-        <div style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1200, padding: "16px" }}>
-          <div className="glass-card animate-fade-in modal-content-scroll" style={{ width: "100%", maxWidth: "850px", height: "85vh", display: "flex", flexDirection: "column", gap: 0, overflow: "hidden", padding: 0 }}>
-            {/* Header */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "20px 24px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-primary)" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <span style={{ fontSize: "1.4rem" }}>📖</span>
-                <h3 style={{ fontSize: "1.2rem", fontWeight: "800", color: "var(--primary)", margin: 0 }}>Panduan Fitur & Dokumentasi</h3>
-              </div>
-              <button onClick={() => setPanduanModalOpen(false)} style={{ background: "none", border: "none", fontSize: "1.3rem", cursor: "pointer", color: "var(--text-muted)", padding: "4px" }}>✕</button>
-            </div>
-
-            {/* Inline CSS untuk layout responsif Modal Panduan */}
-            <style>{`
-              @media (max-width: 768px) {
-                .panduan-layout {
-                  flex-direction: column !important;
-                }
-                .panduan-sidebar {
-                  width: 100% !important;
-                  border-right: none !important;
-                  border-bottom: 1px solid var(--border-color) !important;
-                  flex-direction: row !important;
-                  overflow-x: auto !important;
-                  white-space: nowrap !important;
-                  padding: 10px 16px !important;
-                  gap: 8px !important;
-                }
-                .panduan-sidebar button {
-                  width: auto !important;
-                  flex-shrink: 0 !important;
-                  padding: 8px 12px !important;
-                }
-                .panduan-body {
-                  padding: 16px !important;
-                }
-                .panduan-grid {
-                  grid-template-columns: 1fr !important;
-                  gap: 16px !important;
-                }
-              }
-            `}</style>
-
-            {/* Main Content Area */}
-            <div className="panduan-layout" style={{ display: "flex", flex: 1, overflow: "hidden" }}>
-              {/* Sidebar Navigation */}
-              <div className="panduan-sidebar" style={{ width: "200px", borderRight: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)", padding: "16px 8px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "6px" }}>
-                {[
-                  { id: "komponen", label: "⚖️ Komponen & Bobot" },
-                  { id: "kkm", label: "📊 Status & KKM" },
-                  { id: "siswa", label: "👤 Tambah Siswa" },
-                  { id: "ekspor", label: "📤 Ekspor & Impor" },
-                  { id: "erapor", label: "📋 Ekspor ke E-Rapor" },
-                  { id: "katrol", label: "🔒 Nilai Katrol" }
-                ].map(item => (
-                  <button
-                    key={item.id}
-                    onClick={() => setPanduanActiveTab(item.id)}
-                    style={{
-                      display: "flex", alignItems: "center", gap: "8px",
-                      width: "100%", padding: "10px 12px", borderRadius: "6px",
-                      background: panduanActiveTab === item.id ? "rgba(59, 130, 246, 0.15)" : "none",
-                      border: "none", cursor: "pointer",
-                      color: panduanActiveTab === item.id ? "#60a5fa" : "var(--text-secondary)",
-                      fontSize: "0.82rem", fontWeight: "700", textAlign: "left",
-                      transition: "all 0.15s"
-                    }}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Guide Contents */}
-              <div className="panduan-body" style={{ flex: 1, padding: "24px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "20px" }}>
-                {panduanActiveTab === "komponen" && (
-                  <>
-                    <div>
-                      <h4 style={{ fontSize: "1.1rem", fontWeight: "800", marginBottom: "8px", color: "#60a5fa" }}>⚖️ Fitur: Atur Komponen & Bobot Nilai</h4>
-                      <p style={{ fontSize: "0.85rem", lineHeight: "1.5", color: "var(--text-secondary)" }}>
-                        Fitur ini digunakan untuk mengonfigurasi komponen penilaian mata pelajaran Anda (seperti Tugas, UTS, UAS, atau Kehadiran) lengkap dengan porsi bobot masing-masing komponen. Total keseluruhan bobot wajib berjumlah <strong>100%</strong> agar penilaian dapat dikalkulasi secara valid.
-                      </p>
-                    </div>
- 
-                    <div className="panduan-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-                      <div>
-                        <h5 style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", marginBottom: "6px" }}>📋 Tahapan Penggunaan:</h5>
-                        <ol style={{ fontSize: "0.8rem", color: "var(--text-secondary)", paddingLeft: "16px", lineHeight: "1.6", margin: 0 }}>
-                          <li>Klik tombol <strong>⚖️ Atur Komponen & Bobot</strong> pada Panel Kontrol.</li>
-                          <li>Tentukan nama komponen (misal: "Tugas Mandiri") dan isi bobotnya (misal: "20").</li>
-                          <li>Jika komponen tersebut merupakan kelompok/grup (misal: grup "Tugas" yang memiliki sub-komponen "Tugas 1, Tugas 2"), nyalakan opsi <strong>Grup Aspek</strong> lalu tambahkan sub-komponen di bawahnya.</li>
-                          <li>Tentukan metode perhitungan grup komponen: <strong>Rata-rata Otomatis</strong> (mengkalkulasi rata-rata sub-komponen) atau <strong>Persentase</strong> (setiap sub-komponen memiliki bobot tersendiri dalam grup tersebut).</li>
-                          <li>Pastikan total bobot dari seluruh komponen utama bernilai 100%, lalu klik <strong>Simpan Perubahan</strong>.</li>
-                        </ol>
-                      </div>
-                      <div>
-                        <h5 style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", marginBottom: "6px" }}>💡 Contoh Penggunaan:</h5>
-                        <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: "1.5", margin: 0 }}>
-                          Mata pelajaran Informatika diatur memiliki 3 komponen utama:<br />
-                          1. <strong>Tugas (Grup - Rata-rata)</strong>: Bobot 30% (sub-komponen: Tugas 1, Tugas 2).<br />
-                          2. <strong>UTS (Tunggal)</strong>: Bobot 30%.<br />
-                          3. <strong>UAS (Tunggal)</strong>: Bobot 40%.<br />
-                          Total bobot komponen utama: 30% + 30% + 40% = 100%.
-                        </p>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {panduanActiveTab === "kkm" && (
-                  <>
-                    <div>
-                      <h4 style={{ fontSize: "1.1rem", fontWeight: "800", marginBottom: "8px", color: "#34d399" }}>📊 Fitur: Atur Status Nilai & KKM</h4>
-                      <p style={{ fontSize: "0.85rem", lineHeight: "1.5", color: "var(--text-secondary)" }}>
-                        Fitur ini digunakan untuk menetapkan standar kelulusan Kriteria Ketuntasan Minimal (KKM) serta batas rentang nilai untuk menentukan predikat (A, B, C, D) yang akan didapatkan siswa berdasarkan Nilai Akhir mereka.
-                      </p>
-                    </div>
-
-                    <div className="panduan-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-                      <div>
-                        <h5 style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", marginBottom: "6px" }}>📋 Tahapan Penggunaan:</h5>
-                        <ol style={{ fontSize: "0.8rem", color: "var(--text-secondary)", paddingLeft: "16px", lineHeight: "1.6", margin: 0 }}>
-                          <li>Klik tombol <strong>📊 Atur Status & KKM</strong> pada Panel Kontrol.</li>
-                          <li>Masukkan batas nilai minimal KKM (misalnya: 75). Siswa dengan Nilai Akhir di bawah KKM ini otomatis dinyatakan "Belum Tuntas".</li>
-                          <li>Atur batas nilai minimal untuk predikat A, B, C, dan D (misalnya: A &ge; 85, B &ge; 75, C &ge; 65, D &ge; 50). Batasan harus berurutan secara logis (A &gt; B &gt; C &gt; D).</li>
-                          <li>Anda juga dapat memodifikasi penamaan label predikat/status jika diinginkan (misal predikat A berlabel "Sangat Baik").</li>
-                          <li>Klik <strong>Simpan Pengaturan</strong> untuk menerapkan perubahan.</li>
-                        </ol>
-                      </div>
-                      <div>
-                        <h5 style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", marginBottom: "6px" }}>💡 Contoh Penggunaan:</h5>
-                        <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: "1.5", margin: 0 }}>
-                          Jika KKM diatur 75 and KKM Predikat B diatur 75:<br />
-                          - Siswa mendapat Nilai Akhir <strong>74.5</strong>: Predikat C (Belum Tuntas).<br />
-                          - Siswa mendapat Nilai Akhir <strong>78.0</strong>: Predikat B (Lulus/Tuntas).<br />
-                          - Siswa mendapat Nilai Akhir <strong>88.0</strong>: Predikat A (Lulus/Tuntas).
-                        </p>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {panduanActiveTab === "siswa" && (
-                  <>
-                    <div>
-                      <h4 style={{ fontSize: "1.1rem", fontWeight: "800", marginBottom: "8px", color: "#fb7185" }}>👤 Fitur: Tambah Siswa Manual</h4>
-                      <p style={{ fontSize: "0.85rem", lineHeight: "1.5", color: "var(--text-secondary)" }}>
-                        Fitur ini digunakan oleh guru untuk menambahkan profil siswa ke dalam kelas secara satu per satu secara langsung (manual), atau mengoreksi biodata siswa yang sudah ada.
-                      </p>
-                    </div>
-
-                    <div className="panduan-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-                      <div>
-                        <h5 style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", marginBottom: "6px" }}>📋 Tahapan Penggunaan:</h5>
-                        <ol style={{ fontSize: "0.8rem", color: "var(--text-secondary)", paddingLeft: "16px", lineHeight: "1.6", margin: 0 }}>
-                          <li>Klik tombol <strong>👤 Tambah Siswa</strong> pada Panel Kontrol.</li>
-                          <li>Masukkan <strong>NISN Siswa</strong> (10 digit numerik unik).</li>
-                          <li>Ketikkan <strong>Nama Lengkap Siswa</strong> secara benar.</li>
-                          <li>Pilih <strong>Tanggal Lahir</strong> siswa (ini akan menjadi password default bagi siswa untuk mengakses portal pencarian nilai mereka).</li>
-                          <li>Klik <strong>Simpan</strong>. Data siswa baru akan langsung muncul di baris spreadsheet.</li>
-                          <li>Untuk mengedit, klik tombol pensil <code>✏️</code> pada baris siswa yang bersangkutan.</li>
-                        </ol>
-                      </div>
-                      <div>
-                        <h5 style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", marginBottom: "6px" }}>💡 Contoh Penggunaan:</h5>
-                        <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: "1.5", margin: 0 }}>
-                          Menambahkan siswa bernama <strong>Aditya Pratama</strong> dengan NISN <strong>1020304050</strong> dan tanggal lahir <strong>20 Mei 2010</strong>.<br />
-                          Setelah disimpan, Aditya dapat melihat rincian nilainya secara mandiri di portal siswa dengan memasukkan NISN dan tanggal lahir tersebut.
-                        </p>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {panduanActiveTab === "ekspor" && (
-                  <>
-                    <div>
-                      <h4 style={{ fontSize: "1.1rem", fontWeight: "800", marginBottom: "8px", color: "#38bdf8" }}>📤 Fitur: Ekspor & Impor Data Siswa (.xlsx)</h4>
-                      <p style={{ fontSize: "0.85rem", lineHeight: "1.5", color: "var(--text-secondary)" }}>
-                        Fitur impor-ekspor ini mempermudah guru untuk memproses nilai siswa dalam jumlah banyak sekaligus menggunakan aplikasi spreadsheet desktop (seperti Microsoft Excel atau Google Sheets).
-                      </p>
-                    </div>
-
-                    <div className="panduan-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-                      <div>
-                        <h5 style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", marginBottom: "6px" }}>📥 Cara Ekspor Data:</h5>
-                        <ol style={{ fontSize: "0.8rem", color: "var(--text-secondary)", paddingLeft: "16px", lineHeight: "1.6", margin: 0 }}>
-                          <li>Klik tombol <strong>📥 Ekspor Data Siswa</strong> pada Panel Kontrol.</li>
-                          <li>Sistem otomatis mendownload file spreadsheet yang memuat NISN, Nama, dan kolom komponen nilai yang telah Anda buat sebelumnya.</li>
-                          <li>Buka file tersebut di Excel dan Anda dapat mengisi nilai siswa secara luring (offline) dengan lebih nyaman.</li>
-                        </ol>
-                      </div>
-                      <div>
-                        <h5 style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", marginBottom: "6px" }}>📤 Cara Impor Data Kembali:</h5>
-                        <ol style={{ fontSize: "0.8rem", color: "var(--text-secondary)", paddingLeft: "16px", lineHeight: "1.6", margin: 0 }}>
-                          <li>Setelah mengisi nilai di Excel offline, klik tombol <strong>📤 Impor Data Siswa</strong> pada Panel Kontrol.</li>
-                          <li>Pilih file Excel yang telah Anda isi nilainya tadi.</li>
-                          <li>Sistem akan menampilkan <strong>Pratinjau Impor</strong> yang menunjukkan data nilai lama vs data nilai baru.</li>
-                          <li>Periksa kebenaran data, lalu klik <strong>Konfirmasi & Simpan Impor</strong>. Seluruh nilai di spreadsheet akan diperbarui seketika.</li>
-                        </ol>
-                      </div>
-                    </div>
-
-                    <div style={{ backgroundColor: "rgba(56, 189, 248, 0.05)", border: "1px solid rgba(56, 189, 248, 0.15)", borderRadius: "8px", padding: "12px", fontSize: "0.78rem" }}>
-                      <strong>⚠️ Catatan Penting:</strong> Pastikan Anda tidak mengubah struktur nama kolom (Header) UTS, UAS, atau Tugas di file Excel hasil ekspor. Struktur baris NISN siswa juga harus tetap dipertahankan agar pencocokan data saat impor tidak gagal.
-                    </div>
-                  </>
-                )}
-
-                {panduanActiveTab === "erapor" && (
-                  <>
-                    <div>
-                      <h4 style={{ fontSize: "1.1rem", fontWeight: "800", marginBottom: "8px", color: "#a78bfa" }}>📋 Fitur: Ekspor ke E-Rapor Sekolah</h4>
-                      <p style={{ fontSize: "0.85rem", lineHeight: "1.5", color: "var(--text-secondary)" }}>
-                        Fitur ini membantu guru memindahkan nilai akhir semester dari CekNilai ke format template e-Rapor resmi (dari kementerian) secara otomatis, lengkap dengan deskripsi ketercapaian Tujuan Pembelajaran (TP).
-                      </p>
-                    </div>
-
-                    <div className="panduan-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-                      <div>
-                        <h5 style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", marginBottom: "6px" }}>📋 Tahapan Penggunaan:</h5>
-                        <ol style={{ fontSize: "0.8rem", color: "var(--text-secondary)", paddingLeft: "16px", lineHeight: "1.6", margin: 0 }}>
-                          <li>Unduh template file Excel e-Rapor kosongan dari aplikasi e-Rapor resmi sekolah Anda.</li>
-                          <li>Klik tombol <strong>📋 Ekspor ke E-Rapor</strong> pada Panel Kontrol CekNilai.</li>
-                          <li>Unggah file template e-Rapor yang telah Anda unduh tadi ke area upload yang tersedia.</li>
-                          <li>Petakan setiap kolom TP di e-Rapor dengan kolom komponen di CekNilai (misal: TP 1 diambil dari komponen UTS, TP 2 diambil dari Tugas).</li>
-                          <li>Klik <strong>Isi & Unduh Rapor Excel</strong>. Nilai dan capaian kompetensi terisi otomatis di file e-Rapor Anda.</li>
-                        </ol>
-                      </div>
-                      <div>
-                        <h5 style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", marginBottom: "6px" }}>💡 Keunggulan Integrasi:</h5>
-                        <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: "1.5", margin: 0 }}>
-                          Sistem mendeteksi secara otomatis NISN siswa dan memetakan nilai rapor dengan aman. Jika ada nilai rapor siswa di bawah 100 namun semua komponen KKM tercapai, sistem secara cerdas akan memberikan status ketercapaian optimal secara otomatis agar template valid diunggah kembali ke sistem sekolah.
-                        </p>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {panduanActiveTab === "katrol" && (
-                  <>
-                    <div>
-                      <h4 style={{ fontSize: "1.1rem", fontWeight: "800", marginBottom: "8px", color: "#fcd34d" }}>🔒 Fitur: Nilai Katrol Rahasia</h4>
-                      <p style={{ fontSize: "0.85rem", lineHeight: "1.5", color: "var(--text-secondary)" }}>
-                        Nilai Katrol adalah nilai penyesuaian khusus yang diberikan oleh guru kepada siswa tertentu untuk mendongkrak Nilai Akhir mereka tanpa memodifikasi nilai akademik aslinya. Fitur ini bersifat rahasia (hanya diketahui oleh guru pengampu).
-                      </p>
-                    </div>
-
-                    <div className="panduan-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-                      <div>
-                        <h5 style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", marginBottom: "6px" }}>📋 Tahapan Penggunaan:</h5>
-                        <ol style={{ fontSize: "0.8rem", color: "var(--text-secondary)", paddingLeft: "16px", lineHeight: "1.6", margin: 0 }}>
-                          <li>Klik tombol pensil <code>✏️</code> (Edit Profil Siswa) pada baris siswa yang nilainya ingin Anda dongkrak.</li>
-                          <li>Di bagian bawah formulir modal, temukan kolom <strong>🔒 Katrol / Penyesuaian Nilai Akhir (Rahasia)</strong>.</li>
-                          <li>Masukkan jumlah poin tambahan yang ingin Anda berikan (contoh: isi <code>5</code> untuk mendongkrak nilai akhir sebesar 5 poin).</li>
-                          <li>Klik <strong>Simpan</strong>.</li>
-                        </ol>
-                      </div>
-                      <div>
-                        <h5 style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", marginBottom: "6px" }}>👁️ Visibilitas Nilai:</h5>
-                        <ul style={{ fontSize: "0.8rem", color: "var(--text-secondary)", paddingLeft: "16px", lineHeight: "1.5", margin: 0 }}>
-                          <li><strong>Di Halaman Guru:</strong> Guru akan melihat Nilai Akhir yang sudah bertambah disertai dengan tanda gembok hijau kecil <strong>`🔒 +5`</strong> sebagai pengingat.</li>
-                          <li><strong>Di Portal Siswa:</strong> Siswa hanya melihat Nilai Akhir yang sudah terdongkrak bulat tanpa tahu adanya nilai tambahan rahasia tersebut.</li>
-                        </ul>
-                      </div>
-                    </div>
-
-                    <div style={{ padding: "16px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", borderRadius: "8px", display: "flex", flexDirection: "column", gap: "10px" }}>
-                      <span style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-muted)" }}>Contoh Simulasi Nilai Katrol:</span>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "rgba(0,0,0,0.2)", padding: "10px", borderRadius: "6px", fontSize: "0.8rem" }}>
-                        <div style={{ display: "flex", flexDirection: "column" }}>
-                          <span style={{ fontWeight: "700" }}>Rudi Hermawan</span>
-                          <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Nilai Aktual: 71.00 (Belum Tuntas)</span>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-                          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                            <span>Katrol</span>
-                            <strong style={{ color: "#34d399" }}>🔒 +4</strong>
-                          </div>
-                          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-                            <span style={{ fontWeight: "800", color: "var(--success)", fontSize: "1rem" }}>75.00</span>
-                            <span style={{ fontSize: "0.65rem", backgroundColor: "rgba(16,185,129,0.15)", color: "#34d399", padding: "1px 4px", borderRadius: "3px" }}>LULUS</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div style={{ padding: "14px 24px", borderTop: "1px solid var(--border-color)", display: "flex", justifyContent: "flex-end", backgroundColor: "var(--bg-secondary)" }}>
-              <button onClick={() => setPanduanModalOpen(false)} className="btn btn-primary" style={{ padding: "8px 20px", fontSize: "0.85rem" }}>
-                Mengerti & Tutup
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <PanduanModal isOpen={panduanModalOpen} onClose={() => setPanduanModalOpen(false)} />
 
       {/* Modal Gabung Komponen ke Kelompok */}
       {mergeModalOpen && (() => {
@@ -9007,6 +9250,49 @@ function DetailKelasContent({ params: paramsPromise }) {
                         style={{ padding: "4px 8px", fontSize: "0.85rem", maxWidth: "70px", textAlign: "center" }} 
                       />
                     </div>
+                  </div>
+
+                  {/* --- Batas Nilai Akhir (MaxCap) Inline Form --- */}
+                  <div
+                    className="aspect-item-card"
+                    style={{ border: "1px dashed #3b82f6", backgroundColor: "rgba(59,130,246,0.04)", marginBottom: "8px", cursor: "default", display: "flex", flexDirection: "column", gap: "6px" }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", width: "100%", padding: "4px 4px 0 4px" }}>
+                      <span className="aspect-item-card-title" style={{ fontWeight: "700" }}>🔒 Batas Nilai Akhir</span>
+                      <input
+                        type="number"
+                        className="form-input"
+                        value={maxCap}
+                        min={50}
+                        max={100}
+                        onChange={e => setMaxCap(e.target.value === "" ? "" : Number(e.target.value))}
+                        style={{ padding: "4px 8px", fontSize: "0.85rem", maxWidth: "70px", textAlign: "center" }}
+                      />
+                    </div>
+                    <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", padding: "0 4px" }}>
+                      {[100, 95, 90, 85].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setMaxCap(preset)}
+                          style={{
+                            padding: "2px 7px",
+                            fontSize: "0.7rem",
+                            borderRadius: "5px",
+                            fontWeight: "700",
+                            border: Number(maxCap) === preset ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                            backgroundColor: Number(maxCap) === preset ? "var(--primary)" : "var(--bg-secondary)",
+                            color: Number(maxCap) === preset ? "#fff" : "var(--text-secondary)",
+                            cursor: "pointer"
+                          }}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                    <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", padding: "0 4px 2px 4px", lineHeight: 1.35 }}>
+                      Maksimal N. AKHIR kelas (50–100). Input nilai tiap kolom tetap 0–100.
+                    </span>
                   </div>
                   
                   {/* Button Add New Aspect */}
@@ -9570,990 +9856,44 @@ function DetailKelasContent({ params: paramsPromise }) {
 
       {/* ===== MODAL: Atur Nilai Katrol (Rahasia) ===== */}
       {katrolModalOpen && katrolSiswa && (
-        <div style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: "12px" }}>
-          <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "480px", display: "flex", flexDirection: "column", padding: 0, maxHeight: "90vh", overflow: "hidden" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid var(--border-color)", padding: "20px 24px" }}>
-              <div>
-                <h3 style={{ fontSize: "1.2rem", fontWeight: "800", margin: 0 }}>🔒 Katrol / Penyesuaian Nilai</h3>
-                <p style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: "4px" }}>Set nilai tambahan khusus secara rahasia.</p>
-              </div>
-              <button onClick={() => { setKatrolModalOpen(false); setKatrolSiswa(null); setKatrolMultiSiswa([]); setKatrolShowMulti(false); }} style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "1.2rem", cursor: "pointer", lineHeight: 1, padding: "4px" }}>✕</button>
-            </div>
-
-            <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px", overflowY: "auto" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px", backgroundColor: "var(--bg-secondary)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border-color)" }}>
-                <span style={{ fontSize: "0.85rem", fontWeight: "700" }}>{katrolSiswa.nama}</span>
-                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>NISN: {katrolSiswa.nisn}</span>
-                <div style={{ borderTop: "1px solid var(--border-color)", marginTop: "8px", paddingTop: "8px", display: "flex", justifyContent: "space-between", fontSize: "0.8rem" }}>
-                  <span>Nilai Aktual (Murni):</span>
-                  <strong>{((katrolSiswa.finalScore || 0) - (Number(katrolSiswa.nilai?._katrol) || 0)).toFixed(2)}</strong>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8rem", marginTop: "4px" }}>
-                  <span>Nilai Akhir Saat Ini:</span>
-                  <strong style={{ color: "var(--primary)" }}>{katrolSiswa.finalScore?.toFixed(2) ?? "0.00"}</strong>
-                </div>
-              </div>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                <label style={{ fontSize: "0.82rem", fontWeight: "700", display: "flex", alignItems: "center", gap: "4px" }}>
-                  🔒 Tambahan Poin Katrol (Rahasia) <span style={{ fontWeight: "500", color: "var(--text-muted)", fontSize: "0.75rem" }}>(opsional)</span>
-                </label>
-                <input
-                  type="number"
-                  className="form-input"
-                  placeholder="Contoh: 5 (menambah 5 poin)"
-                  value={katrolValue}
-                  onChange={(e) => setKatrolValue(e.target.value)}
-                  style={{ padding: "8px 12px", fontSize: "0.9rem" }}
-                  autoFocus
-                />
-                <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontStyle: "italic" }}>
-                  *Nilai katrol ditambahkan langsung ke Nilai Akhir siswa, bersifat tersembunyi bagi siswa di portal pencarian.
-                </span>
-              </div>
-
-              {/* === Multi-siswa section === */}
-              <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: "12px" }}>
-                <button
-                  onClick={() => setKatrolShowMulti(!katrolShowMulti)}
-                  style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "0.82rem", fontWeight: "700", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", gap: "6px" }}
-                >
-                  {katrolShowMulti ? "▾" : "▸"} Terapkan ke siswa lain juga
-                  {katrolMultiSiswa.length > 0 && (
-                    <span style={{ fontSize: "0.7rem", backgroundColor: "var(--primary)", color: "#fff", borderRadius: "10px", padding: "2px 8px", fontWeight: "700" }}>
-                      +{katrolMultiSiswa.length}
-                    </span>
-                  )}
-                </button>
-
-                {katrolShowMulti && kelas?.siswa && (
-                  <div style={{ marginTop: "10px", display: "flex", flexDirection: "column", gap: "4px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                      <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Pilih siswa yang juga akan menerima nilai katrol yang sama:</span>
-                      <button 
-                        onClick={() => {
-                          const otherNisns = kelas.siswa.filter(s => s.nisn !== katrolSiswa.nisn).map(s => s.nisn);
-                          setKatrolMultiSiswa(katrolMultiSiswa.length === otherNisns.length ? [] : otherNisns);
-                        }} 
-                        style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "0.72rem", fontWeight: "700", cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}
-                      >
-                        {katrolMultiSiswa.length === kelas.siswa.filter(s => s.nisn !== katrolSiswa.nisn).length ? "Batal Semua" : "Pilih Semua"}
-                      </button>
-                    </div>
-                    <div style={{ maxHeight: "180px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "2px", border: "1px solid var(--border-color)", borderRadius: "8px", padding: "6px" }}>
-                      {kelas.siswa
-                        .filter(s => s.nisn !== katrolSiswa.nisn)
-                        .sort((a, b) => (a.nama || "").localeCompare(b.nama || ""))
-                        .map(s => (
-                          <label 
-                            key={s.nisn} 
-                            style={{ display: "flex", alignItems: "center", gap: "8px", padding: "6px 8px", borderRadius: "6px", cursor: "pointer", fontSize: "0.8rem", backgroundColor: katrolMultiSiswa.includes(s.nisn) ? "rgba(59,130,246,0.08)" : "transparent", transition: "background 0.15s" }}
-                          >
-                            <input 
-                              type="checkbox" 
-                              checked={katrolMultiSiswa.includes(s.nisn)}
-                              onChange={() => {
-                                setKatrolMultiSiswa(prev => 
-                                  prev.includes(s.nisn) 
-                                    ? prev.filter(n => n !== s.nisn) 
-                                    : [...prev, s.nisn]
-                                );
-                              }}
-                              style={{ accentColor: "var(--primary)", width: "16px", height: "16px" }}
-                            />
-                            <span style={{ fontWeight: katrolMultiSiswa.includes(s.nisn) ? "700" : "500" }}>{s.nama}</span>
-                          </label>
-                        ))
-                      }
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: "flex", gap: "8px", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--border-color)", paddingTop: "12px", marginTop: "4px" }}>
-                <div>
-                  {(katrolSiswa.nilai?._katrol !== undefined && katrolSiswa.nilai?._katrol !== null && katrolSiswa.nilai?._katrol !== "" && Number(katrolSiswa.nilai?._katrol) !== 0) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (handleLockedAction()) return;
-                        triggerConfirm(`Kembalikan nilai ${katrolSiswa.nama} ke nilai asli/murni (hapus nilai katrol)?`, async () => {
-                          setIsSavingKatrol(true);
-                          try {
-                            const res = await fetch(`/api/kelas/${classId}/siswa/${katrolSiswa.nisn}`, {
-                              method: "PATCH",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ nilai: { _katrol: null } }),
-                            });
-                            if (!res.ok) throw new Error("Gagal mengembalikan nilai ke asli");
-                            setKatrolModalOpen(false);
-                            setKatrolSiswa(null);
-                            setKatrolMultiSiswa([]);
-                            setKatrolShowMulti(false);
-                            fetchClassDetail();
-                          } catch (err) {
-                            await alertAsync(err.message || "Gagal mengembalikan nilai.");
-                          } finally {
-                            setIsSavingKatrol(false);
-                          }
-                        }, { confirmText: "Ya, Kembalikan ke Asli", isDanger: true });
-                      }}
-                      className="btn btn-secondary"
-                      style={{ padding: "6px 12px", fontSize: "0.8rem", color: "var(--danger)", borderColor: "rgba(239, 68, 68, 0.3)" }}
-                      disabled={isSavingKatrol}
-                    >
-                      ↩️ Reset ke Nilai Asli
-                    </button>
-                  )}
-                </div>
-
-                <div style={{ display: "flex", gap: "8px" }}>
-                  <button 
-                    onClick={() => { setKatrolModalOpen(false); setKatrolSiswa(null); setKatrolMultiSiswa([]); setKatrolShowMulti(false); }} 
-                    className="btn btn-secondary" 
-                    style={{ padding: "6px 14px", fontSize: "0.82rem" }}
-                    disabled={isSavingKatrol}
-                  >
-                    Batal
-                  </button>
-                  <button 
-                    onClick={async () => {
-                      if (handleLockedAction()) return;
-                      setIsSavingKatrol(true);
-                      try {
-                        const _katrol = katrolValue !== "" && katrolValue !== null && katrolValue !== undefined ? Number(katrolValue) : null;
-                        
-                        // Kumpulkan semua NISN target (siswa utama + siswa tambahan yang dipilih)
-                        const allTargetNisns = [katrolSiswa.nisn, ...katrolMultiSiswa];
-                        
-                        const promises = allTargetNisns.map(nisn => 
-                          fetch(`/api/kelas/${classId}/siswa/${nisn}`, {
-                            method: "PATCH",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ nilai: { _katrol } }),
-                          })
-                        );
-                        
-                        const responses = await Promise.all(promises);
-                        const failedCount = responses.filter(r => !r.ok).length;
-                        
-                        if (failedCount > 0) {
-                          await alertAsync(`${failedCount} dari ${allTargetNisns.length} siswa gagal disimpan.`);
-                        }
-                        
-                        setKatrolModalOpen(false);
-                        setKatrolSiswa(null);
-                        setKatrolMultiSiswa([]);
-                        setKatrolShowMulti(false);
-                        fetchClassDetail();
-                      } catch (err) {
-                        await alertAsync(err.message || "Gagal menyimpan.");
-                      } finally {
-                        setIsSavingKatrol(false);
-                      }
-                    }} 
-                    className="btn btn-primary" 
-                    style={{ padding: "6px 16px", fontSize: "0.82rem", minWidth: "90px", display: "flex", justifyContent: "center" }}
-                    disabled={isSavingKatrol}
-                  >
-                    {isSavingKatrol ? (
-                      <>
-                        <span className="btn-spinner" />
-                        Menyimpan...
-                      </>
-                    ) : (
-                      katrolMultiSiswa.length > 0 
-                        ? `Simpan (${1 + katrolMultiSiswa.length} siswa)` 
-                        : "Simpan"
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <KatrolModal
+          key={katrolSiswa.nisn}
+          classId={classId}
+          kelas={kelas}
+          katrolSiswa={katrolSiswa}
+          handleLockedAction={handleLockedAction}
+          triggerConfirm={triggerConfirm}
+          alertAsync={alertAsync}
+          fetchClassDetail={fetchClassDetail}
+          onClose={() => { setKatrolModalOpen(false); setKatrolSiswa(null); }}
+        />
       )}
 
       {/* ===== MODAL: Normalisasi Nilai ===== */}
       {normModalOpen && (
-        <div style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: "12px" }}>
-          <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "620px", display: "flex", flexDirection: "column", padding: 0, maxHeight: "90vh", overflow: "hidden" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid var(--border-color)", padding: "20px 24px" }}>
-              <div>
-                <h3 style={{ fontSize: "1.2rem", fontWeight: "800", margin: 0, display: "flex", alignItems: "center", gap: "6px" }}>
-                  <span>📐 Normalisasi Nilai Akhir</span>
-                </h3>
-                <p style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: "4px" }}>
-                  Sesuaikan rentang dan distribusi nilai siswa tanpa mengubah nilai komponen fisik.
-                </p>
-              </div>
-              <button onClick={() => setNormModalOpen(false)} style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "1.2rem", cursor: "pointer", lineHeight: 1, padding: "4px" }}>✕</button>
-            </div>
-
-            <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px", overflowY: "auto" }}>
-              {/* Warning jika masih ada siswa yang komponen nilainya belum lengkap */}
-              {(() => {
-                if (!kelas?.siswa || !kelas?.kolomNilai || kelas.kolomNilai.length === 0) return null;
-                const incompleteStudents = kelas.siswa.filter(student => {
-                  let filledCount = 0;
-                  kelas.kolomNilai.forEach(col => {
-                    const { isAllFilled } = getColScore(student, col, null);
-                    if (isAllFilled) filledCount++;
-                  });
-                  return filledCount < kelas.kolomNilai.length;
-                });
-
-                if (incompleteStudents.length === 0) return null;
-
-                return (
-                  <div style={{
-                    backgroundColor: "rgba(245, 158, 11, 0.1)",
-                    border: "1px solid rgba(245, 158, 11, 0.35)",
-                    borderRadius: "8px",
-                    padding: "10px 14px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "4px"
-                  }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#f59e0b", fontWeight: "800", fontSize: "0.82rem" }}>
-                      <span>⚠️</span> Perhatian: Komponen Nilai Belum Lengkap ({incompleteStudents.length} siswa)
-                    </div>
-                    <p style={{ margin: 0, fontSize: "0.74rem", color: "var(--text-secondary)", lineHeight: "1.45" }}>
-                      Ada <strong>{incompleteStudents.length} dari {kelas.siswa.length} siswa</strong> yang belum memiliki nilai di seluruh komponen.
-                      Jika normalisasi diterapkan sekarang, <em>pengisian nilai baru di masa mendatang akan menumpuk di atas nilai hasil normalisasi ini</em>.
-                      Disarankan untuk <strong>melengkapi seluruh komponen nilai terlebih dahulu</strong> sebelum normalisasi.
-                    </p>
-                  </div>
-                );
-              })()}
-
-              {/* Method Selector */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                <label style={{ fontSize: "0.82rem", fontWeight: "700" }}>Pilih Metode Normalisasi:</label>
-                <select
-                  className="form-input"
-                  value={normMethod}
-                  onChange={(e) => setNormMethod(e.target.value)}
-                  style={{ padding: "8px 12px", fontSize: "0.85rem" }}
-                >
-                  <option value="linear">➕ Geser Linear (Tambah/Kurang Poin Tetap ke Semua Siswa)</option>
-                  <option value="minmax">📊 Skala Min-Max (Seragamkan ke Rentang Target, misal 60–100)</option>
-                  <option value="scalemax">🎯 Skala ke Max (Siswa Tertinggi Menjadi Target, misal 100)</option>
-                  <option value="rescale">🔄 Pemetaan Skala Baru (Konversi 0–100 ke Rentang Kustom, misal 25–95)</option>
-                </select>
-              </div>
-
-              {/* Method Parameters */}
-              <div style={{ backgroundColor: "var(--bg-secondary)", padding: "14px 16px", borderRadius: "8px", border: "1px solid var(--border-color)", display: "flex", flexDirection: "column", gap: "10px" }}>
-                {normMethod === "linear" && (
-                  <div>
-                    <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
-                      Poin Tambahan (Bisa positif/negatif):
-                    </label>
-                    <input
-                      type="number"
-                      className="form-input"
-                      value={normLinearPoin}
-                      onChange={(e) => setNormLinearPoin(e.target.value)}
-                      placeholder="Contoh: 5 atau -3"
-                      style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%", maxWidth: "160px" }}
-                    />
-                    <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "block", marginTop: "4px" }}>
-                      {normLinearPoin !== "" && !isNaN(Number(normLinearPoin)) ? (
-                        <>Setiap siswa akan mendapat penyesuaian <strong>{Number(normLinearPoin) >= 0 ? `+${normLinearPoin}` : normLinearPoin}</strong> poin pada nilai akhirnya.</>
-                      ) : (
-                        "Ketikkan angka poin penambahan (misal 5) atau pengurangan (misal -3) untuk melihat simulasi."
-                      )}
-                    </span>
-                  </div>
-                )}
-
-                {normMethod === "minmax" && (
-                  <div>
-                    <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
-                      <div style={{ flex: 1, minWidth: "130px" }}>
-                        <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
-                          Target Nilai Terendah (Min):
-                        </label>
-                        <input
-                          type="number"
-                          className="form-input"
-                          value={normMinTarget}
-                          onChange={(e) => setNormMinTarget(e.target.value)}
-                          placeholder="Contoh: 60"
-                          style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%" }}
-                        />
-                      </div>
-                      <div style={{ flex: 1, minWidth: "130px" }}>
-                        <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
-                          Target Nilai Tertinggi (Max):
-                        </label>
-                        <input
-                          type="number"
-                          className="form-input"
-                          value={normMaxTarget}
-                          onChange={(e) => setNormMaxTarget(e.target.value)}
-                          placeholder={`Contoh: ${Number(kelas?.skemaPenilaian?.maxCap) || 100}`}
-                          style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%" }}
-                        />
-                      </div>
-                    </div>
-                    <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "block", marginTop: "6px" }}>
-                      {normMinTarget !== "" && normMaxTarget !== "" ? (
-                        <>Nilai terendah akan diset ke <strong>{normMinTarget}</strong> dan tertinggi ke <strong>{normMaxTarget}</strong> secara proporsional.</>
-                      ) : (
-                        "Tentukan target batas bawah (misal 60) dan target batas atas (misal 100) untuk meratakan sebaran nilai."
-                      )}
-                    </span>
-                  </div>
-                )}
-
-                {normMethod === "scalemax" && (
-                  <div>
-                    <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
-                      Target Nilai Tertinggi (Max):
-                    </label>
-                    <input
-                      type="number"
-                      className="form-input"
-                      value={normMaxOnlyTarget}
-                      onChange={(e) => setNormMaxOnlyTarget(e.target.value)}
-                      placeholder={`Contoh: ${Number(kelas?.skemaPenilaian?.maxCap) || 100}`}
-                      style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%", maxWidth: "160px" }}
-                    />
-                    <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "block", marginTop: "4px" }}>
-                      {normMaxOnlyTarget !== "" ? (
-                        <>Siswa dengan nilai murni tertinggi akan diset menjadi <strong>{normMaxOnlyTarget}</strong>, dan nilai siswa lainnya disesuaikan secara proporsional.</>
-                      ) : (
-                        "Ketikkan target nilai tertinggi (misal 100) yang akan menjadi patokan skala nilai kelas."
-                      )}
-                    </span>
-                  </div>
-                )}
-
-                {normMethod === "rescale" && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", padding: "8px 10px", backgroundColor: "rgba(59,130,246,0.06)", borderRadius: "6px", border: "1px solid rgba(59,130,246,0.12)", lineHeight: "1.5" }}>
-                      <strong>📖 Cara Kerja:</strong> Seluruh nilai murni (skala 0–100) dipetakan secara linear ke rentang skala baru yang Anda tentukan.<br/>
-                      <strong>Rumus:</strong> <code style={{ fontSize: "0.72rem", padding: "1px 4px", borderRadius: "3px", backgroundColor: "var(--bg-tertiary)" }}>Nilai Baru = Min Baru + (Nilai Lama / 100) × (Max Baru − Min Baru)</code>
-                    </div>
-                    <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
-                      <div style={{ flex: 1, minWidth: "130px" }}>
-                        <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
-                          Batas Bawah Skala Baru:
-                        </label>
-                        <input
-                          type="number"
-                          className="form-input"
-                          value={normRescaleMin}
-                          onChange={(e) => setNormRescaleMin(e.target.value)}
-                          placeholder="Contoh: 25"
-                          style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%" }}
-                        />
-                      </div>
-                      <div style={{ flex: 1, minWidth: "130px" }}>
-                        <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
-                          Batas Atas Skala Baru:
-                        </label>
-                        <input
-                          type="number"
-                          className="form-input"
-                          value={normRescaleMax}
-                          onChange={(e) => setNormRescaleMax(e.target.value)}
-                          placeholder="Contoh: 95"
-                          style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%" }}
-                        />
-                      </div>
-                    </div>
-                    <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "block", marginTop: "2px", lineHeight: "1.5" }}>
-                      {normRescaleMin !== "" && normRescaleMax !== "" && !isNaN(Number(normRescaleMin)) && !isNaN(Number(normRescaleMax)) ? (
-                        <>
-                          Nilai <strong>0</strong> akan menjadi <strong>{normRescaleMin}</strong>, nilai <strong>100</strong> akan menjadi <strong>{normRescaleMax}</strong> (dibulatkan ke bilangan bulat terdekat).
-                          {" "}Contoh: nilai <strong>50</strong> → <strong>{Math.round(Number(normRescaleMin) + (50 / 100) * (Number(normRescaleMax) - Number(normRescaleMin)))}</strong>, nilai <strong>75</strong> → <strong>{Math.round(Number(normRescaleMin) + (75 / 100) * (Number(normRescaleMax) - Number(normRescaleMin)))}</strong>
-                        </>
-                      ) : (
-                        "Masukkan batas bawah dan atas skala baru. Misal: 25 dan 95 untuk memetakan nilai 0–100 menjadi 25–95 (hasil dibulatkan ke bilangan bulat terdekat)."
-                      )}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Calculation & Live Preview Table */}
-              {(() => {
-                if (!kelas?.siswa || kelas.siswa.length === 0) return null;
-
-                const skema = kelas?.skemaPenilaian || {};
-
-                // Hitung nilai murni (tanpa katrol) dan nilai normalisasi baru
-                const previewList = kelas.siswa.map(student => {
-                  let totalMurni = 0;
-                  let filledCount = 0;
-                  kelas.kolomNilai.forEach(col => {
-                    const { score, isFilled, isAllFilled } = getColScore(student, col, null);
-                    if (isFilled) {
-                      totalMurni += score * (col.bobot / 100);
-                      if (isAllFilled) filledCount++;
-                    }
-                  });
-
-                  let totalPoinBonus = 0;
-                  if (skema.enableBonusStars && skema.bonusStarsAddToFinal !== false) {
-                    Object.keys(student.nilai || {}).forEach(k => {
-                      if (k.endsWith("_bonus")) totalPoinBonus += (Number(student.nilai[k]?.poin) || 0);
-                    });
-                  }
-
-                  totalMurni = parseFloat(totalMurni.toFixed(2));
-                  const katrolLama = Number(student.nilai?._katrol) || 0;
-                  const maxCap = Number(skema.maxCap) || 100;
-                  const finalCurrent = parseFloat(Math.min(maxCap, totalMurni + katrolLama + totalPoinBonus).toFixed(2));
-
-                  return {
-                    nisn: student.nisn,
-                    nama: student.nama,
-                    totalMurni,
-                    katrolLama,
-                    finalCurrent
-                  };
-                });
-
-                const allMurni = previewList.map(s => s.totalMurni);
-                const minMurni = Math.min(...allMurni);
-                const maxMurni = Math.max(...allMurni);
-
-                const isParamReady = (() => {
-                  if (normMethod === "linear") return normLinearPoin !== "" && !isNaN(Number(normLinearPoin));
-                  if (normMethod === "minmax") return normMinTarget !== "" && normMaxTarget !== "" && !isNaN(Number(normMinTarget)) && !isNaN(Number(normMaxTarget));
-                  if (normMethod === "scalemax") return normMaxOnlyTarget !== "" && !isNaN(Number(normMaxOnlyTarget)) && Number(normMaxOnlyTarget) > 0;
-                  if (normMethod === "rescale") return normRescaleMin !== "" && normRescaleMax !== "" && !isNaN(Number(normRescaleMin)) && !isNaN(Number(normRescaleMax)) && Number(normRescaleMax) > Number(normRescaleMin);
-                  return false;
-                })();
-
-                const computedPreview = previewList.map(s => {
-                  if (!isParamReady) {
-                    return {
-                      ...s,
-                      normalizedScore: null,
-                      newDelta: null
-                    };
-                  }
-
-                  let rawNormalized = s.totalMurni;
-                  if (normMethod === "linear") {
-                    rawNormalized = s.totalMurni + (Number(normLinearPoin) || 0);
-                  } else if (normMethod === "minmax") {
-                    const minT = Number(normMinTarget);
-                    const maxT = Number(normMaxTarget);
-                    if (maxMurni === minMurni) {
-                      rawNormalized = minT;
-                    } else {
-                      rawNormalized = minT + ((s.totalMurni - minMurni) / (maxMurni - minMurni)) * (maxT - minT);
-                    }
-                  } else if (normMethod === "scalemax") {
-                    const maxT = Number(normMaxOnlyTarget);
-                    if (maxMurni === 0) {
-                      rawNormalized = 0;
-                    } else {
-                      rawNormalized = (s.totalMurni / maxMurni) * maxT;
-                    }
-                  } else if (normMethod === "rescale") {
-                    const minB = Number(normRescaleMin);
-                    const maxB = Number(normRescaleMax);
-                    rawNormalized = Math.round(minB + (s.totalMurni / 100) * (maxB - minB));
-                  }
-                  
-                  const maxCap = Number(kelas.skemaPenilaian?.maxCap) || 100;
-                  const clampedNormalized = parseFloat(Math.min(maxCap, Math.max(0, rawNormalized)).toFixed(2));
-                  const newDelta = parseFloat((clampedNormalized - s.totalMurni).toFixed(2));
-
-                  return {
-                    ...s,
-                    normalizedScore: clampedNormalized,
-                    newDelta
-                  };
-                });
-
-                const avgCurrent = (computedPreview.reduce((sum, s) => sum + s.finalCurrent, 0) / computedPreview.length).toFixed(2);
-                const avgNormalized = isParamReady
-                  ? (computedPreview.reduce((sum, s) => sum + (s.normalizedScore || 0), 0) / computedPreview.length).toFixed(2)
-                  : "-";
-
-                return (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.78rem", backgroundColor: "var(--bg-tertiary)", padding: "8px 12px", borderRadius: "6px" }}>
-                      <span>
-                        Rata-rata Kelas: <strong>{avgCurrent}</strong>
-                        {isParamReady ? (
-                          <> ➔ <strong style={{ color: "var(--primary)" }}>{avgNormalized}</strong></>
-                        ) : (
-                          <span style={{ color: "var(--text-muted)", marginLeft: "6px" }}>(Masukkan target untuk simulasi)</span>
-                        )}
-                      </span>
-                      <span>Rentang Murni: <strong>{minMurni} – {maxMurni}</strong></span>
-                    </div>
-
-                    <div style={{ maxHeight: "200px", overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "8px" }}>
-                      <table style={{ width: "100%", fontSize: "0.8rem", borderCollapse: "collapse" }}>
-                        <thead>
-                          <tr style={{ backgroundColor: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)", textAlign: "left" }}>
-                            <th style={{ padding: "8px 12px" }}>Siswa</th>
-                            <th style={{ padding: "8px 12px", textAlign: "center" }}>Murni</th>
-                            <th style={{ padding: "8px 12px", textAlign: "center" }}>Saat Ini</th>
-                            <th style={{ padding: "8px 12px", textAlign: "center" }}>Hasil Normalisasi</th>
-                            <th style={{ padding: "8px 12px", textAlign: "center" }}>Katrol Baru</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {computedPreview
-                            .sort((a, b) => (a.nama || "").localeCompare(b.nama || ""))
-                            .map(s => (
-                              <tr key={s.nisn} style={{ borderBottom: "1px solid var(--border-color)" }}>
-                                <td style={{ padding: "6px 12px", fontWeight: "600" }}>{s.nama}</td>
-                                <td style={{ padding: "6px 12px", textAlign: "center", color: "var(--text-muted)" }}>{s.totalMurni}</td>
-                                <td style={{ padding: "6px 12px", textAlign: "center" }}>{s.finalCurrent}</td>
-                                <td style={{ padding: "6px 12px", textAlign: "center", fontWeight: "800", color: isParamReady ? "var(--primary)" : "var(--text-muted)" }}>
-                                  {isParamReady ? s.normalizedScore : "-"}
-                                </td>
-                                <td style={{ padding: "6px 12px", textAlign: "center", fontWeight: "700", color: !isParamReady ? "var(--text-muted)" : s.newDelta >= 0 ? "#10b981" : "#ef4444" }}>
-                                  {isParamReady ? (s.newDelta >= 0 ? `+${s.newDelta}` : s.newDelta) : "-"}
-                                </td>
-                              </tr>
-                            ))}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* Action buttons */}
-                    <div style={{ display: "flex", gap: "8px", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--border-color)", paddingTop: "12px", marginTop: "6px" }}>
-                      <button
-                        onClick={async () => {
-                          if (handleLockedAction()) return;
-                          triggerConfirm("⚠️ Apakah Anda yakin ingin MENGHAPUS / MERESET semua nilai katrol & normalisasi seluruh siswa di kelas ini?", async () => {
-                            setIsSavingNorm(true);
-                            try {
-                              const promises = kelas.siswa.map(s =>
-                                fetch(`/api/kelas/${classId}/siswa/${s.nisn}`, {
-                                  method: "PATCH",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({ nilai: { _katrol: null } }),
-                                })
-                              );
-                              await Promise.all(promises);
-                              setNormModalOpen(false);
-                              fetchClassDetail();
-                            } catch (err) {
-                              triggerAlert("Gagal mereset normalisasi.", null, { title: "Gagal", isDanger: true });
-                            } finally {
-                              setIsSavingNorm(false);
-                            }
-                          }, { confirmText: "Ya, Hapus/Reset", isDanger: true });
-                        }}
-                        className="btn btn-secondary"
-                        style={{ padding: "6px 12px", fontSize: "0.78rem", color: "var(--danger)", borderColor: "rgba(239, 68, 68, 0.2)" }}
-                        disabled={isSavingNorm}
-                      >
-                        🗑️ Reset Semua Katrol
-                      </button>
-
-                      <div style={{ display: "flex", gap: "8px" }}>
-                        <button
-                          onClick={() => setNormModalOpen(false)}
-                          className="btn btn-secondary"
-                          style={{ padding: "6px 14px", fontSize: "0.82rem" }}
-                          disabled={isSavingNorm}
-                        >
-                          Batal
-                        </button>
-                        <button
-                          onClick={async () => {
-                            if (!isParamReady || handleLockedAction()) return;
-                            
-                            // Cek jika ada siswa yang komponennya belum lengkap
-                            const incompleteCount = (kelas.siswa || []).filter(student => {
-                              let count = 0;
-                              kelas.kolomNilai.forEach(col => {
-                                const { isAllFilled } = getColScore(student, col, null);
-                                if (isAllFilled) count++;
-                              });
-                              return count < (kelas.kolomNilai?.length || 0);
-                            }).length;
-
-                            const applyAction = async () => {
-                              setIsSavingNorm(true);
-                              try {
-                                const promises = computedPreview.map(s =>
-                                  fetch(`/api/kelas/${classId}/siswa/${s.nisn}`, {
-                                    method: "PATCH",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ nilai: { _katrol: s.newDelta === 0 ? null : s.newDelta } }),
-                                  })
-                                );
-                                const responses = await Promise.all(promises);
-                                const failedCount = responses.filter(r => !r.ok).length;
-                                if (failedCount > 0) {
-                                  await alertAsync(`${failedCount} dari ${computedPreview.length} siswa gagal di-update.`);
-                                }
-                                setNormModalOpen(false);
-                                fetchClassDetail();
-                              } catch (err) {
-                                await alertAsync("Gagal menerapkan normalisasi.");
-                              } finally {
-                                setIsSavingNorm(false);
-                              }
-                            };
-
-                            if (incompleteCount > 0) {
-                              triggerConfirm(
-                                `⚠️ Ada ${incompleteCount} siswa yang nilai komponennya belum lengkap. Jika Anda melanjutkan, pengisian nilai baru nantinya akan bertambah di atas nilai katrol/normalisasi ini. Tetap terapkan?`,
-                                applyAction,
-                                { confirmText: "Tetap Terapkan", isDanger: true }
-                              );
-                            } else {
-                              applyAction();
-                            }
-                          }}
-                          className="btn btn-primary"
-                          style={{
-                            padding: "6px 16px",
-                            fontSize: "0.82rem",
-                            fontWeight: "700",
-                            opacity: isParamReady ? 1 : 0.65,
-                            cursor: isParamReady ? "pointer" : "not-allowed"
-                          }}
-                          disabled={isSavingNorm || !isParamReady}
-                        >
-                          {isSavingNorm ? "Terapkan..." : isParamReady ? `Terapkan Normalisasi (${computedPreview.length} Siswa)` : "Isi Parameter di Atas"}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-          </div>
-        </div>
+        <NormalisasiModal
+          classId={classId}
+          kelas={kelas}
+          getColScore={getColScore}
+          handleLockedAction={handleLockedAction}
+          triggerConfirm={triggerConfirm}
+          triggerAlert={triggerAlert}
+          alertAsync={alertAsync}
+          fetchClassDetail={fetchClassDetail}
+          onClose={() => setNormModalOpen(false)}
+        />
       )}
 
 
 
 
       {/* PORTRAIT KHS / RAPOR BAYANGAN PRINT-ONLY VIEW */}
-      {selectedPrintStudent && (() => {
-        const student = selectedPrintStudent;
-        const finalScore = student.finalScore || 0;
-        
-        const skema = kelas.skemaPenilaian || { A: 85, B: 75, C: 65, D: 50, kkm: 75 };
-        let predikat = "E";
-        if (finalScore >= skema.A) predikat = skema.statusA || "A";
-        else if (finalScore >= skema.B) predikat = skema.statusB || "B";
-        else if (finalScore >= skema.C) predikat = skema.statusC || "C";
-        else if (finalScore >= skema.D) predikat = skema.statusD || "D";
-
-        const statusKelulusan = finalScore >= (skema.kkm || 75) ? "LULUS" : "TIDAK LULUS";
-
-        const config = {
-          namaSekolah: skema.laporanConfig?.namaSekolah || (typeof window !== "undefined" ? localStorage.getItem("rep_namaSekolah") : "") || "",
-          alamatSekolah: skema.laporanConfig?.alamatSekolah || (typeof window !== "undefined" ? localStorage.getItem("rep_alamatSekolah") : "") || "",
-          telpSekolah: skema.laporanConfig?.telpSekolah || (typeof window !== "undefined" ? localStorage.getItem("rep_telpSekolah") : "") || "",
-          namaKepsek: skema.laporanConfig?.namaKepsek || (typeof window !== "undefined" ? localStorage.getItem("rep_namaKepsek") : "") || "",
-          nipKepsek: skema.laporanConfig?.nipKepsek || (typeof window !== "undefined" ? localStorage.getItem("rep_nipKepsek") : "") || "",
-          kotaCetak: skema.laporanConfig?.kotaCetak || (typeof window !== "undefined" ? localStorage.getItem("rep_kotaCetak") : "") || "",
-          nipGuru: skema.laporanConfig?.nipGuru || (typeof window !== "undefined" ? localStorage.getItem("rep_nipGuru") : "") || ""
-        };
-
-        // Hitung rekap presensi
-        let totalH = 0, totalS = 0, totalI = 0, totalA = 0;
-        (skema.pertemuan || []).forEach(p => {
-          const val = student.nilai?.[`_presensi_${p.id}`];
-          if (val === 'H') totalH++;
-          else if (val === 'S') totalS++;
-          else if (val === 'I') totalI++;
-          else if (val === 'A') totalA++;
-        });
-        const hasPresensi = (skema.pertemuan || []).length > 0;
-
-        // Hitung nilai komponen detail
-        const detailNilai = (kelas.kolomNilai || []).map(col => {
-          const groupConfig = skema.kolomAspekGroup?.[col.id];
-          const isGroup = groupConfig ? !!groupConfig.isGroup : false;
-          const hitungMetode = groupConfig ? (groupConfig.hitungMetode || "rata-rata") : "rata-rata";
-          const subKolom = groupConfig ? (groupConfig.subKolom || []) : [];
-
-          let scoreVal = null;
-          let isFilled = false;
-          const subDetail = [];
-
-          if (isGroup && subKolom.length > 0) {
-            let subTotal = 0;
-            let subFilledWeight = 0;
-            let subFilledCount = 0;
-
-            subKolom.forEach(sub => {
-              const sc = student.nilai?.[sub.id];
-              if (sc !== undefined && sc !== null && sc !== "") {
-                const scNum = Number(sc);
-                if (hitungMetode === "persentase") {
-                  const subBobot = sub.bobot !== undefined && sub.bobot !== null ? Number(sub.bobot) : 0;
-                  subTotal += scNum * subBobot;
-                  subFilledWeight += subBobot;
-                } else {
-                  subTotal += scNum;
-                }
-                subFilledCount++;
-                subDetail.push({
-                  subId: sub.id,
-                  nama: sub.nama,
-                  bobot: sub.bobot,
-                  nilaiAsli: scNum
-                });
-              } else {
-                subDetail.push({
-                  subId: sub.id,
-                  nama: sub.nama,
-                  bobot: sub.bobot,
-                  nilaiAsli: null
-                });
-              }
-            });
-
-            if (subFilledCount > 0) {
-              isFilled = true;
-              if (hitungMetode === "persentase") {
-                scoreVal = subFilledWeight > 0 ? Number((subTotal / subFilledWeight).toFixed(2)) : 0;
-              } else {
-                scoreVal = Number((subTotal / subFilledCount).toFixed(2));
-              }
-            }
-          } else {
-            if (col.isPresensi) {
-              const attPercent = getStudentAttendancePercentage(student);
-              isFilled = attPercent !== null;
-              scoreVal = isFilled ? Math.round(attPercent) : null;
-            } else {
-              const rawVal = student.nilai?.[col.id];
-              isFilled = rawVal !== undefined && rawVal !== null && rawVal !== "";
-              scoreVal = isFilled ? Number(rawVal) : null;
-            }
-          }
-
-          return {
-            kolomId: col.id,
-            namaKolom: col.nama,
-            bobot: col.bobot,
-            nilaiAsli: scoreVal,
-            isGroup,
-            subDetail
-          };
-        });
-
-        return (
-          <div id="printable-khs-area">
-            {/* KOP SEKOLAH */}
-            <div className="khs-kop">
-              <h2>LAPORAN HASIL BELAJAR SISWA</h2>
-              <h3>{config.namaSekolah}</h3>
-              <p>Alamat: {config.alamatSekolah} &bull; Telp: {config.telpSekolah}</p>
-            </div>
-
-            <div className="khs-title">KARTU HASIL STUDI (RAPOR BAYANGAN)</div>
-
-            {/* BIODATA SISWA */}
-            <table className="khs-identity-table">
-              <tbody>
-                <tr>
-                  <td style={{ width: "15%", fontWeight: "bold" }}>Nama Siswa</td>
-                  <td style={{ width: "2%" }}>:</td>
-                  <td style={{ width: "33%" }}><strong>{student.nama}</strong></td>
-                  <td style={{ width: "15%", fontWeight: "bold" }}>Mata Pelajaran</td>
-                  <td style={{ width: "2%" }}>:</td>
-                  <td style={{ width: "33%" }}>{kelas.mataPelajaran || "Informatika"}</td>
-                </tr>
-                <tr>
-                  <td style={{ fontWeight: "bold" }}>NISN</td>
-                  <td>:</td>
-                  <td>{student.nisn}</td>
-                  <td style={{ fontWeight: "bold" }}>Kelas</td>
-                  <td>:</td>
-                  <td>{kelas.nama}</td>
-                </tr>
-                <tr>
-                  <td style={{ fontWeight: "bold" }}>Tahun Ajaran</td>
-                  <td>:</td>
-                  <td>{kelas.tahunAjaran}</td>
-                  <td style={{ fontWeight: "bold" }}>Semester</td>
-                  <td>:</td>
-                  <td>{kelas.semester || "Ganjil"}</td>
-                </tr>
-              </tbody>
-            </table>
-
-            {/* TABEL NILAI */}
-            <table className="khs-grades-table">
-              <thead>
-                <tr>
-                  <th style={{ width: "5%", textAlign: "center" }}>No</th>
-                  <th style={{ width: "50%", textAlign: "left" }}>Komponen Penilaian</th>
-                  <th style={{ width: "15%", textAlign: "center" }}>KKM</th>
-                  <th style={{ width: "15%", textAlign: "center" }}>Nilai Angka</th>
-                  <th style={{ width: "15%", textAlign: "center" }}>Keterangan</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detailNilai.map((col, idx) => {
-                  const isTuntas = col.nilaiAsli === "Tuntas" || (typeof col.nilaiAsli === 'number' && col.nilaiAsli >= skema.kkm);
-                  const ketText = col.nilaiAsli === null || col.nilaiAsli === "" || col.nilaiAsli === "-" 
-                    ? "Belum Diisi" 
-                    : isTuntas ? "Tuntas" : "Belum Tuntas";
-                    
-                  return (
-                    <Fragment key={col.kolomId}>
-                      {/* Baris Komponen Utama */}
-                      <tr style={col.isGroup ? { fontWeight: "bold" } : {}}>
-                        <td style={{ textAlign: "center" }}>{idx + 1}</td>
-                        <td style={{ textAlign: "left" }}>
-                          {col.isGroup && <span style={{ fontSize: "0.7rem", border: "1.5px solid #000", padding: "1px 4px", marginRight: "6px", fontWeight: "bold" }}>GRUP</span>}
-                          {col.namaKolom}
-                          {skema.tpConfig?.[col.kolomId] && (
-                            <div style={{ fontSize: "0.75rem", fontStyle: "italic", fontWeight: "normal", color: "#4b5563", marginTop: "2px" }}>
-                              {skema.tpConfig[col.kolomId]}
-                            </div>
-                          )}
-                        </td>
-                        <td style={{ textAlign: "center" }}>{skema.kkm}</td>
-                        <td style={{ textAlign: "center", fontWeight: "bold" }}>
-                          {col.nilaiAsli === null || col.nilaiAsli === "" || col.nilaiAsli === "-" ? "—" : col.nilaiAsli}
-                        </td>
-                        <td style={{ textAlign: "center", fontWeight: "bold", color: isTuntas ? "#15803d" : "#b91c1c" }}>
-                          {ketText}
-                        </td>
-                      </tr>
-
-                      {/* Baris sub-komponen jika merupakan Grup */}
-                      {col.isGroup && col.subDetail?.map((sub) => {
-                        const subTuntas = sub.nilaiAsli !== null && sub.nilaiAsli >= skema.kkm;
-                        const subKet = sub.nilaiAsli === null ? "Belum Diisi" : subTuntas ? "Tuntas" : "Belum Tuntas";
-                        const subTp = skema.tpConfig?.[sub.subId];
-                        return (
-                          <tr key={sub.subId} className="khs-sub-row">
-                            <td></td>
-                            <td style={{ fontStyle: "italic" }}>
-                              ↳ {sub.nama}
-                              {subTp && (
-                                <div style={{ fontSize: "0.72rem", fontStyle: "italic", fontWeight: "normal", color: "#4b5563", marginTop: "1px", paddingLeft: "12px" }}>
-                                  {subTp}
-                                </div>
-                              )}
-                            </td>
-                            <td style={{ textAlign: "center" }}>{skema.kkm}</td>
-                            <td style={{ textAlign: "center" }}>
-                              {sub.nilaiAsli === null ? "—" : sub.nilaiAsli}
-                            </td>
-                            <td style={{ textAlign: "center", fontSize: "0.85em", color: subTuntas ? "#15803d" : "#b91c1c" }}>
-                              {subKet}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-
-            {/* RINGKASAN HASIL AKHIR */}
-            <div className="khs-summary-box">
-              <div className="khs-summary-column">
-                <div className="khs-summary-item">
-                  <span>KKM Kelulusan</span>
-                  <strong>{skema.kkm}</strong>
-                </div>
-                <div className="khs-summary-item">
-                  <span>Nilai Akhir Rapor</span>
-                  <strong>{kelas.isNilaiAkhirGenerated ? finalScore.toFixed(2) : "🔒 Sedang Diproses"}</strong>
-                </div>
-              </div>
-              <div className="khs-summary-column">
-                <div className="khs-summary-item">
-                  <span>Predikat Capaian</span>
-                  <strong>{kelas.isNilaiAkhirGenerated ? predikat : "🔒"}</strong>
-                </div>
-                <div className="khs-summary-item">
-                  <span>Status Kelulusan</span>
-                  <strong style={{ color: finalScore >= skema.kkm ? "#15803d" : "#b91c1c" }}>
-                    {kelas.isNilaiAkhirGenerated ? statusKelulusan : "🔒 Menunggu"}
-                  </strong>
-                </div>
-              </div>
-            </div>
-
-            {/* PRESENSI KEHADIRAN (Hanya jika diaktifkan) */}
-            {hasPresensi && (
-              <div style={{ pageBreakInside: "avoid", breakInside: "avoid" }}>
-                <h4 style={{ margin: "10pt 0 4pt 0", fontSize: "10pt", fontWeight: "bold" }}>Rekapitulasi Kehadiran</h4>
-                <table className="khs-presensi-table">
-                  <thead>
-                    <tr>
-                      <th style={{ width: "70%" }}>Keadaan Kehadiran</th>
-                      <th style={{ width: "30%", textAlign: "center" }}>Jumlah Hari</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>1. Sakit (S)</td>
-                      <td>{totalS} hari</td>
-                    </tr>
-                    <tr>
-                      <td>2. Izin (I)</td>
-                      <td>{totalI} hari</td>
-                    </tr>
-                    <tr>
-                      <td>3. Tanpa Keterangan (A)</td>
-                      <td>{totalA} hari</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/* CATATAN GURU */}
-            {student.catatan && (
-              <div style={{ marginTop: "10pt", pageBreakInside: "avoid", breakInside: "avoid" }}>
-                <h4 style={{ margin: "0 0 4pt 0", fontSize: "10pt", fontWeight: "bold" }}>Catatan Perkembangan dari Guru</h4>
-                <div className="khs-catatan-box">
-                  "{student.catatan}"
-                </div>
-              </div>
-            )}
-
-            {/* TANDA TANGAN (SIGNATURES) */}
-            <div className="khs-signature-section">
-              <div className="khs-signature-col" style={{ width: "30%" }}>
-                <span>Orang Tua / Wali Siswa,</span>
-                <span style={{ borderBottom: "1px solid #000000", width: "120px", margin: "40px auto 0 auto" }}></span>
-              </div>
-              
-              <div className="khs-signature-col" style={{ width: "40%" }}>
-                <span>Mengetahui,</span>
-                <span>Kepala Sekolah,</span>
-                <span style={{ fontWeight: "bold", borderBottom: "1px solid #000000", width: "160px", margin: "30px auto 0 auto" }}>
-                  {config.namaKepsek}
-                </span>
-                <span style={{ fontSize: "0.8em" }}>NIP. {config.nipKepsek}</span>
-              </div>
-
-              <div className="khs-signature-col" style={{ width: "30%" }}>
-                <span>{config.kotaCetak || "Jakarta"}, {new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</span>
-                <span>Guru Pengampu,</span>
-                <span style={{ fontWeight: "bold", borderBottom: "1px solid #000000", width: "120px", margin: "30px auto 0 auto" }}>
-                  {guruProfile?.nama || "Nama Guru"}
-                </span>
-                <span style={{ fontSize: "0.8em" }}>{config.nipGuru && config.nipGuru !== "-" ? `NIP. ${config.nipGuru}` : "NIP. —"}</span>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      <StudentKhsPrintView
+        student={selectedPrintStudent}
+        kelas={kelas}
+        guruProfile={guruProfile}
+        getStudentAttendancePercentage={getStudentAttendancePercentage}
+      />
 
       {/* ============= MODAL PRATINJAU CETAK LAPORAN ============= */}
       {isPreviewOpen && (
@@ -10705,233 +10045,21 @@ function DetailKelasContent({ params: paramsPromise }) {
       )}
 
       {showSyncModal && syncPreviewData && (
-        <div style={{
-          position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: "rgba(0,0,0,0.6)", zIndex: 99999,
-          display: "flex", justifyContent: "center", alignItems: "center"
-        }}>
-          <div style={{
-            background: "var(--bg-primary)", padding: "24px",
-            borderRadius: "16px", maxWidth: "600px", width: "95%",
-            maxHeight: "90vh", overflowY: "auto"
-          }}>
-            <h3 style={{ marginTop: 0, color: "var(--primary)" }}>Pratinjau Sinkronisasi Bank Data</h3>
-            
-            {syncPreviewData.removed && syncPreviewData.removed.length > 0 && (
-              <div style={{
-                backgroundColor: "rgba(239, 68, 68, 0.1)",
-                borderLeft: "4px solid var(--danger)",
-                padding: "12px",
-                marginBottom: "16px",
-                borderRadius: "4px"
-              }}>
-                <h4 style={{ margin: "0 0 8px 0", color: "var(--danger)" }}>⚠️ Peringatan Penghapusan Siswa</h4>
-                <p style={{ margin: 0, fontSize: "0.85rem" }}>
-                  Jika Anda melanjutkan, <strong>{syncPreviewData.removed.length} siswa</strong> yang tidak lagi ada di Bank Data akan dihapus dari kelas ini beserta <strong>seluruh data nilainya</strong> secara permanen.
-                </p>
-              </div>
-            )}
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              {syncPreviewData.added && syncPreviewData.added.length > 0 && (
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                    <h4 style={{ margin: 0, color: "#10b981" }}>Menambahkan ({syncPreviewData.added.length}):</h4>
-                    <label style={{ fontSize: "0.8rem", display: "flex", alignItems: "center", gap: "4px", cursor: "pointer" }}>
-                      <input 
-                        type="checkbox" 
-                        checked={syncSelectedAdded.size === syncPreviewData.added.length && syncPreviewData.added.length > 0}
-                        onChange={(e) => {
-                          if (e.target.checked) setSyncSelectedAdded(new Set(syncPreviewData.added.map(s => s.nisn)));
-                          else setSyncSelectedAdded(new Set());
-                        }}
-                      /> Pilih Semua
-                    </label>
-                  </div>
-                  <ul style={{ margin: 0, paddingLeft: "10px", fontSize: "0.85rem", maxHeight: "150px", overflowY: "auto", listStyleType: "none" }}>
-                    {syncPreviewData.added.map(s => (
-                      <li key={s.nisn} style={{ marginBottom: "4px" }}>
-                        <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
-                          <input 
-                            type="checkbox"
-                            checked={syncSelectedAdded.has(s.nisn)}
-                            onChange={(e) => {
-                              const newSet = new Set(syncSelectedAdded);
-                              if (e.target.checked) newSet.add(s.nisn);
-                              else newSet.delete(s.nisn);
-                              setSyncSelectedAdded(newSet);
-                            }}
-                          />
-                          {s.nama} ({s.nisn})
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {syncPreviewData.updated && syncPreviewData.updated.length > 0 && (
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                    <h4 style={{ margin: 0, color: "#f59e0b" }}>Pembaruan Data (Merger) ({syncPreviewData.updated.length}):</h4>
-                    <label style={{ fontSize: "0.8rem", display: "flex", alignItems: "center", gap: "4px", cursor: "pointer" }}>
-                      <input 
-                        type="checkbox" 
-                        checked={syncSelectedUpdated.size === syncPreviewData.updated.length && syncPreviewData.updated.length > 0}
-                        onChange={(e) => {
-                          if (e.target.checked) setSyncSelectedUpdated(new Set(syncPreviewData.updated.map(s => s.nisnLama)));
-                          else setSyncSelectedUpdated(new Set());
-                        }}
-                      /> Pilih Semua
-                    </label>
-                  </div>
-                  <ul style={{ margin: 0, paddingLeft: "10px", fontSize: "0.85rem", maxHeight: "200px", overflowY: "auto", listStyleType: "none" }}>
-                    {[...syncPreviewData.updated]
-                      .sort((a, b) => {
-                        const aExtreme = a.nameChanged && a.nisnChanged ? 1 : 0;
-                        const bExtreme = b.nameChanged && b.nisnChanged ? 1 : 0;
-                        return bExtreme - aExtreme;
-                      })
-                      .map(s => {
-                      const isExtremeMerge = s.nameChanged && s.nisnChanged;
-                      return (
-                      <li key={s.nisnLama} style={{ marginBottom: "12px", padding: isExtremeMerge ? "8px" : "0", backgroundColor: isExtremeMerge ? "rgba(239, 68, 68, 0.05)" : "transparent", border: isExtremeMerge ? "1px dashed var(--danger)" : "none", borderRadius: "8px" }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" }}>
-                          <label style={{ display: "flex", alignItems: "flex-start", gap: "8px", cursor: "pointer", flex: 1 }}>
-                            <input 
-                              type="checkbox"
-                              checked={syncSelectedUpdated.has(s.nisnLama)}
-                              onChange={(e) => {
-                                const newSet = new Set(syncSelectedUpdated);
-                                if (e.target.checked) newSet.add(s.nisnLama);
-                                else newSet.delete(s.nisnLama);
-                                setSyncSelectedUpdated(newSet);
-                              }}
-                              style={{ marginTop: "3px" }}
-                            />
-                            <div>
-                              <span style={{ fontWeight: "600", color: isExtremeMerge && !syncSelectedUpdated.has(s.nisnLama) ? "var(--text-muted)" : "inherit" }}>
-                                {s.namaLama} ({s.nisnLama})
-                              </span>
-                              {isExtremeMerge && (
-                                <div style={{ fontSize: "0.75rem", color: "var(--danger)", fontWeight: "600", marginTop: "2px", display: "flex", alignItems: "center", gap: "4px" }}>
-                                  <span>⚠️ Perhatian Ekstra: NISN dan Nama berubah total. Centang jika yakin ini orang yang sama!</span>
-                                </div>
-                              )}
-                              <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "4px", display: "flex", flexDirection: "column", gap: "2px" }}>
-                                {s.nameChanged && <span>• Nama: <del style={{ opacity: 0.7 }}>{s.namaLama}</del> ➔ <span style={{ color: "var(--primary)", fontWeight: "600" }}>{s.namaBaru}</span></span>}
-                                {s.nisnChanged && <span>• NISN: <del style={{ opacity: 0.7 }}>{s.nisnLama}</del> ➔ <span style={{ color: "var(--primary)", fontWeight: "600" }}>{s.nisnBaru}</span></span>}
-                                {s.dobChanged && <span>• Tgl Lahir: <del style={{ opacity: 0.7 }}>{s.tanggalLahirLama || 'kosong'}</del> ➔ <span style={{ color: "var(--primary)", fontWeight: "600" }}>{s.tanggalLahirBaru || 'kosong'}</span></span>}
-                              </div>
-                            </div>
-                          </label>
-                          <button 
-                            className="btn btn-secondary"
-                            onClick={() => handleSeparateStudent(s)}
-                            style={{ padding: "4px 8px", fontSize: "0.75rem", whiteSpace: "nowrap" }}
-                            title="Batal merger (keduanya bukan orang yang sama)"
-                          >
-                            ⎇ Pisahkan
-                          </button>
-                        </div>
-                      </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-
-              {syncPreviewData.removed && syncPreviewData.removed.length > 0 && (
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                    <h4 style={{ margin: 0, color: "var(--danger)" }}>Menghapus ({syncPreviewData.removed.length}):</h4>
-                    <label style={{ fontSize: "0.8rem", display: "flex", alignItems: "center", gap: "4px", cursor: "pointer" }}>
-                      <input 
-                        type="checkbox" 
-                        checked={syncSelectedRemoved.size === syncPreviewData.removed.length && syncPreviewData.removed.length > 0}
-                        onChange={(e) => {
-                          if (e.target.checked) setSyncSelectedRemoved(new Set(syncPreviewData.removed.map(s => s.nisn)));
-                          else setSyncSelectedRemoved(new Set());
-                        }}
-                      /> Pilih Semua
-                    </label>
-                  </div>
-                  <ul style={{ margin: 0, paddingLeft: "10px", fontSize: "0.85rem", maxHeight: "150px", overflowY: "auto", listStyleType: "none" }}>
-                    {syncPreviewData.removed.map(s => (
-                      <li key={s.nisn} style={{ marginBottom: "6px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-                        <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer", flex: 1, minWidth: "200px" }}>
-                          <input 
-                            type="checkbox"
-                            checked={syncSelectedRemoved.has(s.nisn)}
-                            onChange={(e) => {
-                              const newSet = new Set(syncSelectedRemoved);
-                              if (e.target.checked) newSet.add(s.nisn);
-                              else newSet.delete(s.nisn);
-                              setSyncSelectedRemoved(newSet);
-                            }}
-                          />
-                          <span style={{ flex: 1, textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap" }}>{s.nama} ({s.nisn})</span>
-                        </label>
-                        
-                        {syncPreviewData.added && syncPreviewData.added.length > 0 && (
-                          <select
-                            className="form-input"
-                            style={{ padding: "2px 6px", fontSize: "0.75rem", minWidth: "150px", height: "auto", flex: 1 }}
-                            onChange={(e) => {
-                              if (e.target.value) {
-                                const addedSiswa = syncPreviewData.added.find(a => a.nisn === e.target.value);
-                                if (addedSiswa) handleManualMerge(s, addedSiswa);
-                              }
-                            }}
-                            value=""
-                          >
-                            <option value="">🔗 Tautkan (Manual Merger)...</option>
-                            {syncPreviewData.added.map(a => (
-                              <option key={a.nisn} value={a.nisn}>
-                                {a.nama} ({a.nisn})
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "24px" }}>
-              <button 
-                className="btn btn-secondary" 
-                onClick={() => {
-                  setShowSyncModal(false);
-                  setSyncPreviewData(null);
-                }}
-              >
-                Batal
-              </button>
-              <button 
-                className={`btn ${syncSelectedRemoved.size > 0 ? 'btn-danger' : 'btn-primary'}`} 
-                onClick={() => {
-                  if (syncSelectedRemoved.size > 0) {
-                    triggerConfirm(`PERINGATAN: Anda akan menghapus ${syncSelectedRemoved.size} siswa beserta SELURUH data nilainya secara permanen dari kelas ini. Lanjutkan?`, () => {
-                      handleCommitSyncBankData();
-                    }, { confirmText: "Ya, Hapus Permanen", isDanger: true });
-                  } else {
-                    handleCommitSyncBankData();
-                  }
-                }}
-                disabled={isSyncingBankData}
-              >
-                {isSyncingBankData 
-                  ? "Menyimpan..." 
-                  : syncSelectedRemoved.size > 0 
-                    ? `Ya, Hapus (${syncSelectedRemoved.size}) & Lanjutkan` 
-                    : "Lanjutkan Sinkronisasi"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <SyncBankDataModal
+          syncPreviewData={syncPreviewData}
+          syncSelectedAdded={syncSelectedAdded}
+          setSyncSelectedAdded={setSyncSelectedAdded}
+          syncSelectedUpdated={syncSelectedUpdated}
+          setSyncSelectedUpdated={setSyncSelectedUpdated}
+          syncSelectedRemoved={syncSelectedRemoved}
+          setSyncSelectedRemoved={setSyncSelectedRemoved}
+          handleSeparateStudent={handleSeparateStudent}
+          handleManualMerge={handleManualMerge}
+          triggerConfirm={triggerConfirm}
+          handleCommitSyncBankData={handleCommitSyncBankData}
+          isSyncingBankData={isSyncingBankData}
+          onClose={() => { setShowSyncModal(false); setSyncPreviewData(null); }}
+        />
       )}
 
       {/* Dropdown Aksi Siswa (Fixed Overlay) */}
@@ -11520,6 +10648,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                       >
                         <span style={{ fontSize: "1.1rem" }}>⚙️</span> <span className="hide-on-mobile" style={{ fontWeight: "600" }}>Pengaturan</span>
                       </button>
+                      {kelas.skemaPenilaian?.enableRemedial !== false && (
                       <button 
                         onClick={() => {
                           let colToRemedial = null;
@@ -11552,6 +10681,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                       >
                         <span style={{ fontSize: "1.1rem" }}>✨</span> <span className="hide-on-mobile" style={{ fontWeight: "600" }}>Remedial</span>
                       </button>
+                      )}
                     </div>
                   );
                 })()}
@@ -11921,759 +11051,41 @@ function DetailKelasContent({ params: paramsPromise }) {
 
       {/* Modal Mode Fokus Siswa */}
       {focusStudent && currentFocusStudent && (
-        <div 
-          className="animate-fade-in" 
-          onClick={() => { setFocusStudent(null); setReturnToColumn(null); }} 
-          style={{ 
-            position: "fixed", 
-            top: 0, 
-            left: 0, 
-            right: 0, 
-            bottom: 0, 
-            backgroundColor: "rgba(0,0,0,0.65)", 
-            backdropFilter: "blur(6px)", 
-            display: "flex", 
-            alignItems: "center", 
-            justifyContent: "center", 
-            zIndex: 99999, 
-            padding: "16px" 
-          }}
-        >
-          <div 
-            className="glass-card animate-fade-in" 
-            onClick={e => e.stopPropagation()} 
-            style={{ 
-              backgroundColor: "var(--bg-primary)", 
-              maxWidth: "780px", 
-              width: "100%", 
-              padding: 0, 
-              maxHeight: "92vh", 
-              display: "flex", 
-              flexDirection: "column", 
-              overflow: "hidden", 
-              borderRadius: "var(--radius-lg)", 
-              boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.4)", 
-              border: "1px solid var(--border-color)" 
-            }}
-          >
-            {/* Header: Mode Fokus Siswa & Navigasi */}
-            <div 
-              style={{ 
-                padding: "12px 18px", 
-                borderBottom: "1px solid var(--border-color)", 
-                display: "flex", 
-                justifyContent: "space-between", 
-                alignItems: "center", 
-                backgroundColor: "var(--bg-tertiary)", 
-                flexWrap: "wrap",
-                gap: "10px"
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                <span style={{ 
-                  backgroundColor: "rgba(59, 130, 246, 0.15)", 
-                  color: "var(--primary)", 
-                  padding: "4px 8px", 
-                  borderRadius: "6px", 
-                  fontWeight: "800", 
-                  fontSize: "0.75rem",
-                  letterSpacing: "0.5px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "5px"
-                }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
-                  MODE FOKUS SISWA
-                </span>
-                <span style={{ fontSize: "0.85rem", color: "var(--text-secondary)", fontWeight: "600" }}>
-                  ({currentFocusStudentIndex + 1} / {sortedStudents.length})
-                </span>
-
-                {returnToColumn && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const col = returnToColumn;
-                      setFocusStudent(null);
-                      setReturnToColumn(null);
-                      setFocusColumn(col);
-                    }}
-                    className="btn btn-secondary"
-                    style={{
-                      padding: "3px 8px",
-                      fontSize: "0.78rem",
-                      fontWeight: "600",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "4px",
-                      borderRadius: "6px",
-                      border: "1px solid var(--border-color)",
-                      backgroundColor: "var(--bg-primary)",
-                      color: "var(--primary)",
-                      cursor: "pointer"
-                    }}
-                    title={`Kembali ke Mode Fokus Kolom: ${returnToColumn.nama}`}
-                  >
-                    ← Kembali ({returnToColumn.nama.length > 14 ? returnToColumn.nama.substring(0, 14) + "..." : returnToColumn.nama})
-                  </button>
-                )}
-              </div>
-
-              {/* Navigasi Siswa */}
-              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                <button
-                  type="button"
-                  onClick={handlePrevFocusStudent}
-                  disabled={currentFocusStudentIndex <= 0}
-                  className="btn btn-secondary"
-                  style={{ 
-                    padding: "4px 10px", 
-                    fontSize: "0.85rem", 
-                    opacity: currentFocusStudentIndex <= 0 ? 0.35 : 1, 
-                    cursor: currentFocusStudentIndex <= 0 ? "not-allowed" : "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "4px"
-                  }}
-                  title="Siswa Sebelumnya (Shortcut: [←])"
-                >
-                  ◀ <span className="hide-on-mobile">Sebelumnya</span>
-                </button>
-
-                <select
-                  value={currentFocusStudent.nisn}
-                  onChange={(e) => {
-                    const found = sortedStudents.find(s => s.nisn === e.target.value);
-                    if (found) setFocusStudent(found);
-                  }}
-                  style={{
-                    padding: "5px 10px",
-                    fontSize: "0.85rem",
-                    fontWeight: "600",
-                    borderRadius: "var(--radius-sm)",
-                    border: "1px solid var(--border-color)",
-                    backgroundColor: "var(--bg-primary)",
-                    color: "var(--text-primary)",
-                    maxWidth: "200px",
-                    cursor: "pointer"
-                  }}
-                  title="Pilih Siswa"
-                >
-                  {sortedStudents.map((s, idx) => (
-                    <option key={s.nisn} value={s.nisn}>
-                      {idx + 1}. {s.nama}
-                    </option>
-                  ))}
-                </select>
-
-                <button
-                  type="button"
-                  onClick={handleNextFocusStudent}
-                  disabled={currentFocusStudentIndex >= sortedStudents.length - 1}
-                  className="btn btn-secondary"
-                  style={{ 
-                    padding: "4px 10px", 
-                    fontSize: "0.85rem", 
-                    opacity: currentFocusStudentIndex >= sortedStudents.length - 1 ? 0.35 : 1, 
-                    cursor: currentFocusStudentIndex >= sortedStudents.length - 1 ? "not-allowed" : "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "4px"
-                  }}
-                  title="Siswa Berikutnya (Shortcut: [→])"
-                >
-                  <span className="hide-on-mobile">Berikutnya</span> ▶
-                </button>
-
-                <button 
-                  onClick={() => { setFocusStudent(null); setReturnToColumn(null); }} 
-                  style={{ 
-                    background: "none", 
-                    border: "none", 
-                    fontSize: "1.2rem", 
-                    cursor: "pointer", 
-                    color: "var(--text-muted)",
-                    padding: "4px 8px",
-                    lineHeight: 1,
-                    marginLeft: "4px"
-                  }}
-                  title="Tutup (Esc)"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            {/* Profil Siswa & Ringkasan Performa */}
-            <div style={{ padding: "14px 18px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <div style={{ 
-                    width: "44px", 
-                    height: "44px", 
-                    borderRadius: "50%", 
-                    backgroundColor: "var(--primary)", 
-                    color: "#ffffff", 
-                    display: "flex", 
-                    alignItems: "center", 
-                    justifyContent: "center", 
-                    fontWeight: "800", 
-                    fontSize: "1.05rem",
-                    boxShadow: "0 4px 10px rgba(59, 130, 246, 0.3)",
-                    flexShrink: 0
-                  }}>
-                    {currentFocusStudent.nama ? currentFocusStudent.nama.trim().substring(0, 2).toUpperCase() : "SW"}
-                  </div>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: "700", color: "var(--text-primary)" }}>
-                      {currentFocusStudent.nama}
-                    </h3>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "3px", fontSize: "0.8rem", color: "var(--text-secondary)", flexWrap: "wrap" }}>
-                      <span style={{ fontFamily: "monospace", backgroundColor: "var(--bg-primary)", padding: "1px 6px", borderRadius: "4px", border: "1px solid var(--border-color)" }}>
-                        NISN: {currentFocusStudent.nisn}
-                      </span>
-                      {currentFocusStudent.tanggalLahir && currentFocusStudent.tanggalLahir !== "-" && (
-                        <span>🎂 {currentFocusStudent.tanggalLahir}</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Stat Badges */}
-                <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-                  {kelas.isNilaiAkhirGenerated && (
-                    <div style={{ 
-                      padding: "4px 10px", 
-                      borderRadius: "var(--radius-md)", 
-                      backgroundColor: "var(--bg-primary)", 
-                      border: "1px solid var(--border-color)", 
-                      textAlign: "center" 
-                    }}>
-                      <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: "600", textTransform: "uppercase" }}>Nilai Akhir</div>
-                      <div style={{ fontSize: "1.05rem", fontWeight: "800", color: currentFocusStudent.finalScore >= (analyticsData?.kkmVal || 75) ? "var(--success)" : "var(--danger)" }}>
-                        {currentFocusStudent.finalScore.toFixed(2)}
-                      </div>
-                    </div>
-                  )}
-
-                  {focusPresensiStats.totalPertemuan > 0 && (
-                    <div style={{ 
-                      padding: "4px 10px", 
-                      borderRadius: "var(--radius-md)", 
-                      backgroundColor: "var(--bg-primary)", 
-                      border: "1px solid var(--border-color)", 
-                      textAlign: "center" 
-                    }}>
-                      <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: "600", textTransform: "uppercase" }}>Kehadiran</div>
-                      <div style={{ fontSize: "1.05rem", fontWeight: "800", color: focusPresensiStats.pct >= 80 ? "var(--primary)" : "var(--danger)" }}>
-                        {focusPresensiStats.pct}% <span style={{ fontSize: "0.72rem", fontWeight: "600", color: "var(--text-secondary)" }}>({focusPresensiStats.H}/{focusPresensiStats.totalPertemuan})</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {kelas.skemaPenilaian?.enableBonusStars && (
-                    <div style={{ 
-                      padding: "4px 10px", 
-                      borderRadius: "var(--radius-md)", 
-                      backgroundColor: "rgba(245, 158, 11, 0.1)", 
-                      border: "1px solid rgba(245, 158, 11, 0.3)", 
-                      textAlign: "center" 
-                    }}>
-                      <div style={{ fontSize: "0.68rem", color: "#d97706", fontWeight: "700", textTransform: "uppercase" }}>Keaktifan</div>
-                      <div style={{ fontSize: "1.05rem", fontWeight: "800", color: "#d97706" }}>
-                        ⭐ {getStudentTotalStars(currentFocusStudent)}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Catatan Siswa jika ada */}
-              {currentFocusStudent.catatan && (
-                <div style={{ marginTop: "10px", padding: "8px 12px", backgroundColor: "rgba(245, 158, 11, 0.08)", border: "1px solid rgba(245, 158, 11, 0.25)", borderRadius: "var(--radius-sm)", fontSize: "0.82rem", color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
-                  <span>📌</span>
-                  <div style={{ flex: 1 }}>
-                    <strong style={{ color: "#d97706" }}>Catatan Guru:</strong> {currentFocusStudent.catatan}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Sub-tab Switcher: Nilai vs Presensi */}
-            <div style={{ padding: "8px 18px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-primary)", display: "flex", gap: "8px", alignItems: "center" }}>
-              <button
-                type="button"
-                onClick={() => setFocusStudentTab("nilai")}
-                style={{
-                  padding: "6px 14px",
-                  fontSize: "0.85rem",
-                  fontWeight: "700",
-                  borderRadius: "20px",
-                  border: "none",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  backgroundColor: focusStudentTab === "nilai" ? "var(--primary)" : "var(--bg-secondary)",
-                  color: focusStudentTab === "nilai" ? "#ffffff" : "var(--text-secondary)",
-                  transition: "all 0.15s ease"
-                }}
-              >
-                <span>📝</span> Nilai Akademik ({flatGradeComponents.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setFocusStudentTab("presensi")}
-                style={{
-                  padding: "6px 14px",
-                  fontSize: "0.85rem",
-                  fontWeight: "700",
-                  borderRadius: "20px",
-                  border: "none",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  backgroundColor: focusStudentTab === "presensi" ? "var(--primary)" : "var(--bg-secondary)",
-                  color: focusStudentTab === "presensi" ? "#ffffff" : "var(--text-secondary)",
-                  transition: "all 0.15s ease"
-                }}
-              >
-                <span>📅</span> Presensi Kehadiran ({kelas.skemaPenilaian?.pertemuan?.length || 0})
-              </button>
-            </div>
-
-            {/* Body Konten Mode Fokus Siswa */}
-            <div style={{ flex: 1, overflowY: "auto", padding: "16px 18px", maxHeight: "56vh" }}>
-              {/* TAB 1: NILAI AKADEMIK */}
-              {focusStudentTab === "nilai" && (
-                <div>
-                  {kelas.kolomNilai.length === 0 ? (
-                    <div style={{ textAlign: "center", padding: "40px 20px", color: "var(--text-muted)", fontStyle: "italic" }}>
-                      Belum ada komponen penilaian di kelas ini.
-                    </div>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                      {(() => {
-                        let globalInputIdx = 0;
-                        return kelas.kolomNilai.map(col => {
-                          if (col.isGroup && col.subKolom?.length > 0) {
-                            const groupCalc = getColScore(currentFocusStudent, col, temporaryScores);
-                            return (
-                              <div key={col.id} style={{ border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", overflow: "hidden", backgroundColor: "var(--bg-secondary)" }}>
-                                <div style={{ padding: "8px 14px", backgroundColor: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                    <span style={{ fontSize: "1rem" }}>📁</span>
-                                    <strong style={{ fontSize: "0.92rem", color: "var(--text-primary)" }}>{col.nama}</strong>
-                                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", backgroundColor: "var(--bg-primary)", padding: "1px 6px", borderRadius: "4px", border: "1px solid var(--border-color)" }}>
-                                      Bobot: {col.bobot}% • {col.hitungMetode === 'persentase' ? 'Tertimbang' : 'Rata-rata'}
-                                    </span>
-                                  </div>
-                                  {groupCalc.isFilled && (
-                                    <div style={{ fontSize: "0.85rem", fontWeight: "700", color: "var(--primary)" }}>
-                                      Subtotal: {groupCalc.score.toFixed(2)}
-                                    </div>
-                                  )}
-                                </div>
-                                <div style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: "8px" }}>
-                                  {col.subKolom.map(sub => {
-                                    const inputIdx = globalInputIdx++;
-                                    const cellKey = `${currentFocusStudent.nisn}-${sub.id}`;
-                                    const currentStatus = saveStatus[cellKey] || "idle";
-                                    const currentVal = temporaryScores[cellKey] !== undefined ? temporaryScores[cellKey] : (currentFocusStudent.nilai?.[sub.id] !== null && currentFocusStudent.nilai?.[sub.id] !== undefined ? currentFocusStudent.nilai[sub.id] : "");
-                                    const isSubUnlocked = !kelas.archived && !isLocked;
-
-                                    return (
-                                      <div key={sub.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 10px", backgroundColor: "var(--bg-primary)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)" }}>
-                                        <div>
-                                          <div style={{ fontWeight: "600", fontSize: "0.88rem", color: "var(--text-primary)" }}>{sub.nama}</div>
-                                          {col.hitungMetode === 'persentase' && sub.bobot !== undefined && (
-                                            <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Bobot komponen: {sub.bobot}%</div>
-                                          )}
-                                        </div>
-                                        <div style={{ display: "flex", alignItems: "center", gap: "8px", position: "relative" }}>
-                                          <input
-                                            type="text"
-                                            inputMode="numeric"
-                                            pattern="[0-9]*"
-                                            id={`focus-student-grade-${inputIdx}`}
-                                            value={currentVal}
-                                            disabled={!isSubUnlocked}
-                                            placeholder="-"
-                                            onChange={(e) => handleGradeChange(currentFocusStudent.nisn, sub.id, e.target.value)}
-                                            onBlur={(e) => handleGradeBlur(currentFocusStudent.nisn, sub.id, e.target.value)}
-                                            onWheel={(e) => e.target.blur()}
-                                            onPaste={(e) => handleGradePaste(e, currentFocusStudent.nisn, sub.id)}
-                                            onKeyDown={(e) => {
-                                              if (e.key === "Enter") {
-                                                e.preventDefault();
-                                                handleGradeBlur(currentFocusStudent.nisn, sub.id, e.target.value);
-                                                const next = document.getElementById(`focus-student-grade-${inputIdx + 1}`);
-                                                if (next) {
-                                                  next.focus();
-                                                  next.select();
-                                                }
-                                              }
-                                            }}
-                                            className="form-input"
-                                            style={{
-                                              width: "75px",
-                                              textAlign: "center",
-                                              fontWeight: "700",
-                                              fontSize: "1rem",
-                                              padding: "6px 8px",
-                                              borderRadius: "6px",
-                                              border: currentStatus === "failed" ? "2px solid var(--danger)" : "1.5px solid var(--border-color)",
-                                              backgroundColor: currentStatus === "saving" ? "rgba(59,130,246,0.06)" : "var(--bg-primary)"
-                                            }}
-                                          />
-                                          {currentStatus === "saving" && (
-                                            <span style={{ width: "6px", height: "6px", backgroundColor: "var(--primary)", borderRadius: "50%", display: "inline-block", animation: "pulse 0.6s infinite" }} title="Menyimpan..."></span>
-                                          )}
-                                          {currentStatus === "saved" && (
-                                            <span style={{ width: "6px", height: "6px", backgroundColor: "var(--success)", borderRadius: "50%", display: "inline-block" }} title="Tersimpan!"></span>
-                                          )}
-                                          <button
-                                            type="button"
-                                            onClick={() => openGradeNoteModal(currentFocusStudent, sub)}
-                                            title={currentFocusStudent.nilai?.[`${sub.id}_catatan`] ? `Catatan: ${currentFocusStudent.nilai[`${sub.id}_catatan`]}` : "Beri Catatan Nilai"}
-                                            style={{
-                                              background: currentFocusStudent.nilai?.[`${sub.id}_catatan`] ? "rgba(245, 158, 11, 0.15)" : "var(--bg-secondary)",
-                                              border: currentFocusStudent.nilai?.[`${sub.id}_catatan`] ? "1.5px solid #f59e0b" : "1px solid var(--border-color)",
-                                              borderRadius: "6px",
-                                              padding: "5px 7px",
-                                              cursor: "pointer",
-                                              fontSize: "0.82rem",
-                                              lineHeight: 1
-                                            }}
-                                          >
-                                            💬
-                                          </button>
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            );
-                          } else {
-                            const inputIdx = globalInputIdx++;
-                            const cellKey = `${currentFocusStudent.nisn}-${col.id}`;
-                            const currentStatus = saveStatus[cellKey] || "idle";
-                            const currentVal = temporaryScores[cellKey] !== undefined ? temporaryScores[cellKey] : (currentFocusStudent.nilai?.[col.id] !== null && currentFocusStudent.nilai?.[col.id] !== undefined ? currentFocusStudent.nilai[col.id] : "");
-                            const isColUnlocked = !kelas.archived && !isLocked;
-
-                            return (
-                              <div key={col.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", backgroundColor: "var(--bg-secondary)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
-                                <div>
-                                  <div style={{ fontWeight: "700", fontSize: "0.92rem", color: "var(--text-primary)" }}>{col.nama}</div>
-                                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Bobot: {col.bobot}%</div>
-                                </div>
-                                <div style={{ display: "flex", alignItems: "center", gap: "8px", position: "relative" }}>
-                                  <input
-                                    type="text"
-                                    inputMode="numeric"
-                                    pattern="[0-9]*"
-                                    id={`focus-student-grade-${inputIdx}`}
-                                    value={currentVal}
-                                    disabled={!isColUnlocked}
-                                    placeholder="-"
-                                    onChange={(e) => handleGradeChange(currentFocusStudent.nisn, col.id, e.target.value)}
-                                    onBlur={(e) => handleGradeBlur(currentFocusStudent.nisn, col.id, e.target.value)}
-                                    onWheel={(e) => e.target.blur()}
-                                    onPaste={(e) => handleGradePaste(e, currentFocusStudent.nisn, col.id)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === "Enter") {
-                                        e.preventDefault();
-                                        handleGradeBlur(currentFocusStudent.nisn, col.id, e.target.value);
-                                        const next = document.getElementById(`focus-student-grade-${inputIdx + 1}`);
-                                        if (next) {
-                                          next.focus();
-                                          next.select();
-                                        }
-                                      }
-                                    }}
-                                    className="form-input"
-                                    style={{
-                                      width: "75px",
-                                      textAlign: "center",
-                                      fontWeight: "700",
-                                      fontSize: "1rem",
-                                      padding: "6px 8px",
-                                      borderRadius: "6px",
-                                      border: currentStatus === "failed" ? "2px solid var(--danger)" : "1.5px solid var(--border-color)",
-                                      backgroundColor: currentStatus === "saving" ? "rgba(59,130,246,0.06)" : "var(--bg-primary)"
-                                    }}
-                                  />
-                                  {currentStatus === "saving" && (
-                                    <span style={{ width: "6px", height: "6px", backgroundColor: "var(--primary)", borderRadius: "50%", display: "inline-block", animation: "pulse 0.6s infinite" }} title="Menyimpan..."></span>
-                                  )}
-                                  {currentStatus === "saved" && (
-                                    <span style={{ width: "6px", height: "6px", backgroundColor: "var(--success)", borderRadius: "50%", display: "inline-block" }} title="Tersimpan!"></span>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => openGradeNoteModal(currentFocusStudent, col)}
-                                    title={currentFocusStudent.nilai?.[`${col.id}_catatan`] ? `Catatan: ${currentFocusStudent.nilai[`${col.id}_catatan`]}` : "Beri Catatan Nilai"}
-                                    style={{
-                                      background: currentFocusStudent.nilai?.[`${col.id}_catatan`] ? "rgba(245, 158, 11, 0.15)" : "var(--bg-primary)",
-                                      border: currentFocusStudent.nilai?.[`${col.id}_catatan`] ? "1.5px solid #f59e0b" : "1px solid var(--border-color)",
-                                      borderRadius: "6px",
-                                      padding: "5px 7px",
-                                      cursor: "pointer",
-                                      fontSize: "0.82rem",
-                                      lineHeight: 1
-                                    }}
-                                  >
-                                    💬
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          }
-                        });
-                      })()}
-
-                      {/* Keaktifan Star Control jika diaktifkan */}
-                      {kelas.skemaPenilaian?.enableBonusStars && (
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", backgroundColor: "rgba(245, 158, 11, 0.05)", borderRadius: "var(--radius-md)", border: "1px dashed rgba(245, 158, 11, 0.3)" }}>
-                          <div>
-                            <div style={{ fontWeight: "700", fontSize: "0.9rem", color: "#d97706" }}>⭐ Bonus Keaktifan Siswa</div>
-                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                              {kelas.skemaPenilaian?.bonusStarsAddToFinal !== false
-                                ? "1 Bintang (⭐) bernilai +1 poin nilai akhir"
-                                : "Rekap keaktifan saja (tidak menambah nilai akhir)"}
-                            </div>
-                          </div>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            {getStudentTotalStars(currentFocusStudent) > 0 && (
-                              <button
-                                type="button"
-                                disabled={kelas.archived || isLocked}
-                                onClick={() => handleQuickRemoveStar(currentFocusStudent)}
-                                className="btn btn-secondary"
-                                style={{ padding: "4px 10px", fontSize: "0.85rem", fontWeight: "bold", color: "#dc2626" }}
-                                title="Kurangi 1 Bintang"
-                              >
-                                - 1 ⭐
-                              </button>
-                            )}
-                            <span style={{ fontWeight: "800", fontSize: "1rem", color: "#d97706", minWidth: "40px", textAlign: "center" }}>
-                              {getStudentTotalStars(currentFocusStudent)}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={kelas.archived || isLocked}
-                              onClick={() => handleQuickAddStar(currentFocusStudent)}
-                              className="btn btn-primary"
-                              style={{ padding: "4px 10px", fontSize: "0.85rem", fontWeight: "bold" }}
-                              title="Tambah 1 Bintang"
-                            >
-                              + 1 ⭐
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* TAB 2: PRESENSI KEHADIRAN */}
-              {focusStudentTab === "presensi" && (
-                <div>
-                  {(!kelas.skemaPenilaian?.pertemuan || kelas.skemaPenilaian.pertemuan.length === 0) ? (
-                    <div style={{ textAlign: "center", padding: "40px 20px", color: "var(--text-muted)", fontStyle: "italic" }}>
-                      Belum ada data pertemuan presensi di kelas ini.
-                    </div>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                      {/* Presensi Quick Bulk & Stat Bar */}
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", padding: "10px 14px", backgroundColor: "var(--bg-secondary)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
-                        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
-                          <span style={{ fontSize: "0.78rem", fontWeight: "700", color: "#10b981", backgroundColor: "rgba(16, 185, 129, 0.1)", padding: "2px 8px", borderRadius: "12px", border: "1px solid rgba(16, 185, 129, 0.25)" }}>
-                            Hadir: {focusPresensiStats.H}
-                          </span>
-                          <span style={{ fontSize: "0.78rem", fontWeight: "700", color: "#f59e0b", backgroundColor: "rgba(245, 158, 11, 0.1)", padding: "2px 8px", borderRadius: "12px", border: "1px solid rgba(245, 158, 11, 0.25)" }}>
-                            Izin: {focusPresensiStats.I}
-                          </span>
-                          <span style={{ fontSize: "0.78rem", fontWeight: "700", color: "#3b82f6", backgroundColor: "rgba(59, 130, 246, 0.1)", padding: "2px 8px", borderRadius: "12px", border: "1px solid rgba(59, 130, 246, 0.25)" }}>
-                            Sakit: {focusPresensiStats.S}
-                          </span>
-                          <span style={{ fontSize: "0.78rem", fontWeight: "700", color: "#ef4444", backgroundColor: "rgba(239, 68, 68, 0.1)", padding: "2px 8px", borderRadius: "12px", border: "1px solid rgba(239, 68, 68, 0.25)" }}>
-                            Alpha: {focusPresensiStats.A}
-                          </span>
-                          {focusPresensiStats.D > 0 && (
-                            <span style={{ fontSize: "0.78rem", fontWeight: "700", color: "#8b5cf6", backgroundColor: "rgba(139, 92, 246, 0.1)", padding: "2px 8px", borderRadius: "12px", border: "1px solid rgba(139, 92, 246, 0.25)" }}>
-                              Disp: {focusPresensiStats.D}
-                            </span>
-                          )}
-                        </div>
-
-                        {!kelas.archived && !isLocked && (
-                          <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerConfirm(
-                                  `Terapkan status Hadir (H) untuk semua pertemuan (${kelas.skemaPenilaian.pertemuan.length} pertemuan) pada siswa ${currentFocusStudent.nama}?`,
-                                  () => {
-                                    kelas.skemaPenilaian.pertemuan.forEach(p => {
-                                      handleApplyPresensi(currentFocusStudent.nisn, p.id, "H");
-                                    });
-                                  },
-                                  { title: "Set Semua Hadir", confirmText: "Ya, Terapkan" }
-                                );
-                              }}
-                              className="btn btn-secondary"
-                              style={{ padding: "4px 8px", fontSize: "0.78rem", fontWeight: "600", borderRadius: "6px" }}
-                              title="Set semua pertemuan menjadi Hadir"
-                            >
-                              ✓ Semua Hadir
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const emptyMeetings = kelas.skemaPenilaian.pertemuan.filter(p => !currentFocusStudent.nilai?.[`_presensi_${p.id}`]);
-                                if (emptyMeetings.length === 0) {
-                                  triggerAlert("Semua pertemuan sudah memiliki catatan kehadiran.", null, { title: "Presensi Lengkap" });
-                                  return;
-                                }
-                                triggerConfirm(
-                                  `Isi ${emptyMeetings.length} pertemuan yang masih kosong dengan Hadir (H) untuk ${currentFocusStudent.nama}?`,
-                                  () => {
-                                    emptyMeetings.forEach(p => {
-                                      handleApplyPresensi(currentFocusStudent.nisn, p.id, "H");
-                                    });
-                                  },
-                                  { title: "Isi Yang Kosong", confirmText: "Ya, Terapkan" }
-                                );
-                              }}
-                              className="btn btn-secondary"
-                              style={{ padding: "4px 8px", fontSize: "0.78rem", fontWeight: "600", borderRadius: "6px" }}
-                              title="Hanya isi pertemuan yang masih kosong menjadi Hadir"
-                            >
-                              ⚡ Yang Kosong Hadir
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Daftar Pertemuan */}
-                      {([...kelas.skemaPenilaian.pertemuan].sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal))).map((p, idx) => {
-                        const val = currentFocusStudent.nilai?.[`_presensi_${p.id}`] || "";
-                        const isUnlocked = !kelas.archived && !isLocked;
-
-                        return (
-                          <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", backgroundColor: "var(--bg-secondary)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", flexWrap: "wrap", gap: "10px" }}>
-                            <div style={{ flex: "1 1 200px" }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                <strong style={{ fontSize: "0.92rem", color: "var(--text-primary)" }}>{p.nama}</strong>
-                                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>({p.tanggal})</span>
-                              </div>
-                              {p.materi && (
-                                <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                                  <strong>Materi:</strong> {p.materi}
-                                </div>
-                              )}
-                              {p.kegiatan && !p.materi && (
-                                <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "2px", fontStyle: "italic" }}>
-                                  {p.kegiatan}
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Quick Attendance Selector Pills */}
-                            <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-                              {[
-                                { key: "H", label: "H", name: "Hadir", bg: "#10b981", activeColor: "#ffffff" },
-                                { key: "I", label: "I", name: "Izin", bg: "#f59e0b", activeColor: "#ffffff" },
-                                { key: "S", label: "S", name: "Sakit", bg: "#3b82f6", activeColor: "#ffffff" },
-                                { key: "A", label: "A", name: "Alpha", bg: "#ef4444", activeColor: "#ffffff" },
-                                { key: "D", label: "D", name: "Disp", bg: "#8b5cf6", activeColor: "#ffffff" },
-                                { key: "", label: "✕", name: "Kosongkan", bg: "var(--bg-tertiary)", activeColor: "var(--text-primary)" }
-                              ].map(opt => {
-                                const isSelected = val === opt.key;
-                                return (
-                                  <button
-                                    key={opt.key || "clear"}
-                                    type="button"
-                                    disabled={!isUnlocked}
-                                    onClick={() => handleApplyPresensi(currentFocusStudent.nisn, p.id, opt.key)}
-                                    style={{
-                                      width: "32px",
-                                      height: "32px",
-                                      borderRadius: "8px",
-                                      fontWeight: "800",
-                                      fontSize: "0.82rem",
-                                      cursor: !isUnlocked ? "not-allowed" : "pointer",
-                                      border: isSelected ? `2px solid ${opt.bg}` : "1px solid var(--border-color)",
-                                      backgroundColor: isSelected ? opt.bg : "var(--bg-primary)",
-                                      color: isSelected ? opt.activeColor : "var(--text-secondary)",
-                                      boxShadow: isSelected ? "0 2px 6px rgba(0,0,0,0.2)" : "none",
-                                      transition: "all 0.12s ease",
-                                      opacity: !isUnlocked ? 0.5 : 1
-                                    }}
-                                    title={`Set ${opt.name}`}
-                                  >
-                                    {opt.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Footer Modal: Petunjuk & Tombol Tutup */}
-            <div 
-              style={{ 
-                padding: "10px 18px", 
-                borderTop: "1px solid var(--border-color)", 
-                backgroundColor: "var(--bg-tertiary)", 
-                display: "flex", 
-                justifyContent: "space-between", 
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: "8px"
-              }}
-            >
-              <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                💡 <strong>Shortcut:</strong> [← / →] Ganti siswa • [Enter] Komponen berikutnya • [Esc] Tutup
-              </div>
-              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                {returnToColumn && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const col = returnToColumn;
-                      setFocusStudent(null);
-                      setReturnToColumn(null);
-                      setFocusColumn(col);
-                    }}
-                    className="btn btn-primary"
-                    style={{ padding: "6px 14px", fontSize: "0.85rem", fontWeight: "700", display: "inline-flex", alignItems: "center", gap: "5px" }}
-                  >
-                    ◀ Selesai & Kembali ke Kolom
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => { setFocusStudent(null); setReturnToColumn(null); }}
-                  className="btn btn-secondary"
-                  style={{ padding: "6px 18px", fontSize: "0.85rem", fontWeight: "600" }}
-                >
-                  Tutup
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <FocusStudentModal
+          focusStudent={focusStudent}
+          currentFocusStudent={currentFocusStudent}
+          currentFocusStudentIndex={currentFocusStudentIndex}
+          sortedStudents={sortedStudents}
+          returnToColumn={returnToColumn}
+          setReturnToColumn={setReturnToColumn}
+          setFocusStudent={setFocusStudent}
+          setFocusColumn={setFocusColumn}
+          handlePrevFocusStudent={handlePrevFocusStudent}
+          handleNextFocusStudent={handleNextFocusStudent}
+          kelas={kelas}
+          analyticsData={analyticsData}
+          focusPresensiStats={focusPresensiStats}
+          getStudentTotalStars={getStudentTotalStars}
+          getColScore={getColScore}
+          focusStudentTab={focusStudentTab}
+          setFocusStudentTab={setFocusStudentTab}
+          flatGradeComponents={flatGradeComponents}
+          temporaryScores={temporaryScores}
+          temporaryRemedialScores={temporaryRemedialScores}
+          saveStatus={saveStatus}
+          isLocked={isLocked}
+          handleGradeChange={handleGradeChange}
+          handleGradeBlur={handleGradeBlur}
+          handleRemedialGradeChange={handleRemedialGradeChange}
+          handleRemedialGradeBlur={handleRemedialGradeBlur}
+          handleGradePaste={handleGradePaste}
+          openGradeNoteModal={openGradeNoteModal}
+          handleQuickRemoveStar={handleQuickRemoveStar}
+          handleQuickAddStar={handleQuickAddStar}
+          triggerConfirm={triggerConfirm}
+          triggerAlert={triggerAlert}
+          handleApplyPresensi={handleApplyPresensi}
+        />
       )}
 
       {/* Modal Jurnal Agenda */}

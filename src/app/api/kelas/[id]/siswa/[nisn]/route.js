@@ -65,10 +65,22 @@ export async function PATCH(request, { params }) {
     let mergedNilai = { ...siswaLama.nilai };
     if (updates.nilai) {
       Object.keys(updates.nilai).forEach((k) => {
-        if ((updates.nilai[k] === null || updates.nilai[k] === "") && (k.endsWith('_remedial') || k.endsWith('_catatan'))) {
+        if ((updates.nilai[k] === null || updates.nilai[k] === "") && (k.endsWith('_remedial') || k.endsWith('_catatan') || k === '_katrol' || k === '_norm')) {
           delete mergedNilai[k];
         } else {
           mergedNilai[k] = updates.nilai[k];
+        }
+      });
+      // Jika nilai kolom reguler diubah langsung (bukan lewat modal remedial), bersihkan riwayat remedial jika tidak lagi cocok
+      Object.keys(updates.nilai).forEach((k) => {
+        if (!k.startsWith('_') && !k.endsWith('_catatan') && !k.endsWith('_remedial') && !k.endsWith('_bonus')) {
+          const remKey = `${k}_remedial`;
+          if (updates.nilai[remKey] === undefined && mergedNilai[remKey]) {
+            const newVal = updates.nilai[k];
+            if (newVal === null || newVal === "" || Number(mergedNilai[remKey].nilaiAkhir) !== Number(newVal)) {
+              delete mergedNilai[remKey];
+            }
+          }
         }
       });
     }
@@ -113,7 +125,7 @@ export async function PATCH(request, { params }) {
     if (updates.nilai) {
       const changedColNames = [];
       Object.keys(updates.nilai).forEach((colId) => {
-        if (colId.endsWith('_catatan') || colId.endsWith('_remedial')) return;
+        if (colId.endsWith('_catatan') || colId.endsWith('_remedial') || colId.endsWith('_bonus') || colId === '_katrol' || colId === '_norm') return;
 
         const oldVal = siswaLama.nilai ? siswaLama.nilai[colId] : null;
         const newVal = updates.nilai[colId];
