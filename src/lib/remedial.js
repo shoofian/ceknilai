@@ -1,8 +1,8 @@
 export const REMEDIAL_POLICY_LABELS = {
   max_kkm: "Maksimal Nilai KKM",
-  average: "Rata-rata (Awal + Tes) / 2",
+  average: "Rata-rata (Murni + Perbaikan) / 2",
   max_value: "Nilai Tertinggi (Max Value)",
-  actual: "Nilai Tes Murni",
+  actual: "Nilai Hasil Perbaikan",
 };
 
 export function getRemedialConfig(skemaPenilaian = {}) {

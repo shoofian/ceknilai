@@ -6161,7 +6161,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                 max_kkm: "Maks KKM",
                 average: "Rata-rata",
                 max_value: "Tertinggi",
-                actual: "Nilai Murni",
+                actual: "Nilai Perbaikan",
               };
               const shortPolicy = shortPolicyMap[remedialConfig.remedialPolicy] || "Maks KKM";
 
@@ -6584,7 +6584,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                     <>
                                       <div style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.64rem", fontWeight: "700", lineHeight: 1.1 }}>
                                         <span style={{ color: isBlank ? "var(--text-muted)" : isPengayaanCell ? "#10b981" : "#ef4444" }}>
-                                          {isBlank ? "-" : `Awal ${originalGrade}`}
+                                          {isBlank ? "-" : `Murni ${originalGrade}`}
                                         </span>
                                         <span
                                           style={{
@@ -6804,7 +6804,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                         lineHeight: 1.1,
                                         marginTop: "2px",
                                       }}
-                                      title={`${activeRemedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Awal ${activeRemedial.nilaiAwal} → Tes ${activeRemedial.nilaiTes}`}
+                                      title={`${activeRemedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Murni ${activeRemedial.nilaiAwal} → Perbaikan ${activeRemedial.nilaiTes}`}
                                     >
                                       {activeRemedial.status === "PENGAYAAN" ? "P" : "R"}: {activeRemedial.nilaiAwal}→{activeRemedial.nilaiAkhir}
                                     </span>

@@ -23,9 +23,9 @@ import {
 
 const REMEDIAL_POLICY_LABELS = {
   max_kkm: "Maksimal KKM",
-  average: "Rata-rata Nilai Awal & Tes",
+  average: "Rata-rata Nilai Murni & Perbaikan",
   max_value: "Nilai Tertinggi",
-  actual: "Nilai Tes Murni",
+  actual: "Nilai Hasil Perbaikan",
 };
 
 function ToggleSwitch({ checked, onChange, disabled = false, size = "md", label }) {
@@ -510,7 +510,7 @@ export default function AdvancedToolsModal({
                   : "Nonaktif"
               }
               isActive={isRemedialActive}
-              description={`Kelola tes remedial siswa di bawah KKM (${currentKKM}) atau pengayaan beserta Berita Acara tanpa menimpa nilai murni awal.`}
+              description={`Kelola tes remedial siswa di bawah KKM (${currentKKM}) atau pengayaan beserta Berita Acara tanpa menimpa nilai murni.`}
               onToggle={() => onUpdateSkema({ enableRemedial: !isRemedialActive })}
               toggleDisabled={isDisabled}
               toggleLabel="Aktifkan Program Remedial dan Pengayaan"

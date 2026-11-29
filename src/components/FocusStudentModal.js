@@ -711,7 +711,7 @@ export default function FocusStudentModal({
                           </span>
                         </div>
                         <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                          Nilai Awal:{" "}
+                          Nilai Murni:{" "}
                           <strong style={{ color: isBlank ? "var(--text-muted)" : isPengayaan ? "#10b981" : "#ef4444" }}>
                             {isBlank ? "Kosong (0)" : originalGrade}
                           </strong>

@@ -213,9 +213,9 @@ export default function RemedialModal({
               style={selectStyle}
             >
               <option value="max_kkm">Maksimal Nilai KKM ({kkm}) [Default]</option>
-              <option value="average">Rata-rata (Nilai Awal + Remedial / 2)</option>
+              <option value="average">Rata-rata (Nilai Murni + Remedial / 2)</option>
               <option value="max_value">Nilai Tertinggi (Max Value)</option>
-              <option value="actual">Nilai Remedial Murni</option>
+              <option value="actual">Nilai Hasil Perbaikan</option>
             </select>
           </div>
 
@@ -256,11 +256,11 @@ export default function RemedialModal({
           {activeTab === "remedial" && (
             <div>
               <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "12px" }}>
-                💡 <strong>Remedial Fleksibel / Bertahap:</strong> Nilai awal siswa tetap tersimpan. Anda dapat memasukkan nilai tes remedial kapan saja secara individu per siswa.
+                💡 <strong>Remedial Fleksibel / Bertahap:</strong> Nilai murni siswa tetap tersimpan. Anda dapat memasukkan nilai tes remedial kapan saja secara individu per siswa.
               </p>
               {siswaRemedial.length === 0 ? (
                 <div style={emptyStateStyle}>
-                  🎉 <strong>Selamat!</strong> Tidak ada siswa yang nilai awalnya berada di bawah KKM ({kkm}) pada kolom ini.
+                  🎉 <strong>Selamat!</strong> Tidak ada siswa yang nilai murninya berada di bawah KKM ({kkm}) pada kolom ini.
                 </div>
               ) : (
                 <table style={tableStyle}>
@@ -268,7 +268,7 @@ export default function RemedialModal({
                     <tr>
                       <th style={{ ...thStyle, width: "50px", textAlign: "center" }}>No</th>
                       <th style={thStyle}>Nama Siswa</th>
-                      <th style={{ ...thStyle, width: "130px", textAlign: "center" }}>Nilai Awal</th>
+                      <th style={{ ...thStyle, width: "130px", textAlign: "center" }}>Nilai Murni</th>
                       <th style={{ ...thStyle, width: "160px", textAlign: "center" }}>Nilai Tes Remedial</th>
                       <th style={{ ...thStyle, width: "150px", textAlign: "center" }}>Nilai Akhir Hasil</th>
                     </tr>
@@ -331,7 +331,7 @@ export default function RemedialModal({
           {activeTab === "pengayaan" && (
             <div>
               <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "12px" }}>
-                💡 <strong>Pengayaan Fleksibel:</strong> Nilai awal siswa tetap tersimpan aman. Masukkan nilai pengayaan untuk memperbarui nilai akhir asesmen siswa yang telah tuntas KKM (≥ {kkm}).
+                💡 <strong>Pengayaan Fleksibel:</strong> Nilai murni siswa tetap tersimpan aman. Masukkan nilai pengayaan untuk memperbarui nilai akhir asesmen siswa yang telah tuntas KKM (≥ {kkm}).
               </p>
               {siswaPengayaan.length === 0 ? (
                 <div style={emptyStateStyle}>
@@ -343,7 +343,7 @@ export default function RemedialModal({
                     <tr>
                       <th style={{ ...thStyle, width: "50px", textAlign: "center" }}>No</th>
                       <th style={thStyle}>Nama Siswa</th>
-                      <th style={{ ...thStyle, width: "130px", textAlign: "center" }}>Nilai Awal</th>
+                      <th style={{ ...thStyle, width: "130px", textAlign: "center" }}>Nilai Murni</th>
                       <th style={{ ...thStyle, width: "160px", textAlign: "center" }}>Nilai Pengayaan</th>
                       <th style={{ ...thStyle, width: "150px", textAlign: "center" }}>Nilai Akhir Hasil</th>
                     </tr>

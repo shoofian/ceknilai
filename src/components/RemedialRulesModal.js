@@ -15,25 +15,25 @@ const POLICY_OPTIONS = [
     title: "Maksimal Nilai KKM",
     badge: "Default",
     desc: (kkm) => `Jika nilai perbaikan ≥ KKM, hasil dibatasi maksimal ${kkm}. Jika masih < KKM, memakai nilai perbaikan.`,
-    pengayaanDesc: "Pengayaan memakai nilai tertinggi antara nilai awal dan perbaikan.",
+    pengayaanDesc: "Pengayaan memakai nilai tertinggi antara nilai murni dan perbaikan.",
   },
   {
     id: "average",
-    title: "Rata-rata (Awal + Perbaikan) ÷ 2",
+    title: "Rata-rata (Murni + Perbaikan) ÷ 2",
     badge: null,
-    desc: () => "Menghitung rata-rata bulat dari nilai awal dan nilai perbaikan.",
-    pengayaanDesc: "Pengayaan juga dirata-ratakan dari nilai awal dan nilai perbaikan.",
+    desc: () => "Menghitung rata-rata bulat dari nilai murni dan nilai perbaikan.",
+    pengayaanDesc: "Pengayaan juga dirata-ratakan dari nilai murni dan nilai perbaikan.",
   },
   {
     id: "max_value",
     title: "Nilai Tertinggi (Max Value)",
     badge: null,
-    desc: () => "Mengambil nilai paling tinggi antara nilai awal dan nilai perbaikan.",
+    desc: () => "Mengambil nilai paling tinggi antara nilai murni dan nilai perbaikan.",
     pengayaanDesc: "Pengayaan memakai nilai tertinggi agar nilai siswa tidak turun.",
   },
   {
     id: "actual",
-    title: "Nilai Perbaikan Murni",
+    title: "Nilai Hasil Perbaikan",
     badge: null,
     desc: () => "Langsung mengganti nilai komponen dengan nilai perbaikan apa adanya.",
     pengayaanDesc: "Pengayaan juga memakai nilai perbaikan apa adanya.",
@@ -281,7 +281,7 @@ export default function RemedialRulesModal({
             >
               <Info size={14} color="#10b981" style={{ flexShrink: 0, marginTop: "1px" }} />
               <span>
-                <strong style={{ color: "#10b981" }}>Pengayaan (Nilai Awal ≥ {kkm}):</strong>{" "}
+                <strong style={{ color: "#10b981" }}>Pengayaan (Nilai Murni ≥ {kkm}):</strong>{" "}
                 {selectedPolicyMeta.pengayaanDesc}
               </span>
             </div>
@@ -329,7 +329,7 @@ export default function RemedialRulesModal({
                       {item.isPengayaan ? "🟢" : "🔴"} {item.label}
                     </div>
                     <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginTop: "3px" }}>
-                      Awal <strong>{item.awal}</strong> + Perbaikan <strong>{item.tes}</strong>
+                      Murni <strong>{item.awal}</strong> + Perbaikan <strong>{item.tes}</strong>
                     </div>
                   </div>
                   <div

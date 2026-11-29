@@ -14,9 +14,9 @@ export default function RemedialReportModal({
   const maxCap = config.maxCap || 100;
   const policyLabelMap = {
     max_kkm: `Maksimal Nilai KKM (${kkm})`,
-    average: "Rata-rata Nilai Awal & Tes",
+    average: "Rata-rata Nilai Murni & Perbaikan",
     max_value: "Nilai Tertinggi",
-    actual: "Nilai Remedial Murni"
+    actual: "Nilai Hasil Perbaikan"
   };
 
   const keyRemedial = `${kolom.id}_remedial`;
@@ -98,7 +98,7 @@ export default function RemedialReportModal({
                   <th style={reportThStyle}>No</th>
                   <th style={reportThStyle}>NISN</th>
                   <th style={reportThStyle}>Nama Siswa</th>
-                  <th style={reportThStyle}>Nilai Awal</th>
+                  <th style={reportThStyle}>Nilai Murni</th>
                   <th style={reportThStyle}>Nilai Tes</th>
                   <th style={reportThStyle}>Nilai Akhir</th>
                   <th style={reportThStyle}>Status</th>
@@ -139,7 +139,7 @@ export default function RemedialReportModal({
                   <th style={reportThStyle}>No</th>
                   <th style={reportThStyle}>NISN</th>
                   <th style={reportThStyle}>Nama Siswa</th>
-                  <th style={reportThStyle}>Nilai Awal</th>
+                  <th style={reportThStyle}>Nilai Murni</th>
                   <th style={reportThStyle}>Nilai Pengayaan</th>
                   <th style={reportThStyle}>Nilai Akhir</th>
                   <th style={reportThStyle}>Keterangan</th>
