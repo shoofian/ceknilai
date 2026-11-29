@@ -7,7 +7,10 @@ export async function POST(request) {
   try {
     const ip = getClientIp(request);
     const { username, password } = await request.json();
-    const rateKey = `login:${ip}:${String(username || '').trim().toLowerCase()}`;
+    if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password) {
+      return NextResponse.json({ error: 'Username dan password harus diisi' }, { status: 400 });
+    }
+    const rateKey = `login:${ip}:${username.trim().toLowerCase()}`;
     const rl = checkRateLimit(rateKey, { limit: 10, windowMs: 15 * 60_000 });
     if (!rl.allowed) {
       return NextResponse.json(
@@ -24,13 +27,14 @@ export async function POST(request) {
 
     let isPasswordValid = false;
     const bcrypt = await import('bcryptjs');
+    const storedPassword = typeof guru.password === 'string' ? guru.password : '';
 
     // 1. Coba verifikasi dengan bcrypt (jika sudah dihash)
-    if (guru.password.startsWith('$2a$') || guru.password.startsWith('$2b$')) {
-      isPasswordValid = bcrypt.compareSync(password, guru.password);
+    if (storedPassword.startsWith('$2a$') || storedPassword.startsWith('$2b$')) {
+      isPasswordValid = bcrypt.compareSync(password, storedPassword);
     } 
     // 2. Fallback: Cek plain-text (untuk akun lama) dan lakukan Transparent Migration
-    else if (password === guru.password) {
+    else if (storedPassword && password === storedPassword) {
       isPasswordValid = true;
       const { migrateGuruPassword } = await import('@/lib/db');
       await migrateGuruPassword(guru.username, password); // Enkripsi dan simpan otomatis

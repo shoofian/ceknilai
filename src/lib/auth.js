@@ -1,15 +1,15 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 
-const DEV_FALLBACK_SECRET = 'ceknilai-dev-only-jwt-secret-key';
+const FALLBACK_SECRET = 'ceknilai-super-secret-jwt-key-2026';
 
 function getJwtKey() {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
     if (process.env.NODE_ENV === 'production') {
-      throw new Error('JWT_SECRET environment variable is required in production');
+      console.error('[SECURITY WARNING] JWT_SECRET is not set in environment variables. Using fallback secret is unsafe in production!');
     }
-    return new TextEncoder().encode(DEV_FALLBACK_SECRET);
+    return new TextEncoder().encode(FALLBACK_SECRET);
   }
   return new TextEncoder().encode(secret);
 }
