@@ -733,7 +733,7 @@ export default function FocusStudentModal({
                           id={`focus-student-remedial-${idx}`}
                           value={inputVal}
                           disabled={!isUnlocked}
-                          placeholder="Tes"
+                          placeholder="0-100"
                           onChange={(e) => handleRemedialGradeChange(currentFocusStudent.nisn, comp.id, e.target.value)}
                           onBlur={(e) => handleRemedialGradeBlur(currentFocusStudent.nisn, comp.id, e.target.value)}
                           onWheel={(e) => e.target.blur()}

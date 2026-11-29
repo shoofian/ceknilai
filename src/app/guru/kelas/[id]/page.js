@@ -6148,7 +6148,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                 max_kkm: "Maks KKM",
                 average: "Rata-rata",
                 max_value: "Tertinggi",
-                actual: "Murni",
+                actual: "Nilai Murni",
               };
               const shortPolicy = shortPolicyMap[remedialConfig.remedialPolicy] || "Maks KKM";
 
@@ -6156,7 +6156,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                 <div
                   className="animate-fade-in"
                   style={{
-                    padding: "6px 10px",
+                    padding: "7px 10px",
                     borderRadius: "8px",
                     backgroundColor: "rgba(139, 92, 246, 0.07)",
                     border: "1px solid rgba(139, 92, 246, 0.25)",
@@ -6165,40 +6165,45 @@ function DetailKelasContent({ params: paramsPromise }) {
                     gap: "6px",
                   }}
                 >
+                  {/* Row 1: Quick Filter Pills + Aturan Toggle */}
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "6px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flex: "1 1 auto", minWidth: 0 }}>
-                      <select
-                        aria-label="Filter siswa mode remedial"
-                        value={remedialFilterMode}
-                        onChange={(e) => setRemedialFilterMode(e.target.value)}
-                        style={{
-                          padding: "4px 8px",
-                          fontSize: "0.74rem",
-                          fontWeight: "700",
-                          borderRadius: "6px",
-                          border: "1px solid rgba(139, 92, 246, 0.35)",
-                          backgroundColor: "var(--bg-secondary)",
-                          color: "var(--text-primary)",
-                          maxWidth: "100%",
-                        }}
-                      >
-                        <option value="all">Semua ({displayedStudents.length})</option>
-                        <option value="below_kkm">Perlu Remedial &lt; {remedialConfig.kkm} ({remedialFilterStats.belowKkmCount})</option>
-                        <option value="has_remedial">Sudah Diisi ({remedialFilterStats.hasRemedialCount})</option>
-                      </select>
-
-                      <span className="hide-on-mobile" style={{ fontSize: "0.71rem", fontWeight: "600", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
-                        <span style={{ color: "#ef4444" }}>● R &lt; KKM</span> • <span style={{ color: "#10b981" }}>● P ≥ KKM</span>
-                      </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap" }}>
+                      {[
+                        { id: "all", label: `Semua (${displayedStudents.length})` },
+                        { id: "below_kkm", label: `< KKM (${remedialFilterStats.belowKkmCount})` },
+                        { id: "has_remedial", label: `Terisi (${remedialFilterStats.hasRemedialCount})` },
+                      ].map(f => {
+                        const active = remedialFilterMode === f.id;
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setRemedialFilterMode(f.id)}
+                            style={{
+                              padding: "4px 9px",
+                              borderRadius: "999px",
+                              fontSize: "0.72rem",
+                              fontWeight: "700",
+                              border: active ? "1px solid #8b5cf6" : "1px solid var(--border-color)",
+                              backgroundColor: active ? "#8b5cf6" : "var(--bg-secondary)",
+                              color: active ? "#ffffff" : "var(--text-secondary)",
+                              cursor: "pointer",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {f.label}
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <button
                       type="button"
                       onClick={() => setRemedialSettingsOpen(prev => !prev)}
                       style={{
-                        padding: "4px 9px",
-                        borderRadius: "6px",
-                        border: "1px solid rgba(139, 92, 246, 0.3)",
+                        padding: "4px 10px",
+                        borderRadius: "7px",
+                        border: "1px solid rgba(139, 92, 246, 0.35)",
                         backgroundColor: remedialSettingsOpen ? "#8b5cf6" : "var(--bg-secondary)",
                         color: remedialSettingsOpen ? "#ffffff" : "var(--text-primary)",
                         fontSize: "0.72rem",
@@ -6209,17 +6214,34 @@ function DetailKelasContent({ params: paramsPromise }) {
                         gap: "5px",
                         whiteSpace: "nowrap",
                       }}
-                      title="Ubah metode & batas nilai remedial"
+                      title="Atur rumus perhitungan dan batas nilai remedial"
                     >
-                      <span>⚙️ KKM {remedialConfig.kkm} • {shortPolicy} • Maks {remedialConfig.effectiveMaxCap}</span>
-                      <span style={{ fontSize: "0.62rem" }}>{remedialSettingsOpen ? "▲" : "▼"}</span>
+                      <span>⚙️ Aturan</span>
+                      <span style={{ fontSize: "0.6rem" }}>{remedialSettingsOpen ? "▲" : "▼"}</span>
                     </button>
                   </div>
 
+                  {/* Row 2: Ultra-clear 1-line Rule Summary */}
+                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "4px 10px", fontSize: "0.71rem", color: "var(--text-secondary)", lineHeight: 1.3 }}>
+                    <span>
+                      KKM <strong style={{ color: "var(--text-primary)" }}>{remedialConfig.kkm}</strong>
+                    </span>
+                    <span>•</span>
+                    <span>
+                      Rumus: <strong style={{ color: "var(--text-primary)" }}>{shortPolicy}</strong> (Maks {remedialConfig.effectiveMaxCap})
+                    </span>
+                    <span>•</span>
+                    <span>
+                      <strong style={{ color: "#ef4444" }}>R</strong> &lt; KKM &nbsp;
+                      <strong style={{ color: "#10b981" }}>P</strong> ≥ KKM
+                    </span>
+                  </div>
+
+                  {/* Expandable Settings Drawer */}
                   {remedialSettingsOpen && (
                     <div
                       style={{
-                        paddingTop: "6px",
+                        paddingTop: "7px",
                         borderTop: "1px dashed rgba(139, 92, 246, 0.25)",
                         display: "flex",
                         flexDirection: "column",
@@ -6228,7 +6250,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                     >
                       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                         <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                          <label style={{ fontSize: "0.73rem", fontWeight: "700", color: "var(--text-secondary)" }}>Metode:</label>
+                          <label style={{ fontSize: "0.73rem", fontWeight: "700", color: "var(--text-secondary)" }}>Rumus:</label>
                           <select
                             value={remedialConfig.remedialPolicy}
                             disabled={kelas.archived || isLocked}
@@ -6244,9 +6266,9 @@ function DetailKelasContent({ params: paramsPromise }) {
                             }}
                           >
                             <option value="max_kkm">Maksimal KKM ({remedialConfig.kkm})</option>
-                            <option value="average">Rata-rata (Awal + Tes / 2)</option>
+                            <option value="average">Rata-rata (Awal + Perbaikan / 2)</option>
                             <option value="max_value">Nilai Tertinggi</option>
-                            <option value="actual">Nilai Tes Murni</option>
+                            <option value="actual">Nilai Perbaikan Murni</option>
                           </select>
                         </div>
 
@@ -6290,8 +6312,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                       </div>
 
                       <div style={{ fontSize: "0.7rem", color: "var(--text-secondary)", lineHeight: 1.35 }}>
-                        <span style={{ color: "#ef4444", fontWeight: "700" }}>● R</span>: &lt; KKM (Remedial) •{" "}
-                        <span style={{ color: "#10b981", fontWeight: "700" }}>● P</span>: ≥ KKM (Pengayaan) • Kosongkan input tes untuk kembali ke nilai awal.
+                        Isi nilai hasil perbaikan (0–100) langsung di sel tabel. Kosongkan input untuk mengembalikan ke nilai awal.
                       </div>
                     </div>
                   )}
@@ -6688,7 +6709,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                           width: "100%",
                                           boxSizing: "border-box",
                                         }}
-                                        placeholder="Tes"
+                                        placeholder="0-100"
                                       />
                                       {remedialPreview && (
                                         <span

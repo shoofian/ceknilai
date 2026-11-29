@@ -299,7 +299,7 @@ export default function RemedialModal({
                               type="number"
                               min={0}
                               max={100}
-                              placeholder="Tes"
+                              placeholder="0-100"
                               value={inputTes ?? ""}
                               onChange={(e) => handleInputChange(s.nisn, "remedialTes", e.target.value)}
                               style={tableInputStyle}
@@ -373,7 +373,7 @@ export default function RemedialModal({
                               type="number"
                               min={0}
                               max={100}
-                              placeholder="Tes"
+                              placeholder="0-100"
                               value={inputTes ?? ""}
                               onChange={(e) => handleInputChange(s.nisn, "pengayaanTes", e.target.value)}
                               style={tableInputStyle}
