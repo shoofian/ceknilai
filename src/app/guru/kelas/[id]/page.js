@@ -1159,6 +1159,14 @@ function DetailKelasContent({ params: paramsPromise }) {
     return { belowKkmCount, hasRemedialCount };
   }, [displayedStudents, flatGradeComponents, remedialConfig.kkm]);
 
+  const kelasSiswaList = kelas?.siswa;
+  const hasAnyRemedialRecord = useMemo(() => {
+    const assessmentCols = flatGradeComponents.filter(c => !c.isPresensi);
+    return (kelasSiswaList || []).some(student =>
+      assessmentCols.some(col => getCellOriginalGrade(student, col.id).activeRemedial !== null)
+    );
+  }, [kelasSiswaList, flatGradeComponents]);
+
   const tableDisplayedStudents = useMemo(() => {
     if (!isRemedialTableMode || remedialFilterMode === "all") return displayedStudents;
     const assessmentCols = flatGradeComponents.filter(c => !c.isPresensi);
@@ -6120,7 +6128,12 @@ function DetailKelasContent({ params: paramsPromise }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setGradeTableMode("remedial")}
+                      onClick={() => {
+                        setGradeTableMode("remedial");
+                        if (!hasAnyRemedialRecord) {
+                          setRemedialRulesModalOpen(true);
+                        }
+                      }}
                       style={{
                         padding: "5px 10px",
                         borderRadius: "6px",
@@ -6240,7 +6253,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                     </span>
                     <span>•</span>
                     <span>
-                      Rumus: <strong style={{ color: "var(--text-primary)" }}>{shortPolicy}</strong> (Maks {remedialConfig.effectiveMaxCap})
+                      Rumus: <strong style={{ color: "var(--text-primary)" }}>{shortPolicy}</strong>
                     </span>
                     <span>•</span>
                     <span>
