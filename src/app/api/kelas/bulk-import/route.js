@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { checkAuth } from '@/lib/auth';
 import { createKelas, isGuruLocked } from '@/lib/db';
+import { generateTempNisn } from '@/lib/studentIdentity';
 
 // Helper to check auth
 
@@ -118,15 +119,17 @@ export async function POST(request) {
           const formattedStudents = [];
           const skippedStudents = [];
           if (Array.isArray(siswaList)) {
-            for (const s of siswaList) {
+            for (let sIdx = 0; sIdx < siswaList.length; sIdx++) {
+              const s = siswaList[sIdx];
               const { nisn, nama: sNama, tanggalLahir, nilai, catatan } = s;
-              if (!nisn || !sNama) {
-                const missing = [];
-                if (!nisn) missing.push("NISN");
-                if (!sNama) missing.push("Nama");
-                skippedStudents.push(`${sNama || 'Tanpa Nama'} (Rombel: ${rombelNama || 'tidak diketahui'}) - Data tidak lengkap: ${missing.join(', ')} kosong`);
+              if (!sNama || !String(sNama).trim()) {
+                skippedStudents.push(`${sNama || 'Tanpa Nama'} (Rombel: ${rombelNama || 'tidak diketahui'}) - Data tidak lengkap: Nama kosong`);
                 continue;
               }
+
+              const finalNisn = nisn && String(nisn).trim() !== ''
+                ? String(nisn).trim()
+                : generateTempNisn(sIdx);
 
               let cleanTanggal = null;
               if (tanggalLahir && tanggalLahir.toString().trim() !== '') {
@@ -138,7 +141,7 @@ export async function POST(request) {
               }
 
               formattedStudents.push({
-                nisn: nisn.toString().trim(),
+                nisn: finalNisn,
                 nama: sNama.toString().trim(),
                 tanggalLahir: cleanTanggal,
                 nilai: nilai || {},

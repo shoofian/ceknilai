@@ -27,11 +27,11 @@ Peta Fitur & Menu CekNilai:
 - **Detail Kelas (/guru/kelas/[id])**:
   - **Kelola Kolom & Bobot**: Tambah kolom tunggal, Grup Kolom (rata-rata / bobot khusus), atau kolom Presensi.
   - **Input Nilai Cepat**: Ketik langsung di tabel, copy-paste banyak baris sekaligus dari Excel (Ctrl+V), atau impor Excel (.xlsx).
-  - **Fitur Lanjutan (🧪)**:
-    1. *Program Remedial & Pengayaan*: Kelola tes remedial siswa di bawah KKM & cetak Berita Acara.
-    2. *Poin Bonus Keaktifan (⭐)*: Aktifkan kolom bintang; bisa diatur apakah menambah Nilai Akhir (bobot poin per bintang bisa diatur guru, default +1 poin/bintang) atau hanya rekap keaktifan. Jumlah bintang juga ikut terekspor ke Excel.
-    3. *Normalisasi Nilai Akhir*: Linear, Min-Max, atau Scale to Max.
-    4. *MaxCap*: Batas nilai maksimal.
+  - **Fitur Lanjutan (🧪) & Mode Remedial**:
+    1. *Program Remedial & Pengayaan*: Aktifkan **Mode Remedial & Pengayaan** langsung di tabel nilai (atau modal per kolom & Mode Fokus Siswa), pilih rumus (max_kkm, average, max_value, actual), hitung ulang otomatis bila rumus berubah, atau reset kembali ke Nilai Murni.
+    2. *Poin Bonus Keaktifan (⭐)*: Aktifkan kolom bintang; guru dapat mengatur bobot poin per bintang (default +1 poin/bintang) dan apakah menambah Nilai Akhir atau hanya catatan apresiasi. Kolom Bintang (⭐), Poin Bonus (+), dan Keterangan Remedial/Pengayaan ikut terekspor ke Excel.
+    3. *Normalisasi Nilai Akhir*: Linear, Min-Max, Scale to Max, atau Rescale Range.
+    4. *MaxCap*: Batas nilai maksimal akhir kelas (juga berlaku sebagai batas atas nilai remedial/pengayaan).
   - **Katrol Rahasia (🔒)**: Klik ikon/sel pada kolom N. AKHIR untuk penyesuaian nilai rapor.
   - **Publikasi Nilai**: Klik tombol di header kolom N. AKHIR agar nilai bisa dicek siswa/orang tua di halaman utama.
   - **Cetak & Ekspor (🖨️)**: Cetak Laporan PDF, Kartu QR Presensi, Integrasi e-Rapor, dan Ekspor Excel (.xlsx).
@@ -160,11 +160,27 @@ function computeStudentFinalScore(kelas, student) {
   const skema = kelas.skemaPenilaian || {};
   let totalNilaiTerisi = 0;
   let filledCount = 0;
+  let totalRemedial = 0;
   const details = [];
+
+  const getRemedialMeta = (targetId, scoreNum) => {
+    const rem = student.nilai?.[`${targetId}_remedial`];
+    if (!rem || rem.nilaiAkhir === undefined || Number(rem.nilaiAkhir) !== Number(scoreNum)) {
+      return null;
+    }
+    totalRemedial++;
+    return {
+      status: rem.status || 'REMEDIAL',
+      nilaiAwal: rem.nilaiAwal,
+      nilaiTes: rem.nilaiTes,
+      nilaiAkhir: rem.nilaiAkhir,
+    };
+  };
 
   (kelas.kolomNilai || []).forEach((col) => {
     let score = null;
     let isFilled = false;
+    const subRemedials = [];
 
     if (col.isGroup && Array.isArray(col.subKolom) && col.subKolom.length > 0) {
       let sum = 0;
@@ -172,8 +188,13 @@ function computeStudentFinalScore(kelas, student) {
       col.subKolom.forEach((sub) => {
         const v = student.nilai?.[sub.id];
         if (v !== undefined && v !== null && v !== '') {
-          sum += Number(v);
+          const num = Number(v);
+          sum += num;
           count++;
+          const remMeta = getRemedialMeta(sub.id, num);
+          if (remMeta) {
+            subRemedials.push({ subNama: sub.nama, ...remMeta });
+          }
         }
       });
       if (count > 0) {
@@ -191,7 +212,14 @@ function computeStudentFinalScore(kelas, student) {
     if (isFilled && score !== null) {
       totalNilaiTerisi += score * ((Number(col.bobot) || 0) / 100);
       filledCount++;
-      details.push({ kolom: col.nama, nilai: Number(score.toFixed(2)), bobot: col.bobot });
+      const entry = { kolom: col.nama, nilai: Number(score.toFixed(2)), bobot: col.bobot };
+      if (!col.isGroup && !col.isPresensi) {
+        const remMeta = getRemedialMeta(col.id, score);
+        if (remMeta) entry.remedial = remMeta;
+      } else if (subRemedials.length > 0) {
+        entry.remedialSub = subRemedials;
+      }
+      details.push(entry);
     }
   });
 
@@ -201,7 +229,7 @@ function computeStudentFinalScore(kelas, student) {
   const rawFinal = totalNilaiTerisi + (Number(student.nilai?._katrol) || 0) + (Number(student.nilai?._norm) || 0) + bonusPoints;
   const finalScore = Number(Math.min(maxCap, rawFinal).toFixed(2));
 
-  return { finalScore, filledCount, totalStars, details };
+  return { finalScore, filledCount, totalStars, bonusPoints, totalRemedial, details };
 }
 
 async function executeTool(name, args, username, actionsOut, pendingActionsOut) {
@@ -238,7 +266,14 @@ async function executeTool(name, args, username, actionsOut, pendingActionsOut) 
       if (calc.filledCount > 0 && calc.finalScore < kkm) {
         belowKkm.push({ nisn: s.nisn, nama: s.nama, nilaiAkhir: calc.finalScore });
       }
-      return { nisn: s.nisn, nama: s.nama, nilaiAkhir: calc.finalScore, bintang: calc.totalStars };
+      return {
+        nisn: s.nisn,
+        nama: s.nama,
+        nilaiAkhir: calc.finalScore,
+        bintang: calc.totalStars,
+        poinBonus: calc.bonusPoints,
+        jumlahRemedial: calc.totalRemedial,
+      };
     });
 
     const avg = siswaList.length > 0 ? Number((sum / siswaList.length).toFixed(2)) : 0;
@@ -247,6 +282,8 @@ async function executeTool(name, args, username, actionsOut, pendingActionsOut) 
       nama: kelas.nama,
       mataPelajaran: kelas.mataPelajaran,
       kkm,
+      maxCap: Number(kelas.skemaPenilaian?.maxCap) || 100,
+      remedialPolicy: kelas.skemaPenilaian?.remedialPolicy || 'max_kkm',
       totalSiswa: siswaList.length,
       rataRataKelas: avg,
       kolomNilai: (kelas.kolomNilai || []).map((c) => ({ id: c.id, nama: c.nama, bobot: c.bobot })),
@@ -284,6 +321,8 @@ async function executeTool(name, args, username, actionsOut, pendingActionsOut) 
             nama: s.nama,
             nilaiAkhir: calc.finalScore,
             bintang: calc.totalStars,
+            poinBonus: calc.bonusPoints,
+            jumlahRemedial: calc.totalRemedial,
             catatanSaatIni: s.catatan || '',
             rincianNilai: calc.details
           });

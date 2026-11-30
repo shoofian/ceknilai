@@ -1,6 +1,30 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import {
+  getRemedialConfig,
+  getCellOriginalGrade,
+  computeRemedialOrPengayaanFinal,
+} from "@/lib/remedial";
+
+function buildInitialRemedialData(kolomId, siswaList) {
+  const initialData = {};
+  (siswaList || []).forEach((s) => {
+    const { activeRemedial } = getCellOriginalGrade(s, kolomId);
+    initialData[s.nisn] = {
+      remedialTes:
+        activeRemedial && activeRemedial.status !== "PENGAYAAN" && activeRemedial.nilaiTes !== undefined
+          ? activeRemedial.nilaiTes
+          : "",
+      pengayaanTes:
+        activeRemedial && activeRemedial.status === "PENGAYAAN" && activeRemedial.nilaiTes !== undefined
+          ? activeRemedial.nilaiTes
+          : "",
+      catatan: activeRemedial ? (activeRemedial.catatan || "") : "",
+    };
+  });
+  return initialData;
+}
 
 export default function RemedialModal({
   isOpen,
@@ -9,121 +33,75 @@ export default function RemedialModal({
   siswaList = [],
   skemaPenilaian = {},
   onSave,
-  onOpenReport
 }) {
-  const [activeTab, setActiveTab] = useState("remedial"); // 'remedial' | 'pengayaan'
-  const [remedialPolicy, setRemedialPolicy] = useState("max_kkm");
-  const [remedialMaxCap, setRemedialMaxCap] = useState(100);
-  const [kkm, setKkm] = useState(75);
-
-  // Local state for edits
-  // Object keyed by student NISN: { remedialTes: number|string, catatan: string }
-  const [remedialData, setRemedialData] = useState({});
-
-  useEffect(() => {
-    if (skemaPenilaian) {
-      setKkm(Number(skemaPenilaian.kkm) || 75);
-      setRemedialPolicy(skemaPenilaian.remedialPolicy || "max_kkm");
-      const fallbackCap = skemaPenilaian.remedialMaxCap ?? skemaPenilaian.maxCap ?? 100;
-      setRemedialMaxCap(Number(fallbackCap));
-    }
-  }, [skemaPenilaian]);
-
-  useEffect(() => {
-    if (kolom && siswaList.length > 0) {
-      const initialData = {};
-      siswaList.forEach((s) => {
-        const keyRemedial = `${kolom.id}_remedial`;
-        const remObj = s.nilai?.[keyRemedial] || {};
-        const currentGrade = s.nilai?.[kolom.id] !== undefined && s.nilai?.[kolom.id] !== null && s.nilai?.[kolom.id] !== ""
-          ? Number(s.nilai[kolom.id])
-          : null;
-
-        // Data remedial dianggap masih valid jika nilai di kolom saat ini cocok dengan nilaiAkhir hasil remedial
-        const isRemedialValid = remObj.nilaiAkhir !== undefined && currentGrade !== null && Number(remObj.nilaiAkhir) === currentGrade;
-
-        initialData[s.nisn] = {
-          remedialTes: isRemedialValid && remObj.status !== "PENGAYAAN" && remObj.nilaiTes !== undefined ? remObj.nilaiTes : "",
-          pengayaanTes: isRemedialValid && remObj.status === "PENGAYAAN" && remObj.nilaiTes !== undefined ? remObj.nilaiTes : "",
-          catatan: isRemedialValid ? (remObj.catatan || "") : ""
-        };
-      });
-      setRemedialData(initialData);
-    }
-  }, [kolom, siswaList]);
-
   if (!isOpen || !kolom) return null;
 
-  const classMaxCap = skemaPenilaian?.maxCap !== undefined ? Number(skemaPenilaian.maxCap) : 100;
-  const effectiveMaxCap =
-    remedialMaxCap === "" || isNaN(Number(remedialMaxCap))
-      ? classMaxCap
-      : Math.min(100, Math.max(kkm, Number(remedialMaxCap)));
+  const baseCfg = getRemedialConfig(skemaPenilaian);
+
+  return (
+    <RemedialModalInner
+      key={`${kolom.id}-${baseCfg.kkm}-${baseCfg.remedialPolicy}-${baseCfg.effectiveMaxCap}`}
+      onClose={onClose}
+      kolom={kolom}
+      siswaList={siswaList}
+      skemaPenilaian={skemaPenilaian}
+      baseCfg={baseCfg}
+      onSave={onSave}
+    />
+  );
+}
+
+function RemedialModalInner({
+  onClose,
+  kolom,
+  siswaList = [],
+  skemaPenilaian = {},
+  baseCfg,
+  onSave,
+}) {
+  const [activeTab, setActiveTab] = useState("remedial"); // 'remedial' | 'pengayaan'
+  const [remedialPolicy, setRemedialPolicy] = useState(baseCfg.remedialPolicy);
+  const kkm = baseCfg.kkm;
+
+  // Local state for edits
+  // Object keyed by student NISN: { remedialTes: number|string, pengayaanTes: number|string, catatan: string }
+  const [remedialData, setRemedialData] = useState(() =>
+    buildInitialRemedialData(kolom.id, siswaList)
+  );
+
+  const { effectiveMaxCap } = getRemedialConfig({ ...skemaPenilaian, kkm, remedialPolicy });
 
   // Helper function to extract original pre-remedial grade
-  const getOriginalGrade = (s) => {
-    const keyRemedial = `${kolom.id}_remedial`;
-    const remObj = s.nilai?.[keyRemedial];
-    const currentGrade = s.nilai?.[kolom.id] !== undefined && s.nilai?.[kolom.id] !== null && s.nilai?.[kolom.id] !== ""
-      ? Number(s.nilai[kolom.id])
-      : null;
-
-    if (remObj && remObj.nilaiAkhir !== undefined && remObj.nilaiAkhir !== null) {
-      // Jika nilai kolom saat ini persis sama dengan nilai akhir remedial, gunakan nilaiAwal asli
-      if (currentGrade !== null && Number(remObj.nilaiAkhir) === currentGrade) {
-        return Number(remObj.nilaiAwal) || 0;
-      }
-    }
-    return currentGrade !== null ? currentGrade : 0;
-  };
+  const getOriginalGrade = (s) => getCellOriginalGrade(s, kolom.id).originalGrade;
 
   // Helper calculation functions
-  const computeRemedialFinal = (nilaiAwal, tesInput) => {
-    if (tesInput === "" || tesInput === null || isNaN(Number(tesInput))) {
-      return Number(nilaiAwal) || 0;
-    }
-    const awal = Number(nilaiAwal) || 0;
-    const tes = Number(tesInput);
-    let finalVal = awal;
+  const computeRemedialFinal = (nilaiAwal, tesInput) =>
+    computeRemedialOrPengayaanFinal({
+      nilaiAwal,
+      tesInput,
+      kkm,
+      remedialPolicy,
+      effectiveMaxCap,
+    }).finalVal;
 
-    if (remedialPolicy === "max_kkm") {
-      finalVal = tes >= kkm ? Math.min(tes, kkm) : tes;
-    } else if (remedialPolicy === "average") {
-      finalVal = Math.round((awal + tes) / 2);
-    } else if (remedialPolicy === "max_value") {
-      finalVal = Math.max(awal, tes);
-    } else if (remedialPolicy === "actual") {
-      finalVal = tes;
-    }
+  const computePengayaanFinal = (nilaiAwal, tesInput) =>
+    computeRemedialOrPengayaanFinal({
+      nilaiAwal,
+      tesInput,
+      kkm,
+      remedialPolicy,
+      effectiveMaxCap,
+    }).finalVal;
 
-    // Apply Capping
-    return Math.min(finalVal, effectiveMaxCap);
-  };
-
-  const computePengayaanFinal = (nilaiAwal, tesInput) => {
-    if (tesInput === "" || tesInput === null || isNaN(Number(tesInput))) {
-      return Number(nilaiAwal) || 0;
-    }
-    const awal = Number(nilaiAwal) || 0;
-    const tes = Number(tesInput);
-    let finalVal = tes;
-
-    if (remedialPolicy === "average") {
-      finalVal = Math.round((awal + tes) / 2);
-    } else if (remedialPolicy === "actual") {
-      finalVal = tes;
-    } else {
-      // Default: ambil nilai tertinggi (atau tes jika lebih tinggi) agar nilai siswa tidak turun
-      finalVal = Math.max(awal, tes);
-    }
-
-    // Apply Capping
-    return Math.min(finalVal, effectiveMaxCap);
-  };
-
-  // Group students: candidates based on original pre-remedial grade
-  const siswaRemedial = siswaList.filter((s) => getOriginalGrade(s) < kkm);
-  const siswaPengayaan = siswaList.filter((s) => getOriginalGrade(s) >= kkm);
+  // Group students: candidates based on original pre-remedial grade (exclude blank/susulan cells)
+  const siswaRemedial = siswaList.filter((s) => {
+    const info = getCellOriginalGrade(s, kolom.id);
+    return !info.isBlank && info.originalGrade < kkm;
+  });
+  const siswaPengayaan = siswaList.filter((s) => {
+    const info = getCellOriginalGrade(s, kolom.id);
+    return !info.isBlank && info.originalGrade >= kkm;
+  });
 
   const handleInputChange = (nisn, field, val) => {
     setRemedialData((prev) => ({
@@ -138,7 +116,8 @@ export default function RemedialModal({
   const handleSaveAll = () => {
     const updatedSiswa = siswaList.map((s) => {
       const data = remedialData[s.nisn] || {};
-      const awal = getOriginalGrade(s);
+      const { originalGrade: awal, isBlank } = getCellOriginalGrade(s, kolom.id);
+      if (isBlank) return s;
       const newNilai = { ...(s.nilai || {}) };
 
       const keyRemedial = `${kolom.id}_remedial`;
@@ -175,7 +154,6 @@ export default function RemedialModal({
 
     onSave(updatedSiswa, {
       remedialPolicy,
-      remedialMaxCap: effectiveMaxCap,
       kkm
     });
   };
@@ -203,7 +181,7 @@ export default function RemedialModal({
           <button onClick={onClose} style={closeBtnStyle}>✕</button>
         </div>
 
-        {/* Dynamic Controls Bar: Policy & MaxCap */}
+        {/* Dynamic Controls Bar: Policy */}
         <div style={controlsBarStyle}>
           <div style={controlItemStyle}>
             <label style={labelStyle}>Metode Remedial:</label>
@@ -218,21 +196,9 @@ export default function RemedialModal({
               <option value="actual">Nilai Hasil Perbaikan</option>
             </select>
           </div>
-
-          <div style={controlItemStyle}>
-            <label style={labelStyle}>Batas Nilai Maks Remedial:</label>
-            <input
-              type="number"
-              min={kkm}
-              max={100}
-              value={remedialMaxCap}
-              onChange={(e) => setRemedialMaxCap(e.target.value === "" ? "" : Number(e.target.value))}
-              style={inputNumberStyle}
-            />
-            <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-              Khusus hasil remedial/pengayaan (MaxCap N. AKHIR kelas: <strong>{classMaxCap}</strong>)
-            </span>
-          </div>
+          <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+            Siswa dengan nilai masih kosong (-) perlu diisi di tabel nilai reguler terlebih dahulu.
+          </span>
         </div>
 
         {/* Tab Navigation */}
@@ -315,7 +281,7 @@ export default function RemedialModal({
                             </span>
                             {effectiveMaxCap < 100 && finalVal === effectiveMaxCap && (
                               <span style={{ fontSize: "0.68rem", display: "block", color: "var(--text-muted)", fontWeight: "600" }}>
-                                (Batas Remedial {effectiveMaxCap})
+                                (MaxCap Kelas {effectiveMaxCap})
                               </span>
                             )}
                           </td>
@@ -389,7 +355,7 @@ export default function RemedialModal({
                             </span>
                             {effectiveMaxCap < 100 && finalVal === effectiveMaxCap && (
                               <span style={{ fontSize: "0.68rem", display: "block", color: "var(--text-muted)", fontWeight: "600" }}>
-                                (Batas Remedial {effectiveMaxCap})
+                                (MaxCap Kelas {effectiveMaxCap})
                               </span>
                             )}
                           </td>
@@ -405,12 +371,6 @@ export default function RemedialModal({
 
         {/* Modal Footer */}
         <div style={footerStyle}>
-          <button
-            onClick={() => onOpenReport && onOpenReport(kolom, { remedialPolicy, maxCap: effectiveMaxCap, kkm })}
-            style={btnSecondaryStyle}
-          >
-            🖨️ Cetak Berita Acara
-          </button>
           <div style={{ display: "flex", gap: "10px" }}>
             <button onClick={onClose} style={btnCancelStyle}>
               Batal
@@ -501,18 +461,6 @@ const selectStyle = {
   fontSize: "0.85rem"
 };
 
-const inputNumberStyle = {
-  width: "70px",
-  padding: "6px 10px",
-  borderRadius: "8px",
-  border: "1px solid var(--border-color, #cbd5e1)",
-  backgroundColor: "var(--bg-primary, #fff)",
-  color: "var(--text-primary)",
-  fontWeight: "700",
-  textAlign: "center",
-  fontSize: "0.85rem"
-};
-
 const tabContainerStyle = {
   display: "flex",
   borderBottom: "1px solid var(--border-color, #e2e8f0)",
@@ -585,20 +533,9 @@ const footerStyle = {
   padding: "16px 24px",
   borderTop: "1px solid var(--border-color, #e2e8f0)",
   display: "flex",
-  justifyContent: "space-between",
+  justifyContent: "flex-end",
   alignItems: "center",
   backgroundColor: "var(--bg-secondary, #f8fafc)"
-};
-
-const btnSecondaryStyle = {
-  padding: "8px 14px",
-  borderRadius: "8px",
-  border: "1px solid var(--border-color, #cbd5e1)",
-  backgroundColor: "var(--bg-primary, #ffffff)",
-  color: "var(--text-primary)",
-  fontSize: "0.85rem",
-  fontWeight: "600",
-  cursor: "pointer"
 };
 
 const btnCancelStyle = {

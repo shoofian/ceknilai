@@ -1153,745 +1153,689 @@ function StudentPortalContent() {
             ) : (
               /* DETAIL CLASS VIEW WITH BACK BUTTON */
               <div>
-                <button
-                  onClick={() => { setActiveClassId(null); setSimulationScores({}); setIsSimulatorOpen(false); }}
-                  className="btn btn-secondary animate-fade-in no-print"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "8px", padding: "8px 16px", marginBottom: "16px", fontSize: "0.85rem", borderRadius: "var(--radius-sm)" }}
-                >
-                  ⬅️ Kembali ke Daftar Kelas
-                </button>
-
                 {results.map((res) => {
                   if (res.kelasId !== activeClassId) return null;
 
-                  const handleSimulationChange = async (kolomId, val) => {
-                    setSimulationScores(prev => ({...prev, [kolomId]: val}));
-                  };
-                  
-                  let displayNilaiAkhir = res.nilaiAkhir;
-                  let displayPredikat = res.predikat;
-                  let isSimulated = false;
-                  
-                  // Hanya jalankan simulasi jika ada komponen kosong atau nilai akhir belum dipublish
-                  let simTotalNilai = 0;
-                  let simTotalBobot = 0;
-                  
-                  res.detailNilai.forEach((col) => {
-                    let scoreVal = col.nilaiAsli;
-                    if (scoreVal === null || scoreVal === "-" || scoreVal === "") {
-                      if (simulationScores[col.kolomId] !== undefined && simulationScores[col.kolomId] !== "") {
-                        scoreVal = Number(simulationScores[col.kolomId]);
-                        isSimulated = true;
-                      } else {
-                        scoreVal = null;
-                      }
+                  const notesCount = (res.detailNilai || []).reduce((acc, col) => {
+                    let count = col.catatan ? 1 : 0;
+                    if (col.isGroup && col.subDetail) {
+                      count += col.subDetail.filter(s => s.catatan).length;
                     }
-                    
-                    if (scoreVal !== null && scoreVal !== "" && scoreVal !== "-") {
-                      const valNum = Number(scoreVal);
-                      if (!isNaN(valNum)) {
-                        simTotalNilai += valNum * (col.bobot / 100);
-                        simTotalBobot += col.bobot;
-                      }
-                    }
-                  });
+                    return acc + count;
+                  }, 0);
 
-                  if (isSimulated) {
-                    const simFinal = simTotalNilai + (res.katrol || 0);
-                    displayNilaiAkhir = Number(simFinal.toFixed(2));
-                    
-                    displayPredikat = 'E';
-                    if (displayNilaiAkhir >= res.skema.A) displayPredikat = 'A';
-                    else if (displayNilaiAkhir >= res.skema.B) displayPredikat = 'B';
-                    else if (displayNilaiAkhir >= res.skema.C) displayPredikat = 'C';
-                    else if (displayNilaiAkhir >= res.skema.D) displayPredikat = 'D';
-                  }
+                  const isFinalTuntas = res.isNilaiAkhirGenerated && Number(res.nilaiAkhir) >= Number(res.kkm);
+                  const getPredikatColor = (pred) => {
+                    if (pred === (res.skema?.statusA || "A") || pred === (res.skema?.statusB || "B") || pred === "A" || pred === "B") {
+                      return { color: "var(--success)", bg: "rgba(16, 185, 129, 0.1)", border: "rgba(16, 185, 129, 0.35)" };
+                    }
+                    if (pred === (res.skema?.statusC || "C") || pred === "C") {
+                      return { color: "var(--warning, #d97706)", bg: "rgba(245, 158, 11, 0.1)", border: "rgba(245, 158, 11, 0.35)" };
+                    }
+                    return { color: "var(--danger)", bg: "rgba(239, 68, 68, 0.1)", border: "rgba(239, 68, 68, 0.35)" };
+                  };
+
+                  const getScoreTone = (val, isMayoritasSudah) => {
+                    if (isMayoritasSudah) return { color: "var(--warning, #d97706)", label: "Perlu dilengkapi" };
+                    if (val === null || val === "" || val === "-") return { color: "var(--text-muted)", label: null };
+                    if (val === "Tuntas" || (typeof val === "number" && val >= res.kkm)) return { color: "var(--success)", label: "Tuntas" };
+                    if (val === "Belum Tuntas" || (typeof val === "number" && val < res.kkm)) return { color: "var(--danger)", label: "< KKM" };
+                    return { color: "var(--text-primary)", label: null };
+                  };
+
+                  const predStyle = getPredikatColor(res.predikat);
+                  const showSimBtn = !res.isLengkap || res.jumlahAspekTerisi < res.totalAspekCount;
 
                   return (
-                    <div id={`rapor-card-${res.kelasId}`} key={res.kelasId} className="glass-card animate-fade-in" style={{ borderTop: "4px solid var(--primary)", position: "relative" }}>
-                      
-                      <div className="no-print">
-                        {/* Class Title Header */}
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px", marginBottom: "16px", paddingBottom: "16px", borderBottom: "1px solid var(--border-color)" }}>
-                          <div>
-                          <h4 style={{ fontSize: "1.5rem", fontWeight: "700" }}>{res.namaKelas}</h4>
-                          <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginTop: "4px" }}>
-                            Mata Pelajaran: <strong>{res.mataPelajaran || "Informatika"}</strong> &bull; Tahun Ajaran: <strong>{res.tahunAjaran}</strong> &bull; Semester: <strong>{res.semester || "Ganjil"}</strong> &bull; Guru Pengampu: <strong>{res.guruNama}</strong>
-                          </p>
-                        </div>
+                    <Fragment key={res.kelasId}>
+                      {/* Top Navigation & Action Row */}
+                      <div
+                        className="no-print animate-fade-in"
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "10px",
+                          marginBottom: "14px",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => { setActiveClassId(null); setSimulationScores({}); setIsSimulatorOpen(false); }}
+                          className="btn btn-secondary"
+                          style={{ display: "inline-flex", alignItems: "center", gap: "8px", padding: "8px 14px", fontSize: "0.84rem", borderRadius: "var(--radius-sm)" }}
+                        >
+                          ⬅️ Kembali ke Daftar Kelas
+                        </button>
 
-                        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "6px" }}>
-                          <span className="badge badge-primary" style={{ fontSize: "0.85rem", padding: "6px 12px" }}>
-                            NISN: {res.siswa.nisn}
-                          </span>
-                          {!res.isLengkap && (
-                            <span className="badge badge-warning" style={{ fontSize: "0.7rem" }}>
-                              ⚠️ Bobot Belum 100%
-                            </span>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          {showSimBtn && (
+                            <button
+                              type="button"
+                              onClick={() => setIsSimulatorOpen(true)}
+                              className="compact-action-btn"
+                              style={{ border: "1px solid rgba(59,130,246,0.3)", background: "rgba(59,130,246,0.08)", color: "var(--primary)", flex: "0 1 auto", minWidth: "auto" }}
+                            >
+                              ✨ Simulasi
+                            </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadImage(res.kelasId)}
+                            disabled={isGenerating}
+                            className="compact-action-btn"
+                            style={{ border: "1px solid rgba(16,185,129,0.3)", background: "rgba(16,185,129,0.08)", color: "#059669", cursor: isGenerating ? "wait" : "pointer", opacity: isGenerating ? 0.6 : 1, flex: "0 1 auto", minWidth: "auto" }}
+                          >
+                            {isGenerating ? "⏳ Menyiapkan..." : "📸 Bagikan"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handlePrintKHS}
+                            className="compact-action-btn"
+                            style={{ border: "1px solid rgba(245,158,11,0.3)", background: "rgba(245,158,11,0.08)", color: "#d97706", flex: "0 1 auto", minWidth: "auto" }}
+                          >
+                            🖨️ Cetak KHS
+                          </button>
                         </div>
                       </div>
 
-                      {/* Summary Score Grid / Simulator Grid */}
-                      {!res.isNilaiAkhirGenerated ? (
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 14px", borderRadius: "8px", background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.2)", marginBottom: "20px" }}>
-                          <span style={{ fontSize: "1.1rem", lineHeight: 1 }}>🔒</span>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <span style={{ fontSize: "0.82rem", fontWeight: "700", color: "var(--warning)" }}>Nilai Akhir belum dirilis</span>
-                            <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginLeft: "6px" }}>— gunakan Simulasi untuk estimasi</span>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="grid-cols-1" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px", marginBottom: "16px" }}>
-                          <div style={{ background: "var(--bg-tertiary)", padding: "20px", borderRadius: "var(--radius-md)", textAlign: "center", border: "1px solid var(--border-color)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-                            <span style={{ fontSize: "0.85rem", color: "var(--text-secondary)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.05em" }}>Nilai Akhir Resmi</span>
-                            <h3 style={{ fontSize: "3rem", fontWeight: "800", color: "var(--primary)", marginTop: "6px", marginBottom: 0, lineHeight: 1.1 }}>{res.nilaiAkhir}</h3>
-                            
-                            {/* Progress bar */}
-                            <div style={{ width: "100%", height: "8px", backgroundColor: "var(--border-color)", borderRadius: "99px", overflow: "hidden", marginTop: "12px" }}>
-                              <div style={{ width: `${Math.min(res.nilaiAkhir, 100)}%`, height: "100%", backgroundColor: res.nilaiAkhir >= res.kkm ? "var(--success)" : res.nilaiAkhir >= 60 ? "var(--warning)" : "var(--danger)", borderRadius: "99px", transition: "var(--transition)" }}></div>
-                            </div>
-                          </div>
-
-                          <div style={{ background: "var(--bg-tertiary)", padding: "20px", borderRadius: "var(--radius-md)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", border: "1px solid var(--border-color)" }}>
-                            <span style={{ fontSize: "0.85rem", color: "var(--text-secondary)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.05em" }}>Predikat Hasil</span>
-                            <div
-                              style={{
-                                width: "70px",
-                                height: "70px",
-                                borderRadius: "50%",
-                                backgroundColor: res.predikat === "A" || res.predikat === "B" ? "var(--success-glow)" : res.predikat === "C" ? "var(--warning-glow)" : "var(--danger-glow)",
-                                border: `2px solid ${res.predikat === "A" || res.predikat === "B" ? "var(--success)" : res.predikat === "C" ? "var(--warning)" : "var(--danger)"}`,
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                fontSize: "2rem",
-                                fontWeight: "800",
-                                color: res.predikat === "A" || res.predikat === "B" ? "var(--success)" : res.predikat === "C" ? "var(--warning)" : "var(--danger)",
-                                marginTop: "10px"
-                              }}
-                            >
-                              {res.predikat}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Info Bonus Keaktifan */}
-                      {res.skema?.enableBonusStars && res.bonusStars > 0 && (() => {
-                        const starWeight = getBonusStarWeight(res.skema);
-                        const bonusPoints = res.bonusPoints !== undefined ? res.bonusPoints : Number((res.bonusStars * starWeight).toFixed(2));
-                        return (
-                          <div style={{ backgroundColor: "rgba(16, 185, 129, 0.1)", border: "1px solid rgba(16, 185, 129, 0.3)", borderRadius: "var(--radius-sm)", padding: "12px 16px", marginBottom: "16px", display: "flex", alignItems: "center", gap: "12px", boxShadow: "0 4px 14px rgba(16, 185, 129, 0.05)" }}>
-                            <span style={{ fontSize: "1.8rem" }}>⭐</span>
-                            <div>
-                              <h5 style={{ margin: "0 0 4px 0", fontSize: "0.95rem", fontWeight: "800", color: "var(--success)" }}>
-                                {res.skema?.bonusStarsAddToFinal !== false
-                                  ? `Apresiasi Keaktifan: +${bonusPoints} Poin Bonus (${res.bonusStars} ⭐)`
-                                  : `Apresiasi Keaktifan: ${res.bonusStars} Bintang ⭐`}
-                              </h5>
-                              <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
-                                {res.skema?.bonusStarsAddToFinal !== false
-                                  ? <>Selamat! Anda mendapatkan {res.bonusStars} bintang keaktifan kelas (1 ⭐ = +{starWeight} poin). Tambahan {bonusPoints} poin ini <strong>sudah otomatis ditambahkan</strong> ke dalam akumulasi Nilai Akhir Anda.</>
-                                  : <>Selamat! Anda mendapatkan {res.bonusStars} bintang keaktifan kelas sebagai catatan apresiasi keaktifan (tidak ditambahkan ke Nilai Akhir).</>}
+                      <div id={`rapor-card-${res.kelasId}`} className="glass-card animate-fade-in" style={{ borderTop: "4px solid var(--primary)", position: "relative" }}>
+                        <div className="no-print">
+                          {/* ZONA 1: Academic Identity Header */}
+                          <div style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "flex-start",
+                            flexWrap: "wrap",
+                            gap: "14px",
+                            paddingBottom: "16px",
+                            marginBottom: "16px",
+                            borderBottom: "1px solid var(--border-color)",
+                          }}>
+                            <div style={{ minWidth: "220px", flex: 1 }}>
+                              <div style={{ fontSize: "0.75rem", fontWeight: "700", textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--primary)", marginBottom: "4px" }}>
+                                {res.mataPelajaran || "Mata Pelajaran"} • Semester {res.semester || "Ganjil"} {res.tahunAjaran}
+                              </div>
+                              <h4 style={{ fontSize: "1.38rem", fontWeight: "800", margin: 0, color: "var(--text-primary)", lineHeight: 1.25 }}>
+                                {res.namaKelas}
+                              </h4>
+                              <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem", margin: "6px 0 0 0" }}>
+                                Guru Pengampu: <strong style={{ color: "var(--text-primary)" }}>{res.guruNama}</strong>
+                                <span style={{ margin: "0 8px", opacity: 0.45 }}>|</span>
+                                KKM: <strong style={{ color: "var(--text-primary)" }}>{res.kkm}</strong>
                               </p>
                             </div>
-                          </div>
-                        );
-                      })()}
 
-                      {/* Compact Action Toolbar */}
-                      <div className="no-print compact-action-toolbar" data-html2canvas-ignore="true">
-                        {(!res.isLengkap || res.jumlahAspekTerisi < res.totalAspekCount) && (
-                          <button
-                            onClick={() => setIsSimulatorOpen(true)}
-                            className="compact-action-btn"
-                            style={{ border: "1px solid rgba(59,130,246,0.25)", background: "rgba(59,130,246,0.08)", color: "var(--primary)" }}
-                          >
-                            ✨ Simulasi
-                          </button>
-                        )}
-                        <button
-                          onClick={() => handleDownloadImage(res.kelasId)}
-                          disabled={isGenerating}
-                          className="compact-action-btn"
-                          style={{ border: "1px solid rgba(16,185,129,0.25)", background: "rgba(16,185,129,0.08)", color: "#10b981", cursor: isGenerating ? "wait" : "pointer", opacity: isGenerating ? 0.6 : 1 }}
-                        >
-                          {isGenerating ? "⏳ ..." : "📸 Bagikan"}
-                        </button>
-                        <button
-                          onClick={handlePrintKHS}
-                          className="compact-action-btn"
-                          style={{ border: "1px solid rgba(245,158,11,0.25)", background: "rgba(245,158,11,0.08)", color: "#d97706" }}
-                        >
-                          🖨️ Cetak
-                        </button>
-                      </div>
-                      
-                      {/* Catatan Tambahan Guru (Jika ada) */}
-                      {res.siswa.catatan && (
-                        <div 
-                          className="animate-fade-in" 
-                          style={{ 
-                            background: "linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(251, 191, 36, 0.15) 100%)", 
-                            border: "1px solid rgba(245, 158, 11, 0.25)",
-                            borderLeft: "6px solid var(--warning)", 
-                            borderRadius: "var(--radius-md)", 
-                            padding: "12px 16px", 
-                            marginBottom: "16px", 
-                            boxShadow: "var(--shadow-md), 0 8px 24px -10px rgba(245, 158, 11, 0.2)",
-                            display: "flex", 
-                            flexDirection: "column", 
-                            gap: "10px",
-                            position: "relative",
-                            overflow: "hidden"
-                          }}
-                        >
-                          {/* Decorative quote mark background */}
-                          <div style={{
-                            position: "absolute",
-                            right: "12px",
-                            bottom: "-15px",
-                            fontSize: "6.5rem",
-                            color: "rgba(245, 158, 11, 0.08)",
-                            fontFamily: "Georgia, serif",
-                            lineHeight: 1,
-                            pointerEvents: "none",
-                            userSelect: "none"
-                          }}>
-                            ”
-                          </div>
-                          
-                          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                             <div style={{
                               display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              width: "34px",
-                              height: "34px",
+                              flexDirection: "column",
+                              alignItems: "flex-end",
+                              gap: "4px",
+                              padding: "8px 12px",
                               borderRadius: "8px",
-                              backgroundColor: "var(--warning)",
-                              color: "#fff",
-                              boxShadow: "0 4px 10px rgba(245, 158, 11, 0.3)"
+                              backgroundColor: "var(--bg-secondary)",
+                              border: "1px solid var(--border-color)",
                             }}>
-                              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                              </svg>
-                            </div>
-                            <span style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                              Catatan & Umpan Balik Guru
-                            </span>
-                          </div>
-                          
-                          <p style={{ 
-                            fontSize: "1.05rem", 
-                            color: "var(--text-primary)", 
-                            fontWeight: "600", 
-                            fontStyle: "italic", 
-                            margin: 0, 
-                            lineHeight: "1.6",
-                            paddingLeft: "2px",
-                            position: "relative",
-                            zIndex: 1
-                          }}>
-                            "{res.siswa.catatan}"
-                          </p>
-                        </div>
-                      )}
-
-
-                      {/* Attendance Recap Card */}
-                      {res.rekapPresensi && res.rekapPresensi.totalPertemuan > 0 && (
-                        <div 
-                          className="glass-card animate-fade-in" 
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => setIsPresensiOpen(true)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setIsPresensiOpen(true);
-                            }
-                          }}
-                          style={{ 
-                            padding: "20px", 
-                            borderRadius: "var(--radius-md)", 
-                            border: "1px solid var(--border-color)", 
-                            backgroundColor: "var(--bg-secondary)", 
-                            marginBottom: "16px",
-                            boxShadow: "var(--shadow-sm)",
-                            cursor: "pointer",
-                            transition: "var(--transition)"
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.borderColor = "var(--primary)";
-                            e.currentTarget.style.boxShadow = "var(--shadow-md)";
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.borderColor = "var(--border-color)";
-                            e.currentTarget.style.boxShadow = "var(--shadow-sm)";
-                          }}
-                          title="Klik untuk melihat rincian tanggal, materi, dan status presensi per pertemuan"
-                        >
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px", flexWrap: "wrap", gap: "8px" }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                              <span style={{ fontSize: "1.2rem" }}>📊</span>
-                              <h5 style={{ fontSize: "0.95rem", fontWeight: "800", color: "var(--text-primary)", margin: 0, fontFamily: "var(--font-heading)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                                Rekapan Presensi & Kehadiran
-                              </h5>
-                            </div>
-                            <div style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "6px",
-                              fontSize: "0.78rem",
-                              fontWeight: "700",
-                              color: "var(--primary)",
-                              backgroundColor: "var(--primary-glow)",
-                              border: "1px solid rgba(59, 130, 246, 0.25)",
-                              padding: "4px 12px",
-                              borderRadius: "999px",
-                              boxShadow: "0 1px 3px rgba(0,0,0,0.04)"
-                            }}>
-                              <span>📅 Rincian Pertemuan</span>
-                              <span style={{ fontSize: "0.85rem" }}>➔</span>
-                            </div>
-                          </div>
-
-                          <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
-                            {/* Left Side: Large Percentage Circle */}
-                            <div style={{ display: "flex", alignItems: "center", gap: "16px", minWidth: "220px", flex: 1 }}>
-                              <div 
-                                style={{ 
-                                  width: "64px", 
-                                  height: "64px", 
-                                  borderRadius: "50%", 
-                                  background: "var(--success-glow)", 
-                                  border: "2px solid var(--success)",
-                                  display: "flex", 
-                                  flexDirection: "column",
-                                  alignItems: "center", 
-                                  justifyContent: "center",
-                                  flexShrink: 0
-                                }}
-                              >
-                                <span style={{ fontSize: "1.15rem", fontWeight: "800", color: "var(--success)", lineHeight: 1 }}>
-                                  {res.rekapPresensi.persentase}%
+                              <span style={{ fontSize: "0.9rem", fontWeight: "800", color: "var(--text-primary)" }}>
+                                {res.siswa.nama}
+                              </span>
+                              <span style={{ fontSize: "0.76rem", fontFamily: "monospace", color: "var(--text-secondary)", fontWeight: "600" }}>
+                                NISN: {res.siswa.nisn}
+                              </span>
+                              {!res.isLengkap && (
+                                <span style={{ fontSize: "0.7rem", fontWeight: "700", color: "#d97706", marginTop: "2px" }}>
+                                  ⚠️ Bobot kelas {res.totalBobotTerisi ?? 0}% (belum 100%)
                                 </span>
-                              </div>
-                              <div style={{ flex: 1 }}>
-                                <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase" }}>Kehadiran Siswa</span>
-                                <div style={{ width: "100%", height: "6px", backgroundColor: "var(--bg-tertiary)", borderRadius: "99px", overflow: "hidden", marginTop: "4px", marginBottom: "4px" }}>
-                                  <div style={{ width: `${res.rekapPresensi.persentase}%`, height: "100%", backgroundColor: "var(--success)", borderRadius: "99px" }} />
-                                </div>
-                                <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)", fontWeight: "600" }}>
-                                  Hadir {res.rekapPresensi.summary.H} dari {res.rekapPresensi.totalPertemuan} pertemuan
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Right Side: Grid of Details */}
-                            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", flex: 1.2 }}>
-                              <div style={{ flex: 1, minWidth: "60px", background: "var(--bg-tertiary)", padding: "10px", borderRadius: "8px", textAlign: "center", border: "1px solid var(--border-color)" }}>
-                                <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase" }}>Izin</div>
-                                <div style={{ fontSize: "1.1rem", fontWeight: "800", color: "var(--warning)", marginTop: "2px" }}>{res.rekapPresensi.summary.I || 0}</div>
-                              </div>
-                              <div style={{ flex: 1, minWidth: "60px", background: "var(--bg-tertiary)", padding: "10px", borderRadius: "8px", textAlign: "center", border: "1px solid var(--border-color)" }}>
-                                <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase" }}>Sakit</div>
-                                <div style={{ fontSize: "1.1rem", fontWeight: "800", color: "#3b82f6", marginTop: "2px" }}>{res.rekapPresensi.summary.S || 0}</div>
-                              </div>
-                              {res.rekapPresensi.summary.D > 0 && (
-                                <div style={{ flex: 1, minWidth: "60px", background: "var(--bg-tertiary)", padding: "10px", borderRadius: "8px", textAlign: "center", border: "1px solid var(--border-color)" }}>
-                                  <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase" }}>Dispen</div>
-                                  <div style={{ fontSize: "1.1rem", fontWeight: "800", color: "#8b5cf6", marginTop: "2px" }}>{res.rekapPresensi.summary.D}</div>
-                                </div>
                               )}
-                              <div style={{ flex: 1, minWidth: "60px", background: "var(--bg-tertiary)", padding: "10px", borderRadius: "8px", textAlign: "center", border: "1px solid var(--border-color)" }}>
-                                <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase" }}>Alfa</div>
-                                <div style={{ fontSize: "1.1rem", fontWeight: "800", color: "var(--danger)", marginTop: "2px" }}>{res.rekapPresensi.summary.A || 0}</div>
-                              </div>
                             </div>
                           </div>
 
-                          {/* Interactive Footer Cue */}
+                          {/* ZONA 2: Unified Academic Summary Grid */}
                           <div style={{
-                            marginTop: "14px",
-                            paddingTop: "10px",
-                            borderTop: "1px dashed var(--border-color)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            fontSize: "0.78rem",
-                            color: "var(--text-secondary)",
-                            flexWrap: "wrap",
-                            gap: "6px"
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
+                            gap: "10px",
+                            marginBottom: "20px",
                           }}>
-                            <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                              <span>🔍</span>
-                              <span>Klik kartu ini untuk melihat rincian tanggal, materi, & status kehadiran</span>
-                            </span>
-                            <span style={{ fontWeight: "700", color: "var(--primary)", display: "flex", alignItems: "center", gap: "4px" }}>
-                              Buka Rincian ➔
-                            </span>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Banner Peringatan Catatan Khusus dari Guru */}
-                      {(() => {
-                        const notesCount = (res.detailNilai || []).reduce((acc, col) => {
-                          let count = col.catatan ? 1 : 0;
-                          if (col.isGroup && col.subDetail) {
-                            count += col.subDetail.filter(s => s.catatan).length;
-                          }
-                          return acc + count;
-                        }, 0);
-
-                        if (notesCount === 0) return null;
-
-                        return (
-                          <div style={{
-                            marginBottom: "16px",
-                            padding: "12px 16px",
-                            backgroundColor: "rgba(245, 158, 11, 0.1)",
-                            border: "1.5px solid rgba(245, 158, 11, 0.35)",
-                            borderRadius: "var(--radius-md, 8px)",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "12px"
-                          }}>
-                            <span style={{ fontSize: "1.5rem" }}>📢</span>
-                            <div style={{ flex: 1 }}>
-                              <div style={{ fontWeight: "700", color: "#d97706", fontSize: "0.92rem", display: "flex", alignItems: "center", gap: "6px" }}>
-                                <span>Pesan & Catatan Guru Ditemukan ({notesCount})</span>
-                                <span style={{ fontSize: "0.68rem", backgroundColor: "#f59e0b", color: "#ffffff", padding: "1px 6px", borderRadius: "10px", fontWeight: "800" }}>PENTING</span>
-                              </div>
-                              <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                                Guru memberikan keterangan khusus pada nilai Anda. Perhatikan rincian beraksen 💬 pada tabel nilai di bawah ini.
-                              </div>
+                            {/* Tile 1: Nilai Akhir / Status Rilis */}
+                            <div style={{
+                              backgroundColor: "var(--bg-secondary)",
+                              border: "1px solid var(--border-color)",
+                              borderRadius: "10px",
+                              padding: "14px 16px",
+                              display: "flex",
+                              flexDirection: "column",
+                              justifyContent: "space-between",
+                              gap: "6px",
+                            }}>
+                              <span style={{ fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-muted)" }}>
+                                {res.isNilaiAkhirGenerated ? "Nilai Akhir Resmi" : "Status Nilai Akhir"}
+                              </span>
+                              {res.isNilaiAkhirGenerated ? (
+                                <>
+                                  <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                                    <span style={{ fontSize: "2rem", fontWeight: "800", color: "var(--text-primary)", lineHeight: 1 }}>
+                                      {res.nilaiAkhir}
+                                    </span>
+                                    <span style={{
+                                      fontSize: "0.72rem",
+                                      fontWeight: "700",
+                                      padding: "2px 8px",
+                                      borderRadius: "999px",
+                                      backgroundColor: isFinalTuntas ? "rgba(16, 185, 129, 0.12)" : "rgba(239, 68, 68, 0.12)",
+                                      color: isFinalTuntas ? "#059669" : "#dc2626",
+                                      border: `1px solid ${isFinalTuntas ? "rgba(16, 185, 129, 0.3)" : "rgba(239, 68, 68, 0.3)"}`,
+                                    }}>
+                                      {isFinalTuntas ? "Tuntas KKM" : "Di Bawah KKM"}
+                                    </span>
+                                  </div>
+                                  <div style={{ width: "100%", height: "5px", backgroundColor: "var(--border-color)", borderRadius: "99px", overflow: "hidden", marginTop: "2px" }}>
+                                    <div style={{
+                                      width: `${Math.min(Number(res.nilaiAkhir) || 0, 100)}%`,
+                                      height: "100%",
+                                      backgroundColor: isFinalTuntas ? "var(--success)" : "var(--danger)",
+                                      borderRadius: "99px",
+                                    }} />
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <div style={{ fontSize: "0.95rem", fontWeight: "700", color: "#d97706" }}>
+                                    🔒 Belum Dirilis Guru
+                                  </div>
+                                  <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+                                    {res.jumlahAspekTerisi || 0} dari {res.totalAspekCount || res.detailNilai?.length || 0} komponen dinilai
+                                  </span>
+                                </>
+                              )}
                             </div>
-                          </div>
-                        );
-                      })()}
 
-                      {/* Detailed Grades Table */}
-                      <h5 style={{ fontSize: "1.1rem", fontWeight: "600", marginBottom: "12px", fontFamily: "var(--font-heading)" }}>Rincian Komponen Nilai</h5>
-                      
-                      <div className="table-container" style={{ marginTop: 0 }}>
-                        <table className="premium-table">
-                          <thead>
-                            <tr>
-                              <th>Komponen Nilai</th>
-                              <th style={{ textAlign: "right", paddingRight: "16px", width: "160px" }}>Nilai</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {res.detailNilai.map((col) => {
-                              // Sub-komponen otomatis terbuka (maximize) secara default
-                              const isExpanded = expandedGroups[col.kolomId] !== false;
+                            {/* Tile 2: Predikat (hanya jika Nilai Akhir dirilis) */}
+                            {res.isNilaiAkhirGenerated && (
+                              <div style={{
+                                backgroundColor: "var(--bg-secondary)",
+                                border: "1px solid var(--border-color)",
+                                borderRadius: "10px",
+                                padding: "14px 16px",
+                                display: "flex",
+                                flexDirection: "column",
+                                justifyContent: "space-between",
+                                gap: "6px",
+                              }}>
+                                <span style={{ fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-muted)" }}>
+                                  Predikat Capaian
+                                </span>
+                                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                  <span style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    minWidth: "42px",
+                                    height: "42px",
+                                    padding: "0 10px",
+                                    borderRadius: "10px",
+                                    fontSize: "1.4rem",
+                                    fontWeight: "800",
+                                    backgroundColor: predStyle.bg,
+                                    color: predStyle.color,
+                                    border: `1.5px solid ${predStyle.border}`,
+                                  }}>
+                                    {res.predikat}
+                                  </span>
+                                  <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.35 }}>
+                                    Batas KKM kelas: <strong>{res.kkm}</strong>
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Tile 3: Kehadiran (jika ada presensi) */}
+                            {res.rekapPresensi && res.rekapPresensi.totalPertemuan > 0 && (
+                              <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => setIsPresensiOpen(true)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    setIsPresensiOpen(true);
+                                  }
+                                }}
+                                title="Klik untuk melihat rincian tanggal dan materi per pertemuan"
+                                style={{
+                                  backgroundColor: "var(--bg-secondary)",
+                                  border: "1px solid var(--border-color)",
+                                  borderRadius: "10px",
+                                  padding: "14px 16px",
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  justifyContent: "space-between",
+                                  gap: "6px",
+                                  cursor: "pointer",
+                                  transition: "var(--transition)",
+                                }}
+                                onMouseEnter={(e) => { e.currentTarget.style.borderColor = "var(--primary)"; }}
+                                onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border-color)"; }}
+                              >
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
+                                  <span style={{ fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-muted)" }}>
+                                    Kehadiran
+                                  </span>
+                                  <span style={{ fontSize: "0.74rem", fontWeight: "700", color: "var(--primary)" }}>
+                                    Rincian →
+                                  </span>
+                                </div>
+                                <div style={{ fontSize: "1.65rem", fontWeight: "800", color: "var(--success)", lineHeight: 1.1 }}>
+                                  {res.rekapPresensi.persentase}%
+                                </div>
+                                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                                  <span>Hadir {res.rekapPresensi.summary.H}/{res.rekapPresensi.totalPertemuan}</span>
+                                  {(res.rekapPresensi.summary.I > 0 || res.rekapPresensi.summary.S > 0 || res.rekapPresensi.summary.D > 0 || res.rekapPresensi.summary.A > 0) && (
+                                    <span style={{ color: "var(--text-muted)" }}>
+                                      • {[
+                                        res.rekapPresensi.summary.I > 0 ? `I:${res.rekapPresensi.summary.I}` : null,
+                                        res.rekapPresensi.summary.S > 0 ? `S:${res.rekapPresensi.summary.S}` : null,
+                                        res.rekapPresensi.summary.D > 0 ? `D:${res.rekapPresensi.summary.D}` : null,
+                                        res.rekapPresensi.summary.A > 0 ? `A:${res.rekapPresensi.summary.A}` : null,
+                                      ].filter(Boolean).join(" ")}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Tile 4: Keaktifan Bintang (jika fitur aktif) */}
+                            {res.skema?.enableBonusStars && (() => {
+                              const starWeight = getBonusStarWeight(res.skema);
+                              const addToFinal = res.skema?.bonusStarsAddToFinal !== false;
+                              const bonusPoints = res.bonusPoints !== undefined ? res.bonusPoints : Number(((res.bonusStars || 0) * starWeight).toFixed(2));
                               return (
-                              <Fragment key={col.kolomId}>
-                                {/* Baris komponen utama / grup */}
-                                <tr 
-                                  style={col.isGroup ? { backgroundColor: "rgba(59,130,246,0.06)", borderBottom: isExpanded ? "none" : "1px solid var(--border-color)", cursor: "pointer", transition: "background-color 0.2s" } : col.isPresensi ? { backgroundColor: "rgba(16,185,129,0.06)" } : {}} 
-                                  onClick={() => { 
-                                    if (col.isGroup) {
-                                      setExpandedGroups(prev => ({ ...prev, [col.kolomId]: prev[col.kolomId] === false ? true : false }));
-                                    }
-                                  }}
-                                >
-                                  <td style={{ verticalAlign: "middle" }}>
-                                    <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-                                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                                        {col.isGroup && (
-                                          <span style={{
-                                            fontSize: "0.7rem",
-                                            backgroundColor: "rgba(59, 130, 246, 0.12)",
-                                            color: "var(--primary)",
-                                            border: "1px solid rgba(59, 130, 246, 0.3)",
-                                            padding: "2px 8px",
-                                            borderRadius: "6px",
-                                            fontWeight: "700",
-                                            display: "inline-flex",
-                                            alignItems: "center",
-                                            gap: "4px"
-                                          }}>
-                                            📂 {col.subDetail?.length || 0} Sub-Nilai
-                                          </span>
-                                        )}
-                                        {col.isPresensi && (
-                                          <span style={{
-                                            fontSize: "0.7rem",
-                                            backgroundColor: "rgba(16, 185, 129, 0.12)",
-                                            color: "var(--success)",
-                                            border: "1px solid rgba(16, 185, 129, 0.3)",
-                                            padding: "2px 8px",
-                                            borderRadius: "6px",
-                                            fontWeight: "700",
-                                            display: "inline-flex",
-                                            alignItems: "center",
-                                            gap: "4px"
-                                          }}>
-                                            📅 PRESENSI
-                                          </span>
-                                        )}
-                                        <span style={{ fontWeight: col.isGroup ? "800" : "600", fontSize: "0.95rem", color: "var(--text-primary)" }}>
-                                          {col.namaKolom}
-                                        </span>
-                                        {col.isGroup && (
-                                          <span style={{
-                                            fontSize: "0.72rem",
-                                            color: "var(--text-muted)",
-                                            marginLeft: "auto",
-                                            display: "inline-flex",
-                                            alignItems: "center",
-                                            gap: "4px"
-                                          }}>
-                                            <span>{isExpanded ? "Sembunyikan" : "Buka Rincian"}</span>
-                                            <span style={{ transform: isExpanded ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.25s ease", display: "inline-block" }}>▼</span>
-                                          </span>
-                                        )}
-                                      </div>
-                                      {col.isGroup && (
-                                        <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", fontStyle: "italic", paddingLeft: "2px" }}>
-                                          ↳ Lihat {col.subDetail?.length || 0} sub-komponen di bawah
-                                        </div>
-                                      )}
-                                      {col.catatan && (
-                                        <div style={{
-                                          marginTop: "4px",
-                                          padding: "4px 10px",
-                                          backgroundColor: "rgba(245, 158, 11, 0.12)",
-                                          borderLeft: "3px solid #f59e0b",
-                                          borderRadius: "4px",
-                                          fontSize: "0.8rem",
-                                          color: "var(--text-primary)",
-                                          display: "inline-flex",
-                                          alignItems: "center",
-                                          gap: "6px",
-                                          width: "fit-content"
-                                        }}>
-                                          <span>💬</span>
-                                          <strong style={{ color: "#d97706" }}>Catatan Guru:</strong>
-                                          <span>{col.catatan}</span>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </td>
-                                  <td style={{ textAlign: "right", verticalAlign: "middle", whiteSpace: "nowrap" }}>
-                                    <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: "8px" }}>
-                                      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-                                        <span style={{
-                                          fontWeight: "800",
-                                          fontSize: "1.05rem",
-                                          color: col.isMayoritasSudah
-                                            ? "var(--warning, #d97706)"
-                                            : col.nilaiAsli === null || col.nilaiAsli === "" || col.nilaiAsli === "-"
-                                              ? "var(--text-muted)"
-                                              : col.nilaiAsli === "Tuntas" || (typeof col.nilaiAsli === 'number' && col.nilaiAsli >= res.kkm)
-                                                ? "var(--success)"
-                                                : col.nilaiAsli === "Belum Tuntas" || (typeof col.nilaiAsli === 'number' && col.nilaiAsli < res.kkm)
-                                                  ? "var(--danger)"
-                                                  : "var(--text-primary)"
-                                        }}>
-                                          {col.isMayoritasSudah ? (
-                                            <span title="Mayoritas siswa di kelas sudah memiliki nilai untuk komponen ini" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                                              Kosong ⚠️
-                                            </span>
-                                          ) : (
-                                            col.nilaiAsli === null || col.nilaiAsli === "" || col.nilaiAsli === "-" ? "Belum Diisi" : col.nilaiAsli
-                                          )}
-                                        </span>
-                                        {col.isGroup && col.nilaiAsli !== null && col.nilaiAsli !== "-" && (
-                                          <span style={{
-                                            fontSize: "0.66rem",
-                                            color: "var(--primary)",
-                                            fontWeight: "700",
-                                            backgroundColor: "rgba(59, 130, 246, 0.1)",
-                                            padding: "1px 6px",
-                                            borderRadius: "4px",
-                                            marginTop: "2px"
-                                          }}>
-                                            Rata-rata Sub
-                                          </span>
-                                        )}
-                                        {col.isPresensi && col.nilaiAsli !== null && col.nilaiAsli !== "-" && (
-                                          <span style={{ fontSize: "0.66rem", color: "var(--success)", fontWeight: "700", backgroundColor: "rgba(16, 185, 129, 0.1)", padding: "1px 6px", borderRadius: "4px", marginTop: "2px" }}>
-                                            Presensi
-                                          </span>
-                                        )}
-                                      </div>
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setInfoModalItem(col);
-                                        }}
-                                        style={{
-                                          width: "24px",
-                                          height: "24px",
-                                          minWidth: "24px",
-                                          borderRadius: "50%",
-                                          border: "1px solid var(--border-color)",
-                                          backgroundColor: "var(--bg-tertiary)",
-                                          color: "var(--text-secondary)",
-                                          display: "inline-flex",
-                                          alignItems: "center",
-                                          justifyContent: "center",
-                                          fontSize: "0.8rem",
-                                          fontWeight: "800",
-                                          cursor: "pointer",
-                                          transition: "all 0.2s ease",
-                                          padding: 0,
-                                          lineHeight: 1
-                                        }}
-                                        onMouseEnter={(e) => {
-                                          e.currentTarget.style.color = "var(--primary)";
-                                          e.currentTarget.style.borderColor = "var(--primary)";
-                                          e.currentTarget.style.backgroundColor = "var(--primary-glow)";
-                                          e.currentTarget.style.transform = "scale(1.1)";
-                                        }}
-                                        onMouseLeave={(e) => {
-                                          e.currentTarget.style.color = "var(--text-secondary)";
-                                          e.currentTarget.style.borderColor = "var(--border-color)";
-                                          e.currentTarget.style.backgroundColor = "var(--bg-tertiary)";
-                                          e.currentTarget.style.transform = "scale(1)";
-                                        }}
-                                        title="Klik untuk info bobot & penjelasan nilai"
-                                        aria-label="Info Komponen"
-                                      >
-                                        !
-                                      </button>
-                                    </div>
-                                  </td>
+                                <div style={{
+                                  backgroundColor: "var(--bg-secondary)",
+                                  border: "1px solid var(--border-color)",
+                                  borderRadius: "10px",
+                                  padding: "14px 16px",
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  justifyContent: "space-between",
+                                  gap: "6px",
+                                }}>
+                                  <span style={{ fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-muted)" }}>
+                                    Keaktifan Kelas
+                                  </span>
+                                  <div style={{ fontSize: "1.55rem", fontWeight: "800", color: res.bonusStars > 0 ? "#d97706" : "var(--text-muted)", lineHeight: 1.1 }}>
+                                    {res.bonusStars > 0
+                                      ? (addToFinal ? `+${bonusPoints} Poin` : `${res.bonusStars} ⭐`)
+                                      : "0 ⭐"}
+                                  </div>
+                                  <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+                                    {res.bonusStars > 0
+                                      ? `${res.bonusStars} ⭐ (1⭐ = +${starWeight}) • ${addToFinal ? "Masuk Nilai Akhir" : "Apresiasi"}`
+                                      : "Belum ada poin keaktifan"}
+                                  </span>
+                                </div>
+                              );
+                            })()}
+                          </div>
+
+                          {/* ZONA 3: Detailed Grades Table */}
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "10px" }}>
+                            <h5 style={{ fontSize: "1rem", fontWeight: "700", margin: 0, fontFamily: "var(--font-heading)", color: "var(--text-primary)" }}>
+                              Rincian Komponen Nilai
+                            </h5>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                              {notesCount > 0 && (
+                                <span style={{
+                                  fontSize: "0.72rem",
+                                  fontWeight: "700",
+                                  padding: "2px 8px",
+                                  borderRadius: "999px",
+                                  backgroundColor: "rgba(245, 158, 11, 0.12)",
+                                  color: "#b45309",
+                                  border: "1px solid rgba(245, 158, 11, 0.3)",
+                                }}>
+                                  💬 {notesCount} catatan guru
+                                </span>
+                              )}
+                              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: "600" }}>
+                                KKM: {res.kkm}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="table-container" style={{ marginTop: 0 }}>
+                            <table className="premium-table">
+                              <thead>
+                                <tr>
+                                  <th>Komponen Penilaian</th>
+                                  <th style={{ textAlign: "right", paddingRight: "14px", width: "165px" }}>Nilai</th>
                                 </tr>
-
-                                {/* Baris sub-komponen (indent, hanya jika isGroup) */}
-                                {col.isGroup && isExpanded && col.subDetail?.map((sub, idx) => {
-                                  const isLast = idx === col.subDetail.length - 1;
+                              </thead>
+                              <tbody>
+                                {res.detailNilai.map((col) => {
+                                  const isExpanded = expandedGroups[col.kolomId] !== false;
+                                  const colTone = getScoreTone(col.nilaiAsli, col.isMayoritasSudah);
                                   return (
-                                  <tr key={sub.subId} style={{ backgroundColor: "rgba(59,130,246,0.02)", transition: "all 0.3s ease" }} className="animate-fade-in">
-                                    <td style={{ position: "relative", paddingLeft: "3.2rem", fontSize: "0.88rem", color: "var(--text-secondary)", fontWeight: "600", borderBottom: isLast ? "1px solid var(--border-color)" : "none", verticalAlign: "middle" }}>
-                                      {/* Garis vertikal pohon */}
-                                      <div style={{ position: "absolute", left: "1.5rem", top: "-1px", bottom: isLast ? "50%" : "-1px", borderLeft: "2px solid rgba(59,130,246,0.3)" }}></div>
-                                      {/* Garis horizontal pohon */}
-                                      <div style={{ position: "absolute", left: "1.5rem", top: "50%", width: "1rem", borderTop: "2px solid rgba(59,130,246,0.3)" }}></div>
-                                      
-                                      {/* Ikon dot kecil */}
-                                      <div style={{ position: "absolute", left: "2.3rem", top: "50%", transform: "translateY(-50%)", width: "6px", height: "6px", borderRadius: "50%", backgroundColor: "var(--primary)", opacity: 0.8 }}></div>
-
-                                      <div style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: "column", gap: "2px" }}>
-                                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                                          <span>{sub.nama}</span>
-                                        </div>
-                                        {sub.catatan && (
-                                          <div style={{
-                                            padding: "2px 8px",
-                                            backgroundColor: "rgba(245, 158, 11, 0.12)",
-                                            borderLeft: "3px solid #f59e0b",
-                                            borderRadius: "4px",
-                                            fontSize: "0.78rem",
-                                            color: "var(--text-primary)",
-                                            display: "inline-flex",
-                                            alignItems: "center",
-                                            gap: "4px",
-                                            width: "fit-content"
-                                          }}>
-                                            <span>💬</span>
-                                            <strong style={{ color: "#d97706" }}>Catatan:</strong>
-                                            <span>{sub.catatan}</span>
-                                          </div>
-                                        )}
-                                      </div>
-                                    </td>
-                                    <td style={{ textAlign: "right", verticalAlign: "middle", whiteSpace: "nowrap", borderBottom: isLast ? "1px solid var(--border-color)" : "none" }}>
-                                      <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: "8px" }}>
-                                        <span style={{
-                                          fontWeight: "700",
-                                          fontSize: "0.92rem",
-                                          color: sub.isMayoritasSudah
-                                            ? "var(--warning, #d97706)"
-                                            : sub.nilaiAsli === null
-                                              ? "var(--text-muted)"
-                                              : sub.nilaiAsli >= res.kkm
-                                                ? "var(--success)"
-                                                : "var(--danger)"
-                                        }}>
-                                          {sub.isMayoritasSudah ? (
-                                            <span title="Mayoritas siswa di kelas sudah memiliki nilai untuk sub-komponen ini" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                                              Kosong ⚠️
+                                  <Fragment key={col.kolomId}>
+                                    {/* Baris komponen utama / grup */}
+                                    <tr
+                                      style={col.isGroup ? { backgroundColor: "rgba(59,130,246,0.04)", borderBottom: isExpanded ? "none" : "1px solid var(--border-color)", cursor: "pointer", transition: "background-color 0.2s" } : {}}
+                                      onClick={() => {
+                                        if (col.isGroup) {
+                                          setExpandedGroups(prev => ({ ...prev, [col.kolomId]: prev[col.kolomId] === false ? true : false }));
+                                        }
+                                      }}
+                                    >
+                                      <td style={{ verticalAlign: "middle" }}>
+                                        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                            <span style={{ fontWeight: col.isGroup ? "700" : "600", fontSize: "0.94rem", color: "var(--text-primary)" }}>
+                                              {col.namaKolom}
                                             </span>
-                                          ) : (
-                                            sub.nilaiAsli === null ? "Belum Diisi" : sub.nilaiAsli
+                                            {col.bobot !== undefined && col.bobot !== null && (
+                                              <span style={{
+                                                fontSize: "0.68rem",
+                                                fontWeight: "700",
+                                                color: "var(--text-secondary)",
+                                                backgroundColor: "var(--bg-tertiary)",
+                                                border: "1px solid var(--border-color)",
+                                                padding: "1px 6px",
+                                                borderRadius: "4px",
+                                              }}>
+                                                Bobot {col.bobot}%
+                                              </span>
+                                            )}
+                                            {col.isGroup && (
+                                              <span style={{
+                                                fontSize: "0.68rem",
+                                                color: "var(--primary)",
+                                                backgroundColor: "rgba(59, 130, 246, 0.1)",
+                                                padding: "1px 6px",
+                                                borderRadius: "4px",
+                                                fontWeight: "700",
+                                              }}>
+                                                Grup • {col.subDetail?.length || 0} item
+                                              </span>
+                                            )}
+                                            {col.isPresensi && (
+                                              <span style={{
+                                                fontSize: "0.68rem",
+                                                color: "var(--success)",
+                                                backgroundColor: "rgba(16, 185, 129, 0.1)",
+                                                padding: "1px 6px",
+                                                borderRadius: "4px",
+                                                fontWeight: "700",
+                                              }}>
+                                                Presensi
+                                              </span>
+                                            )}
+                                            {col.isGroup && (
+                                              <span style={{
+                                                fontSize: "0.72rem",
+                                                color: "var(--text-muted)",
+                                                marginLeft: "auto",
+                                                display: "inline-flex",
+                                                alignItems: "center",
+                                                gap: "4px",
+                                              }}>
+                                                <span style={{ transform: isExpanded ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", display: "inline-block" }}>▼</span>
+                                              </span>
+                                            )}
+                                          </div>
+                                          {col.catatan && (
+                                            <div style={{
+                                              padding: "4px 10px",
+                                              backgroundColor: "rgba(245, 158, 11, 0.08)",
+                                              borderLeft: "2.5px solid #d97706",
+                                              borderRadius: "4px",
+                                              fontSize: "0.78rem",
+                                              color: "var(--text-primary)",
+                                              width: "fit-content",
+                                            }}>
+                                              💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {col.catatan}
+                                            </div>
                                           )}
-                                        </span>
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setInfoModalItem({
-                                              ...sub,
-                                              namaKolom: sub.nama,
-                                              isSub: true,
-                                              parentName: col.namaKolom,
-                                              parentBobot: col.bobot
-                                            });
-                                          }}
-                                          style={{
-                                            width: "22px",
-                                            height: "22px",
-                                            minWidth: "22px",
-                                            borderRadius: "50%",
-                                            border: "1px solid var(--border-color)",
-                                            backgroundColor: "var(--bg-tertiary)",
-                                            color: "var(--text-muted)",
-                                            display: "inline-flex",
-                                            alignItems: "center",
-                                            justifyContent: "center",
-                                            fontSize: "0.75rem",
-                                            fontWeight: "800",
-                                            cursor: "pointer",
-                                            transition: "all 0.2s ease",
-                                            padding: 0,
-                                            lineHeight: 1
-                                          }}
-                                          onMouseEnter={(e) => {
-                                            e.currentTarget.style.color = "var(--primary)";
-                                            e.currentTarget.style.borderColor = "var(--primary)";
-                                            e.currentTarget.style.backgroundColor = "var(--primary-glow)";
-                                            e.currentTarget.style.transform = "scale(1.1)";
-                                          }}
-                                          onMouseLeave={(e) => {
-                                            e.currentTarget.style.color = "var(--text-muted)";
-                                            e.currentTarget.style.borderColor = "var(--border-color)";
-                                            e.currentTarget.style.backgroundColor = "var(--bg-tertiary)";
-                                            e.currentTarget.style.transform = "scale(1)";
-                                          }}
-                                          title={`Klik info sub-komponen: ${sub.nama}`}
-                                          aria-label="Info Sub-Komponen"
-                                        >
-                                          !
-                                        </button>
-                                      </div>
-                                    </td>
-                                  </tr>
-                                )})}
-                              </Fragment>
-                            );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
+                                        </div>
+                                      </td>
+                                      <td style={{ textAlign: "right", verticalAlign: "middle", whiteSpace: "nowrap" }}>
+                                        <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: "8px" }}>
+                                          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px" }}>
+                                            <span style={{ fontWeight: "800", fontSize: "1.02rem", color: colTone.color }}>
+                                              {col.isMayoritasSudah ? (
+                                                <span title="Mayoritas siswa di kelas sudah memiliki nilai untuk komponen ini" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                                  Kosong ⚠️
+                                                </span>
+                                              ) : (
+                                                col.nilaiAsli === null || col.nilaiAsli === "" || col.nilaiAsli === "-" ? "Belum Diisi" : col.nilaiAsli
+                                              )}
+                                            </span>
+                                            {colTone.label && !col.remedial && !col.isMayoritasSudah && typeof col.nilaiAsli === "number" && (
+                                              <span style={{ fontSize: "0.66rem", fontWeight: "700", color: colTone.color, opacity: 0.9 }}>
+                                                {colTone.label}
+                                              </span>
+                                            )}
+                                            {col.remedial && (
+                                              <span
+                                                style={{
+                                                  fontSize: "0.66rem",
+                                                  color: col.remedial.status === "PENGAYAAN" ? "#059669" : "#7c3aed",
+                                                  fontWeight: "700",
+                                                  backgroundColor: col.remedial.status === "PENGAYAAN" ? "rgba(16, 185, 129, 0.12)" : "rgba(139, 92, 246, 0.12)",
+                                                  padding: "1px 6px",
+                                                  borderRadius: "4px",
+                                                }}
+                                                title={`${col.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Nilai murni ${col.remedial.nilaiAwal}, tes ${col.remedial.nilaiTes} → akhir ${col.remedial.nilaiAkhir}`}
+                                              >
+                                                {col.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"} ({col.remedial.nilaiAwal}→{col.remedial.nilaiAkhir})
+                                              </span>
+                                            )}
+                                          </div>
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setInfoModalItem(col);
+                                            }}
+                                            style={{
+                                              width: "24px",
+                                              height: "24px",
+                                              minWidth: "24px",
+                                              borderRadius: "50%",
+                                              border: "1px solid var(--border-color)",
+                                              backgroundColor: "var(--bg-tertiary)",
+                                              color: "var(--text-secondary)",
+                                              display: "inline-flex",
+                                              alignItems: "center",
+                                              justifyContent: "center",
+                                              fontSize: "0.78rem",
+                                              fontWeight: "800",
+                                              cursor: "pointer",
+                                              transition: "all 0.2s ease",
+                                              padding: 0,
+                                              lineHeight: 1,
+                                            }}
+                                            onMouseEnter={(e) => {
+                                              e.currentTarget.style.color = "var(--primary)";
+                                              e.currentTarget.style.borderColor = "var(--primary)";
+                                              e.currentTarget.style.backgroundColor = "var(--primary-glow)";
+                                            }}
+                                            onMouseLeave={(e) => {
+                                              e.currentTarget.style.color = "var(--text-secondary)";
+                                              e.currentTarget.style.borderColor = "var(--border-color)";
+                                              e.currentTarget.style.backgroundColor = "var(--bg-tertiary)";
+                                            }}
+                                            title="Klik untuk info bobot & penjelasan nilai"
+                                            aria-label="Info Komponen"
+                                          >
+                                            !
+                                          </button>
+                                        </div>
+                                      </td>
+                                    </tr>
 
-                      <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontStyle: "italic", textAlign: "right" }}>
-                        * Klik tombol (!) di sebelah nilai untuk melihat rincian bobot serta arti nilai 0 vs Belum Diisi. KKM kelulusan untuk kelas ini adalah {res.kkm}.
-                      </p>
+                                    {/* Baris sub-komponen (indent rapi & lega untuk mobile) */}
+                                    {col.isGroup && isExpanded && col.subDetail?.map((sub, idx) => {
+                                      const isLast = idx === col.subDetail.length - 1;
+                                      const subTone = getScoreTone(sub.nilaiAsli, sub.isMayoritasSudah);
+                                      return (
+                                      <tr key={sub.subId} style={{ backgroundColor: "rgba(59,130,246,0.015)" }} className="animate-fade-in">
+                                        <td style={{
+                                          paddingLeft: "1.6rem",
+                                          fontSize: "0.87rem",
+                                          color: "var(--text-secondary)",
+                                          fontWeight: "600",
+                                          borderBottom: isLast ? "1px solid var(--border-color)" : "none",
+                                          verticalAlign: "middle",
+                                          borderLeft: "2.5px solid rgba(59, 130, 246, 0.35)",
+                                        }}>
+                                          <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+                                            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                              <span>{sub.nama}</span>
+                                              {col.hitungMetode === "persentase" && sub.bobot !== null && sub.bobot !== undefined && (
+                                                <span style={{ fontSize: "0.66rem", color: "var(--text-muted)", fontWeight: "700", backgroundColor: "var(--bg-tertiary)", padding: "0 5px", borderRadius: "4px", border: "1px solid var(--border-color)" }}>
+                                                  {sub.bobot}%
+                                                </span>
+                                              )}
+                                            </div>
+                                            {sub.catatan && (
+                                              <div style={{
+                                                padding: "3px 8px",
+                                                backgroundColor: "rgba(245, 158, 11, 0.08)",
+                                                borderLeft: "2.5px solid #d97706",
+                                                borderRadius: "4px",
+                                                fontSize: "0.76rem",
+                                                color: "var(--text-primary)",
+                                                width: "fit-content",
+                                              }}>
+                                                💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {sub.catatan}
+                                              </div>
+                                            )}
+                                          </div>
+                                        </td>
+                                        <td style={{ textAlign: "right", verticalAlign: "middle", whiteSpace: "nowrap", borderBottom: isLast ? "1px solid var(--border-color)" : "none" }}>
+                                          <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: "8px" }}>
+                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px" }}>
+                                              <span style={{ fontWeight: "700", fontSize: "0.92rem", color: subTone.color }}>
+                                                {sub.isMayoritasSudah ? (
+                                                  <span title="Mayoritas siswa di kelas sudah memiliki nilai untuk sub-komponen ini" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                                    Kosong ⚠️
+                                                  </span>
+                                                ) : (
+                                                  sub.nilaiAsli === null ? "Belum Diisi" : sub.nilaiAsli
+                                                )}
+                                              </span>
+                                              {subTone.label && !sub.remedial && !sub.isMayoritasSudah && typeof sub.nilaiAsli === "number" && (
+                                                <span style={{ fontSize: "0.64rem", fontWeight: "700", color: subTone.color, opacity: 0.9 }}>
+                                                  {subTone.label}
+                                                </span>
+                                              )}
+                                              {sub.remedial && (
+                                                <span
+                                                  style={{
+                                                    fontSize: "0.64rem",
+                                                    color: sub.remedial.status === "PENGAYAAN" ? "#059669" : "#7c3aed",
+                                                    fontWeight: "700",
+                                                    backgroundColor: sub.remedial.status === "PENGAYAAN" ? "rgba(16, 185, 129, 0.12)" : "rgba(139, 92, 246, 0.12)",
+                                                    padding: "1px 6px",
+                                                    borderRadius: "4px",
+                                                  }}
+                                                  title={`${sub.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Nilai murni ${sub.remedial.nilaiAwal}, tes ${sub.remedial.nilaiTes} → akhir ${sub.remedial.nilaiAkhir}`}
+                                                >
+                                                  {sub.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"} ({sub.remedial.nilaiAwal}→{sub.remedial.nilaiAkhir})
+                                                </span>
+                                              )}
+                                            </div>
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                setInfoModalItem({
+                                                  ...sub,
+                                                  namaKolom: sub.nama,
+                                                  isSub: true,
+                                                  parentName: col.namaKolom,
+                                                  parentBobot: col.bobot
+                                                });
+                                              }}
+                                              style={{
+                                                width: "22px",
+                                                height: "22px",
+                                                minWidth: "22px",
+                                                borderRadius: "50%",
+                                                border: "1px solid var(--border-color)",
+                                                backgroundColor: "var(--bg-tertiary)",
+                                                color: "var(--text-muted)",
+                                                display: "inline-flex",
+                                                alignItems: "center",
+                                                justifyContent: "center",
+                                                fontSize: "0.75rem",
+                                                fontWeight: "800",
+                                                cursor: "pointer",
+                                                transition: "all 0.2s ease",
+                                                padding: 0,
+                                                lineHeight: 1,
+                                              }}
+                                              onMouseEnter={(e) => {
+                                                e.currentTarget.style.color = "var(--primary)";
+                                                e.currentTarget.style.borderColor = "var(--primary)";
+                                                e.currentTarget.style.backgroundColor = "var(--primary-glow)";
+                                              }}
+                                              onMouseLeave={(e) => {
+                                                e.currentTarget.style.color = "var(--text-muted)";
+                                                e.currentTarget.style.borderColor = "var(--border-color)";
+                                                e.currentTarget.style.backgroundColor = "var(--bg-tertiary)";
+                                              }}
+                                              title={`Klik info sub-komponen: ${sub.nama}`}
+                                              aria-label="Info Sub-Komponen"
+                                            >
+                                              !
+                                            </button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    )})}
+                                  </Fragment>
+                                );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
 
-                      {/* Watermark for Image Download */}
-                      <div className="watermark" style={{ textAlign: "center", color: "var(--text-muted)", fontSize: "0.75rem", marginTop: "24px", opacity: 0.6, fontWeight: "600", letterSpacing: "1px" }}>
-                        GENERATED BY CEKNILAI APP
-                      </div>
-                      </div> {/* End of no-print wrapper */}
+                          <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "10px", marginBottom: 0, textAlign: "right" }}>
+                            * Klik tombol (!) di sebelah nilai untuk rincian bobot &amp; keterangan. Batas ketuntasan (KKM): {res.kkm}.
+                          </p>
+
+                          {/* Catatan Guru Pengampu (Semi-formal di bawah tabel nilai) */}
+                          {res.siswa.catatan && (
+                            <div
+                              className="animate-fade-in"
+                              style={{
+                                marginTop: "16px",
+                                padding: "12px 16px",
+                                backgroundColor: "var(--bg-secondary)",
+                                border: "1px solid var(--border-color)",
+                                borderLeft: "4px solid #d97706",
+                                borderRadius: "8px",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "4px",
+                              }}
+                            >
+                              <span style={{ fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", letterSpacing: "0.05em", color: "#b45309" }}>
+                                Catatan Guru Pengampu
+                              </span>
+                              <p style={{ margin: 0, fontSize: "0.92rem", color: "var(--text-primary)", lineHeight: 1.55, fontWeight: "500" }}>
+                                &ldquo;{res.siswa.catatan}&rdquo;
+                              </p>
+                            </div>
+                          )}
+
+                          {/* Watermark for Image Download */}
+                          <div className="watermark" style={{ textAlign: "center", color: "var(--text-muted)", fontSize: "0.72rem", marginTop: "20px", opacity: 0.55, fontWeight: "600", letterSpacing: "1px" }}>
+                            CEKNILAI ACADEMIC PORTAL
+                          </div>
+                        </div> {/* End of no-print wrapper */}
 
                       {/* PORTRAIT KHS / RAPOR BAYANGAN PRINT-ONLY VIEW */}
                       {(() => {
@@ -2451,6 +2395,7 @@ function StudentPortalContent() {
 
                       </div>
                     </div>
+                    </Fragment>
                   );
                 })}
               </div>

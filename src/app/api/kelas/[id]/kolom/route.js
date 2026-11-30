@@ -4,6 +4,43 @@ import { getKelasById, updateKelas } from '@/lib/db';
 
 
 
+function cleanupDeletedColKeys(updatedNilai, colIds) {
+  let changed = false;
+  colIds.forEach((colId) => {
+    if (!colId) return;
+    if (updatedNilai[colId] !== undefined) {
+      delete updatedNilai[colId];
+      changed = true;
+    }
+    const remKey = `${colId}_remedial`;
+    if (updatedNilai[remKey] !== undefined) {
+      delete updatedNilai[remKey];
+      changed = true;
+    }
+    const noteKey = `${colId}_catatan`;
+    if (updatedNilai[noteKey] !== undefined) {
+      delete updatedNilai[noteKey];
+      changed = true;
+    }
+    const bonusKey = `${colId}_bonus`;
+    if (updatedNilai[bonusKey] !== undefined && colId !== '_kelas') {
+      const oldBonus = updatedNilai[bonusKey];
+      const oldPoin = Number(oldBonus?.poin) || 0;
+      if (oldPoin > 0) {
+        const existingKelasPoin = Number(updatedNilai._kelas_bonus?.poin) || 0;
+        updatedNilai._kelas_bonus = {
+          poin: existingKelasPoin + oldPoin,
+          catatan: oldBonus?.catatan || 'Apresiasi Bonus Keaktifan Kelas ⭐',
+          tanggal: oldBonus?.tanggal || new Date().toISOString().split('T')[0],
+        };
+      }
+      delete updatedNilai[bonusKey];
+      changed = true;
+    }
+  });
+  return changed;
+}
+
 export async function POST(request, { params }) {
   try {
     const username = await checkAuth();
@@ -182,29 +219,20 @@ export async function PATCH(request, { params }) {
         let updatedNilai = { ...(siswa.nilai || {}) };
         let changed = false;
 
-        // 1. Hapus nilai untuk kolom & sub-kolom yang didelete
+        // 1. Hapus nilai, catatan, remedial, & migrasikan bonus untuk kolom/sub-kolom yang didelete
+        const deletedIdsToClean = [];
         deletedColumns.forEach(col => {
           if (col.isGroup && col.subKolom) {
-            col.subKolom.forEach(sub => {
-              if (updatedNilai[sub.id] !== undefined) {
-                delete updatedNilai[sub.id];
-                changed = true;
-              }
-            });
+            col.subKolom.forEach(sub => deletedIdsToClean.push(sub.id));
           } else {
-            if (updatedNilai[col.id] !== undefined) {
-              delete updatedNilai[col.id];
-              changed = true;
-            }
+            deletedIdsToClean.push(col.id);
           }
         });
+        deletedIdsToClean.push(...deletedSubIds);
 
-        deletedSubIds.forEach(subId => {
-          if (updatedNilai[subId] !== undefined) {
-            delete updatedNilai[subId];
-            changed = true;
-          }
-        });
+        if (cleanupDeletedColKeys(updatedNilai, deletedIdsToClean)) {
+          changed = true;
+        }
 
         // 2. Inisialisasi nilai untuk kolom & sub-kolom baru
         cleanedKolom.forEach(col => {
@@ -285,16 +313,14 @@ export async function DELETE(request, { params }) {
       return NextResponse.json({ error: 'Kolom tidak ditemukan' }, { status: 404 });
     }
 
-    // Hapus data nilai kolom ini dari setiap siswa
+    // Hapus data nilai kolom ini, catatan, remedial, & migrasikan bonus ke _kelas_bonus
+    const deletedColIds =
+      deletedCol.isGroup && deletedCol.subKolom
+        ? deletedCol.subKolom.map(sub => sub.id)
+        : [kolomId];
     kelas.siswa.forEach(siswa => {
       if (siswa.nilai) {
-        if (deletedCol.isGroup && deletedCol.subKolom) {
-          deletedCol.subKolom.forEach(sub => {
-            delete siswa.nilai[sub.id];
-          });
-        } else {
-          delete siswa.nilai[kolomId];
-        }
+        cleanupDeletedColKeys(siswa.nilai, deletedColIds);
       }
     });
 

@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { X, Settings2, Sparkles, CheckCircle2, Info } from "lucide-react";
+import { X, Settings2, Sparkles, CheckCircle2, Info, RotateCcw } from "lucide-react";
 import { getRemedialConfig, computeRemedialOrPengayaanFinal } from "@/lib/remedial";
 
 const emptySubscribe = () => () => {};
@@ -45,12 +45,15 @@ export default function RemedialRulesModal({
   onClose,
   skemaPenilaian = {},
   isDisabled = false,
+  existingRemedialCount = 0,
+  onResetAll,
   onSave,
 }) {
   const mounted = useSyncExternalStore(emptySubscribe, getClientMounted, getServerMounted);
   const initialConfig = getRemedialConfig(skemaPenilaian);
 
   const [policy, setPolicy] = useState(initialConfig.remedialPolicy);
+  const [recalculateExisting, setRecalculateExisting] = useState(true);
 
   if (!isOpen || !mounted) return null;
 
@@ -81,9 +84,14 @@ export default function RemedialRulesModal({
 
   const selectedPolicyMeta = POLICY_OPTIONS.find((opt) => opt.id === policy) || POLICY_OPTIONS[0];
 
+  const policyChanged = policy !== initialConfig.remedialPolicy;
+
   const handleSave = () => {
     if (isDisabled) return;
-    onSave({ remedialPolicy: policy });
+    onSave(
+      { remedialPolicy: policy },
+      { recalculateExisting: policyChanged && existingRemedialCount > 0 && recalculateExisting }
+    );
     onClose();
   };
 
@@ -348,6 +356,35 @@ export default function RemedialRulesModal({
                 </div>
               ))}
             </div>
+
+            {existingRemedialCount > 0 && policyChanged && !isDisabled && (
+              <label
+                style={{
+                  marginTop: "4px",
+                  padding: "8px 10px",
+                  borderRadius: "8px",
+                  backgroundColor: "rgba(139, 92, 246, 0.08)",
+                  border: "1px solid rgba(139, 92, 246, 0.25)",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  fontSize: "0.74rem",
+                  fontWeight: "600",
+                  color: "var(--text-primary)",
+                  cursor: "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={recalculateExisting}
+                  onChange={(e) => setRecalculateExisting(e.target.checked)}
+                  style={{ width: "15px", height: "15px", accentColor: "#8b5cf6", cursor: "pointer" }}
+                />
+                <span>
+                  Hitung ulang otomatis <strong>{existingRemedialCount}</strong> nilai perbaikan yang sudah tersimpan sesuai rumus baru
+                </span>
+              </label>
+            )}
           </div>
         </div>
 
@@ -357,44 +394,77 @@ export default function RemedialRulesModal({
             padding: "12px 20px",
             borderTop: "1px solid var(--border-color, #e2e8f0)",
             display: "flex",
-            justifyContent: "flex-end",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
             gap: "8px",
             backgroundColor: "var(--bg-secondary, #ffffff)",
             flexShrink: 0,
           }}
         >
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              padding: "8px 16px",
-              borderRadius: "8px",
-              border: "1px solid var(--border-color, #cbd5e1)",
-              backgroundColor: "var(--bg-tertiary, #f1f5f9)",
-              color: "var(--text-primary)",
-              fontSize: "0.82rem",
-              fontWeight: "700",
-              cursor: "pointer",
-            }}
-          >
-            {isDisabled ? "Tutup" : "Batal"}
-          </button>
-          {!isDisabled && (
+          <div>
+            {existingRemedialCount > 0 && onResetAll && !isDisabled && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onResetAll();
+                }}
+                style={{
+                  padding: "7px 12px",
+                  borderRadius: "8px",
+                  border: "1px solid rgba(239, 68, 68, 0.3)",
+                  backgroundColor: "rgba(239, 68, 68, 0.08)",
+                  color: "#ef4444",
+                  fontSize: "0.76rem",
+                  fontWeight: "700",
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                }}
+                title="Kembalikan seluruh nilai perbaikan ke nilai murni"
+              >
+                <RotateCcw size={14} />
+                <span>Reset Semua ({existingRemedialCount})</span>
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: "flex", gap: "8px" }}>
             <button
               type="button"
-              onClick={handleSave}
-              className="btn btn-primary"
+              onClick={onClose}
               style={{
-                padding: "8px 18px",
+                padding: "8px 16px",
                 borderRadius: "8px",
+                border: "1px solid var(--border-color, #cbd5e1)",
+                backgroundColor: "var(--bg-tertiary, #f1f5f9)",
+                color: "var(--text-primary)",
                 fontSize: "0.82rem",
                 fontWeight: "700",
                 cursor: "pointer",
               }}
             >
-              💾 Terapkan Aturan
+              {isDisabled ? "Tutup" : "Batal"}
             </button>
-          )}
+            {!isDisabled && (
+              <button
+                type="button"
+                onClick={handleSave}
+                className="btn btn-primary"
+                style={{
+                  padding: "8px 18px",
+                  borderRadius: "8px",
+                  fontSize: "0.82rem",
+                  fontWeight: "700",
+                  cursor: "pointer",
+                }}
+              >
+                💾 Terapkan Aturan
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

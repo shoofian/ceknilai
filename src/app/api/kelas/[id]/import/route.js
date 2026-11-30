@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { checkAuth } from '@/lib/auth';
-import { getKelasById, updateKelas } from '@/lib/db';
+import { getKelasById, updateKelas, deleteSiswaBulkFromKelas } from '@/lib/db';
+import { generateTempNisn, planExcelStudentReconciliation } from '@/lib/studentIdentity';
 
 // Helper to check auth
 
@@ -109,26 +110,28 @@ export async function POST(request, { params }) {
 
     let addedCount = 0;
     let updatedCount = 0;
+    let reconciledCount = 0;
     const skipped = [];
 
     // Clone daftar siswa kelas saat ini
     const currentStudents = [...kelas.siswa];
+    const validIncoming = [];
 
-    for (const item of siswaList) {
+    for (let idx = 0; idx < siswaList.length; idx++) {
+      const item = siswaList[idx];
       const { nisn, nama, tanggalLahir, nilai } = item;
-      
-      if (!nisn || !nama) {
-        console.warn(`[Import API] Skipped student due to missing fields: nisn=${!!nisn}, nama=${!!nama}`);
-        const missing = [];
-        if (!nisn) missing.push("NISN");
-        if (!nama) missing.push("Nama");
-        skipped.push({ name: nama || 'Tanpa Nama', reason: `Data tidak lengkap: ${missing.join(', ')} kosong` });
-        continue; // Skip baris tidak lengkap
+
+      if (!nama || !String(nama).trim()) {
+        console.warn(`[Import API] Skipped student due to missing name: nisn=${!!nisn}`);
+        skipped.push({ name: 'Tanpa Nama', reason: 'Data tidak lengkap: Nama kosong' });
+        continue;
       }
 
-      const cleanNisn = nisn.toString().trim();
-      const cleanNama = nama.toString().trim();
-      
+      const cleanNisn = nisn && String(nisn).trim() !== ''
+        ? String(nisn).trim()
+        : generateTempNisn(idx);
+      const cleanNama = String(nama).trim();
+
       // Parse tanggal lahir dengan fungsi robust helper jika ada
       let cleanTanggal = null;
       if (tanggalLahir && tanggalLahir.toString().trim() !== '') {
@@ -136,11 +139,9 @@ export async function POST(request, { params }) {
         if (!cleanTanggal) {
           console.warn(`[Import API] Skipped student "${cleanNama}" (${cleanNisn}) due to invalid date format: "${tanggalLahir}"`);
           skipped.push({ name: cleanNama, reason: `Format tanggal lahir tidak valid ("${tanggalLahir}")` });
-          continue; // Skip jika format tanggal tidak dapat diidentifikasi
+          continue;
         }
       }
-
-      const existingIndex = currentStudents.findIndex(s => s.nisn === cleanNisn);
 
       // Kumpulkan hanya nilai valid yang benar-benar ada di file impor agar tidak menimpa nilai lama dengan null
       const importedNilaiOnly = {};
@@ -169,8 +170,34 @@ export async function POST(request, { params }) {
         }
       });
 
-      if (existingIndex !== -1) {
-        // Update siswa yang sudah ada: pertahankan nilai lama untuk kolom yang tidak diisi di Excel
+      validIncoming.push({
+        nisn: cleanNisn,
+        nama: cleanNama,
+        tanggalLahir: cleanTanggal,
+        importedNilaiOnly,
+      });
+    }
+
+    const { plan } = planExcelStudentReconciliation({
+      existingStudents: currentStudents,
+      incomingStudents: validIncoming,
+    });
+
+    const migratedOldTmpNisns = [];
+
+    for (const step of plan) {
+      const { incoming, action, targetNisn, newNisn } = step;
+      const { nama: cleanNama, tanggalLahir: cleanTanggal, importedNilaiOnly } = incoming;
+
+      if (action === 'skip_duplicate_nisn') {
+        skipped.push({ name: cleanNama, reason: `Duplikat NISN (${newNisn}) di dalam file impor` });
+        continue;
+      }
+
+      if (action === 'update' || action === 'reconcile_tmp') {
+        const existingIndex = currentStudents.findIndex(s => s.nisn === targetNisn);
+        if (existingIndex === -1) continue;
+
         const mergedNilai = {
           ...(currentStudents[existingIndex].nilai || {}),
           ...importedNilaiOnly
@@ -182,13 +209,21 @@ export async function POST(request, { params }) {
             delete mergedNilai[remKey];
           }
         });
+
+        if (action === 'reconcile_tmp') {
+          migratedOldTmpNisns.push(targetNisn);
+          reconciledCount++;
+        } else {
+          updatedCount++;
+        }
+
         currentStudents[existingIndex] = {
           ...currentStudents[existingIndex],
+          nisn: newNisn,
           nama: cleanNama,
           tanggalLahir: cleanTanggal || currentStudents[existingIndex].tanggalLahir,
           nilai: mergedNilai
         };
-        updatedCount++;
       } else {
         // Siswa baru: inisialisasi seluruh kolom dengan defaultNilai atau null, lalu isi nilai hasil impor
         const initialNilai = {};
@@ -205,9 +240,8 @@ export async function POST(request, { params }) {
               : (col.defaultNilai !== undefined && col.defaultNilai !== null ? col.defaultNilai : null);
           }
         });
-        // Tambah siswa baru
         currentStudents.push({
-          nisn: cleanNisn,
+          nisn: newNisn,
           nama: cleanNama,
           tanggalLahir: cleanTanggal,
           nilai: initialNilai
@@ -216,13 +250,18 @@ export async function POST(request, { params }) {
       }
     }
 
+    if (migratedOldTmpNisns.length > 0) {
+      await deleteSiswaBulkFromKelas(id, migratedOldTmpNisns, username);
+    }
+
     await updateKelas(id, { siswa: currentStudents }, username);
 
     return NextResponse.json({
       success: true,
-      message: `Impor berhasil: ${addedCount} siswa baru ditambahkan, ${updatedCount} siswa diperbarui.`,
+      message: `Impor berhasil: ${addedCount} siswa baru ditambahkan, ${updatedCount} siswa diperbarui${reconciledCount > 0 ? `, dan ${reconciledCount} siswa ID sementara (TMP) dipasangkan ke NISN resmi` : ''}.`,
       addedCount,
       updatedCount,
+      reconciledCount,
       skipped: skipped.length > 0 ? skipped : null
     });
   } catch (error) {

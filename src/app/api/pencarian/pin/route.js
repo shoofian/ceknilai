@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getSiswaPinConfig, updateSiswaPinConfig } from '@/lib/db';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+import { isTemporaryNisn } from '@/lib/studentIdentity';
 
 function getAnswerEncryptionKey() {
   const secret = process.env.JWT_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || 'ceknilai-pin-answer-key-2026';
@@ -87,6 +88,12 @@ export async function POST(request) {
     }
 
     const cleanNisn = String(nisn).trim();
+    if (isTemporaryNisn(cleanNisn) || (tanggalLahir && String(tanggalLahir).trim() === '1900-01-01')) {
+      return NextResponse.json(
+        { error: 'ID Sementara belum bisa digunakan untuk mengatur PIN. Mohon lengkapi NISN dan Tanggal Lahir asli.' },
+        { status: 400 }
+      );
+    }
     const rl = checkRateLimit(`pin-action:${ip}:${cleanNisn}`, { limit: 10, windowMs: 60_000 });
     if (!rl.allowed) {
       return NextResponse.json(

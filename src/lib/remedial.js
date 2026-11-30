@@ -12,16 +12,12 @@ export function getRemedialConfig(skemaPenilaian = {}) {
     skemaPenilaian?.maxCap !== undefined && skemaPenilaian?.maxCap !== ""
       ? Number(skemaPenilaian.maxCap)
       : 100;
-  const rawRemCap = skemaPenilaian?.remedialMaxCap ?? classMaxCap;
-  const effectiveMaxCap =
-    rawRemCap === "" || isNaN(Number(rawRemCap))
-      ? classMaxCap
-      : Math.min(100, Math.max(kkm, Number(rawRemCap)));
+  const effectiveMaxCap = Math.min(100, Math.max(kkm, isNaN(classMaxCap) ? 100 : classMaxCap));
 
   return {
     kkm,
     remedialPolicy,
-    classMaxCap,
+    classMaxCap: isNaN(classMaxCap) ? 100 : classMaxCap,
     effectiveMaxCap,
   };
 }
@@ -136,6 +132,10 @@ export function buildRemedialCellPayload({
     };
   }
 
+  if (isBlank) {
+    return null;
+  }
+
   const numTes = Number(tesInput);
   if (isNaN(numTes) || numTes < 0 || numTes > 100) {
     return null;
@@ -162,4 +162,98 @@ export function buildRemedialCellPayload({
       tanggal: activeRemedial?.tanggal || new Date().toISOString().split("T")[0],
     },
   };
+}
+
+export function recalculateAllRemedialUpdates({
+  siswaList = [],
+  assessmentColIds = [],
+  skemaPenilaian = {},
+}) {
+  const { kkm, remedialPolicy, effectiveMaxCap } = getRemedialConfig(skemaPenilaian);
+  const updates = [];
+  let changedCount = 0;
+
+  const updatedSiswaList = siswaList.map((student) => {
+    const nilaiPatch = {};
+    const nextNilai = { ...(student.nilai || {}) };
+    let studentChanged = false;
+
+    assessmentColIds.forEach((colId) => {
+      const { originalGrade, activeRemedial } = getCellOriginalGrade(student, colId);
+      if (!activeRemedial || activeRemedial.nilaiTes === undefined || activeRemedial.nilaiTes === null) {
+        return;
+      }
+
+      const { finalVal, status } = computeRemedialOrPengayaanFinal({
+        nilaiAwal: originalGrade,
+        tesInput: activeRemedial.nilaiTes,
+        kkm,
+        remedialPolicy,
+        effectiveMaxCap,
+      });
+
+      const keyRemedial = `${colId}_remedial`;
+      const updatedRec = {
+        ...activeRemedial,
+        nilaiAwal: originalGrade,
+        nilaiAkhir: finalVal,
+        status: status || activeRemedial.status,
+      };
+
+      if (
+        Number(activeRemedial.nilaiAkhir) !== finalVal ||
+        activeRemedial.status !== updatedRec.status
+      ) {
+        nilaiPatch[colId] = finalVal;
+        nilaiPatch[keyRemedial] = updatedRec;
+        nextNilai[colId] = finalVal;
+        nextNilai[keyRemedial] = updatedRec;
+        studentChanged = true;
+        changedCount++;
+      }
+    });
+
+    if (studentChanged) {
+      updates.push({ nisn: student.nisn, nilai: nilaiPatch });
+      return { ...student, nilai: nextNilai };
+    }
+    return student;
+  });
+
+  return { updates, updatedSiswaList, changedCount };
+}
+
+export function buildResetAllRemedialUpdates({
+  siswaList = [],
+  assessmentColIds = [],
+}) {
+  const updates = [];
+  let resetCount = 0;
+
+  const updatedSiswaList = siswaList.map((student) => {
+    const nilaiPatch = {};
+    const nextNilai = { ...(student.nilai || {}) };
+    let studentChanged = false;
+
+    assessmentColIds.forEach((colId) => {
+      const { originalGrade, activeRemedial } = getCellOriginalGrade(student, colId);
+      if (!activeRemedial) return;
+
+      const keyRemedial = `${colId}_remedial`;
+      nilaiPatch[colId] = originalGrade;
+      nilaiPatch[keyRemedial] = null;
+      nextNilai[colId] = originalGrade;
+      delete nextNilai[keyRemedial];
+      studentChanged = true;
+      resetCount++;
+    });
+
+    if (studentChanged) {
+      updates.push({ nisn: student.nisn, nilai: nilaiPatch });
+      return { ...student, nilai: nextNilai };
+    }
+    return student;
+  });
+
+  return { updates, updatedSiswaList, resetCount };
 }

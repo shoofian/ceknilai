@@ -510,7 +510,7 @@ export default function AdvancedToolsModal({
                   : "Nonaktif"
               }
               isActive={isRemedialActive}
-              description={`Kelola tes remedial siswa di bawah KKM (${currentKKM}) atau pengayaan beserta Berita Acara tanpa menimpa nilai murni.`}
+              description={`Kelola tes remedial siswa di bawah KKM (${currentKKM}) atau pengayaan tanpa menimpa nilai murni.`}
               onToggle={() => onUpdateSkema({ enableRemedial: !isRemedialActive })}
               toggleDisabled={isDisabled}
               toggleLabel="Aktifkan Program Remedial dan Pengayaan"

@@ -65,7 +65,7 @@ export async function PATCH(request, { params }) {
     let mergedNilai = { ...siswaLama.nilai };
     if (updates.nilai) {
       Object.keys(updates.nilai).forEach((k) => {
-        if ((updates.nilai[k] === null || updates.nilai[k] === "") && (k.endsWith('_remedial') || k.endsWith('_catatan') || k === '_katrol' || k === '_norm')) {
+        if ((updates.nilai[k] === null || updates.nilai[k] === "") && (k.endsWith('_remedial') || k.endsWith('_catatan') || k.endsWith('_bonus') || k === '_katrol' || k === '_norm')) {
           delete mergedNilai[k];
         } else {
           mergedNilai[k] = updates.nilai[k];

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { checkAuth } from '@/lib/auth';
 import { getKelasById, addSiswaToKelas } from '@/lib/db';
+import { generateTempNisn } from '@/lib/studentIdentity';
 
 
 
@@ -19,12 +20,16 @@ export async function POST(request, { params }) {
     const { id } = await params;
     const { nisn, nama, tanggalLahir, nilai } = await request.json();
 
-    if (!nisn || !nama) {
+    if (!nama || !String(nama).trim()) {
       return NextResponse.json(
-        { error: 'NISN dan Nama harus diisi' },
+        { error: 'Nama siswa harus diisi' },
         { status: 400 }
       );
     }
+
+    const finalNisn = nisn && String(nisn).trim() !== ''
+      ? String(nisn).trim()
+      : generateTempNisn();
 
     // Validasi format tanggal YYYY-MM-DD jika diisi
     if (tanggalLahir && tanggalLahir.trim() !== '') {
@@ -61,8 +66,8 @@ export async function POST(request, { params }) {
       }
 
       const addedSiswa = await addSiswaToKelas(id, {
-        nisn: nisn.trim(),
-        nama: nama.trim(),
+        nisn: finalNisn,
+        nama: String(nama).trim(),
         tanggalLahir,
         nilai: initialNilai
       }, username);
@@ -76,7 +81,7 @@ export async function POST(request, { params }) {
       await logAktivitasGuru(
         username,
         'TAMBAH_SISWA',
-        `Menambahkan siswa "${nama.trim()}" (NISN: ${nisn.trim()}) ke kelas "${kelas.nama}"`
+        `Menambahkan siswa "${String(nama).trim()}" (NISN: ${finalNisn}) ke kelas "${kelas.nama}"`
       );
 
       return NextResponse.json({ success: true, siswa: addedSiswa });

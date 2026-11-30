@@ -59,7 +59,7 @@ export async function PATCH(request, { params }) {
       const changedColNames = [];
 
       Object.keys(nilaiPatch).forEach((k) => {
-        if ((nilaiPatch[k] === null || nilaiPatch[k] === "") && (k.endsWith('_remedial') || k.endsWith('_catatan') || k === '_katrol' || k === '_norm')) {
+        if ((nilaiPatch[k] === null || nilaiPatch[k] === "") && (k.endsWith('_remedial') || k.endsWith('_catatan') || k.endsWith('_bonus') || k === '_katrol' || k === '_norm')) {
           delete mergedNilai[k];
         } else {
           mergedNilai[k] = nilaiPatch[k];

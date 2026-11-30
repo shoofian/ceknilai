@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { cache } from 'react';
 import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from './bonusStars';
+import { isTemporaryNisn } from './studentIdentity';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -644,20 +645,29 @@ export async function updateKelas(id, updatedFields, guruUsername = null) {
     // Sync students if siswa is provided — use upsert to avoid losing data
     if (updatedFields.siswa !== undefined) {
       if (updatedFields.siswa.length > 0) {
-        const studentsToUpsert = updatedFields.siswa.map(s => ({
-          kelas_id: id,
-          nisn: s.nisn,
-          nama: s.nama,
-          tanggal_lahir: (s.tanggalLahir && s.tanggalLahir.toString().trim() !== "") ? s.tanggalLahir : '1900-01-01',
-          nilai: s.nilai || {},
-          catatan: s.catatan || ""
-        }));
-        const { error: sError } = await supabase
-          .from('siswa')
-          .upsert(studentsToUpsert, { onConflict: 'kelas_id,nisn' });
-        if (sError) {
-          console.error('Error upserting students:', sError);
-          throw sError;
+        const dedupedStudentsMap = new Map();
+        updatedFields.siswa.forEach(s => {
+          const cleanNisn = String(s?.nisn || '').trim();
+          if (!cleanNisn) return;
+          dedupedStudentsMap.set(cleanNisn, {
+            kelas_id: id,
+            nisn: cleanNisn,
+            nama: s.nama,
+            tanggal_lahir: (s.tanggalLahir && s.tanggalLahir.toString().trim() !== "") ? s.tanggalLahir : '1900-01-01',
+            nilai: s.nilai || {},
+            catatan: s.catatan || "",
+            deleted_at: null,
+          });
+        });
+        const studentsToUpsert = Array.from(dedupedStudentsMap.values());
+        if (studentsToUpsert.length > 0) {
+          const { error: sError } = await supabase
+            .from('siswa')
+            .upsert(studentsToUpsert, { onConflict: 'kelas_id,nisn' });
+          if (sError) {
+            console.error('Error upserting students:', sError);
+            throw sError;
+          }
         }
       }
     }
@@ -695,18 +705,17 @@ export async function addSiswaToKelas(kelasId, siswaBaru, guruUsername = null) {
     // Dapatkan data kelas untuk otorisasi & inisialisasi kolom nilai
     const kelas = await getKelasById(kelasId, guruUsername);
     if (!kelas) return null;
-    // Cek apakah NISN sudah ada di kelas ini
-    const { data: existing, error: checkError } = await supabase
+    // Cek apakah NISN sudah ada di kelas ini (termasuk soft-deleted agar bisa direstorasi tanpa nabrak unique constraint)
+    const { data: existing } = await supabase
       .from('siswa')
-      .select('nisn')
+      .select('nisn, deleted_at')
       .eq('kelas_id', kelasId)
       .eq('nisn', siswaBaru.nisn)
       .maybeSingle();
 
-    if (existing) {
+    if (existing && !existing.deleted_at) {
       throw new Error('Siswa dengan NISN tersebut sudah ada di kelas ini.');
     }
-
 
     const nilai = siswaBaru.nilai || {};
     kelas.kolomNilai.forEach(col => {
@@ -721,14 +730,23 @@ export async function addSiswaToKelas(kelasId, siswaBaru, guruUsername = null) {
       nama: siswaBaru.nama,
       tanggal_lahir: (siswaBaru.tanggalLahir && siswaBaru.tanggalLahir.toString().trim() !== "") ? siswaBaru.tanggalLahir : '1900-01-01',
       nilai: nilai,
-      catatan: siswaBaru.catatan || ""
+      catatan: siswaBaru.catatan || "",
+      deleted_at: null,
     };
 
-    const { data, error } = await supabase
-      .from('siswa')
-      .insert(studentRow)
-      .select()
-      .single();
+    const { data, error } = existing?.deleted_at
+      ? await supabase
+          .from('siswa')
+          .update(studentRow)
+          .eq('kelas_id', kelasId)
+          .eq('nisn', siswaBaru.nisn)
+          .select()
+          .single()
+      : await supabase
+          .from('siswa')
+          .insert(studentRow)
+          .select()
+          .single();
 
     if (error) {
       console.error('Error adding student:', error);
@@ -763,6 +781,16 @@ export async function updateSiswaInKelas(kelasId, nisn, updatedSiswa, guruUserna
     }
     if (updatedSiswa.nilai !== undefined) updates.nilai = updatedSiswa.nilai;
     if (updatedSiswa.catatan !== undefined) updates.catatan = updatedSiswa.catatan;
+
+    if (updatedSiswa.nisn !== undefined && updatedSiswa.nisn !== nisn) {
+      // Bebaskan constraint unik jika pernah ada baris soft-deleted ber-NISN tujuan
+      await supabase
+        .from('siswa')
+        .delete()
+        .eq('kelas_id', kelasId)
+        .eq('nisn', updatedSiswa.nisn)
+        .not('deleted_at', 'is', null);
+    }
 
     const { data, error } = await supabase
       .from('siswa')
@@ -1096,7 +1124,7 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
 
   try {
     const resolvedNisn = nisn ? String(nisn).trim() : '';
-    if (!resolvedNisn) {
+    if (!resolvedNisn || isTemporaryNisn(resolvedNisn)) {
       return { requiresPin: false, hasPin: false, securityQuestion: '', hasil: [] };
     }
 
@@ -1107,10 +1135,11 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
       .is('deleted_at', null);
 
     if (loginMode !== 'pin') {
-      if (!tanggalLahir) {
+      const cleanDob = tanggalLahir ? String(tanggalLahir).trim() : '';
+      if (!cleanDob || cleanDob === '1900-01-01') {
         return { requiresPin: false, hasPin: false, securityQuestion: '', hasil: [] };
       }
-      query = query.eq('tanggal_lahir', tanggalLahir);
+      query = query.eq('tanggal_lahir', cleanDob);
     }
 
     const { data: rawData, error } = await query;
@@ -1377,6 +1406,16 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
         const subDetail = (isGroup && subKolom.length > 0) ? subKolom.map(sub => {
           const sc = nilaiObj[sub.id];
           const isSFilled = sc !== undefined && sc !== null && sc !== "";
+          const rawSubRem = !isHidden && isSFilled ? nilaiObj[`${sub.id}_remedial`] : null;
+          const subRemedial =
+            rawSubRem && rawSubRem.nilaiAkhir !== undefined && Number(rawSubRem.nilaiAkhir) === Number(sc)
+              ? {
+                  status: rawSubRem.status || "REMEDIAL",
+                  nilaiAwal: rawSubRem.nilaiAwal,
+                  nilaiTes: rawSubRem.nilaiTes,
+                  nilaiAkhir: rawSubRem.nilaiAkhir,
+                }
+              : null;
           
           let subFilledCount = 0;
           if (!isSFilled) {
@@ -1396,9 +1435,30 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
             bobot: sub.bobot,
             nilaiAsli: isSFilled ? Number(sc) : null,
             catatan: nilaiObj[`${sub.id}_catatan`] || null,
+            remedial: subRemedial,
             isMayoritasSudah: !isSFilled && (subFilledPercentage > 0.5),
           };
         }) : [];
+
+        const rawColScore = nilaiObj[col.id];
+        const rawColRem =
+          !isHidden && !(isGroup && subKolom.length > 0) && !isPresensi && isFilled
+            ? nilaiObj[`${col.id}_remedial`]
+            : null;
+        const colRemedial =
+          rawColRem &&
+          rawColRem.nilaiAkhir !== undefined &&
+          rawColScore !== undefined &&
+          rawColScore !== null &&
+          rawColScore !== "" &&
+          Number(rawColRem.nilaiAkhir) === Number(rawColScore)
+            ? {
+                status: rawColRem.status || "REMEDIAL",
+                nilaiAwal: rawColRem.nilaiAwal,
+                nilaiTes: rawColRem.nilaiTes,
+                nilaiAkhir: rawColRem.nilaiAkhir,
+              }
+            : null;
 
         detailNilai.push({
           kolomId: col.id,
@@ -1407,6 +1467,7 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
           nilaiAsli: displayScore,
           kontribusi: displayKontribusi,
           catatan: nilaiObj[`${col.id}_catatan`] || null,
+          remedial: colRemedial,
           isTersembunyi: isHidden,
           isGroup: isGroup && subKolom.length > 0,
           isPresensi,

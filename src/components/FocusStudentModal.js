@@ -45,6 +45,15 @@ export default function FocusStudentModal({
 }) {
   if (!focusStudent || !currentFocusStudent) return null;
 
+  const isRemedialTabAllowed =
+    kelas.skemaPenilaian?.enableRemedial !== false &&
+    !!handleRemedialGradeChange &&
+    !!handleRemedialGradeBlur;
+  const effectiveFocusTab =
+    focusStudentTab === "remedial" && !isRemedialTabAllowed
+      ? "nilai"
+      : focusStudentTab;
+
   return (
     <div
       className="animate-fade-in"
@@ -339,14 +348,14 @@ export default function FocusStudentModal({
               display: "flex",
               alignItems: "center",
               gap: "6px",
-              backgroundColor: focusStudentTab === "nilai" ? "var(--primary)" : "var(--bg-secondary)",
-              color: focusStudentTab === "nilai" ? "#ffffff" : "var(--text-secondary)",
+              backgroundColor: effectiveFocusTab === "nilai" ? "var(--primary)" : "var(--bg-secondary)",
+              color: effectiveFocusTab === "nilai" ? "#ffffff" : "var(--text-secondary)",
               transition: "all 0.15s ease"
             }}
           >
             <span>📝</span> Nilai Akademik ({flatGradeComponents.length})
           </button>
-          {kelas.skemaPenilaian?.enableRemedial !== false && handleRemedialGradeChange && handleRemedialGradeBlur && (
+          {isRemedialTabAllowed && (
             <button
               type="button"
               onClick={() => setFocusStudentTab("remedial")}
@@ -360,8 +369,8 @@ export default function FocusStudentModal({
                 display: "flex",
                 alignItems: "center",
                 gap: "6px",
-                backgroundColor: focusStudentTab === "remedial" ? "#8b5cf6" : "var(--bg-secondary)",
-                color: focusStudentTab === "remedial" ? "#ffffff" : "var(--text-secondary)",
+                backgroundColor: effectiveFocusTab === "remedial" ? "#8b5cf6" : "var(--bg-secondary)",
+                color: effectiveFocusTab === "remedial" ? "#ffffff" : "var(--text-secondary)",
                 transition: "all 0.15s ease"
               }}
             >
@@ -381,8 +390,8 @@ export default function FocusStudentModal({
               display: "flex",
               alignItems: "center",
               gap: "6px",
-              backgroundColor: focusStudentTab === "presensi" ? "var(--primary)" : "var(--bg-secondary)",
-              color: focusStudentTab === "presensi" ? "#ffffff" : "var(--text-secondary)",
+              backgroundColor: effectiveFocusTab === "presensi" ? "var(--primary)" : "var(--bg-secondary)",
+              color: effectiveFocusTab === "presensi" ? "#ffffff" : "var(--text-secondary)",
               transition: "all 0.15s ease"
             }}
           >
@@ -393,7 +402,7 @@ export default function FocusStudentModal({
         {/* Body Konten Mode Fokus Siswa */}
         <div style={{ flex: 1, overflowY: "auto", padding: "16px 18px", maxHeight: "56vh" }}>
           {/* TAB 1: NILAI AKADEMIK */}
-          {focusStudentTab === "nilai" && (
+          {effectiveFocusTab === "nilai" && (
             <div>
               {kelas.kolomNilai.length === 0 ? (
                 <div style={{ textAlign: "center", padding: "40px 20px", color: "var(--text-muted)", fontStyle: "italic" }}>
@@ -627,7 +636,7 @@ export default function FocusStudentModal({
           )}
 
           {/* TAB 2: REMEDIAL & PENGAYAAN MULTI-KOMPONEN */}
-          {focusStudentTab === "remedial" && (() => {
+          {effectiveFocusTab === "remedial" && (() => {
             const { kkm, remedialPolicy, effectiveMaxCap } = getRemedialConfig(kelas.skemaPenilaian);
             const policyLabel = REMEDIAL_POLICY_LABELS[remedialPolicy] || "Maksimal Nilai KKM";
             const assessmentCols = flatGradeComponents.filter(c => !c.isPresensi);
@@ -659,12 +668,12 @@ export default function FocusStudentModal({
                   const { originalGrade, isBlank, activeRemedial } = getCellOriginalGrade(currentFocusStudent, comp.id);
                   const isPengayaan = !isBlank && originalGrade >= kkm;
                   const inputVal =
-                    temporaryRemedialScores[cellKey] !== undefined
+                    !isBlank && temporaryRemedialScores[cellKey] !== undefined
                       ? temporaryRemedialScores[cellKey]
-                      : activeRemedial?.nilaiTes !== undefined
+                      : !isBlank && activeRemedial?.nilaiTes !== undefined
                         ? activeRemedial.nilaiTes
                         : "";
-                  const hasInput = inputVal !== "" && inputVal !== null && !isNaN(Number(inputVal));
+                  const hasInput = !isBlank && inputVal !== "" && inputVal !== null && !isNaN(Number(inputVal));
                   const preview = hasInput
                     ? computeRemedialOrPengayaanFinal({
                         nilaiAwal: originalGrade,
@@ -687,7 +696,8 @@ export default function FocusStudentModal({
                         padding: "10px 14px",
                         backgroundColor: "var(--bg-secondary)",
                         borderRadius: "var(--radius-md)",
-                        border: activeRemedial
+                        opacity: isBlank ? 0.72 : 1,
+                        border: activeRemedial && !isBlank
                           ? "1.5px solid rgba(16, 185, 129, 0.4)"
                           : "1px solid var(--border-color)",
                       }}
@@ -703,17 +713,25 @@ export default function FocusStudentModal({
                               fontWeight: "700",
                               padding: "1px 7px",
                               borderRadius: "999px",
-                              backgroundColor: isPengayaan ? "rgba(16, 185, 129, 0.14)" : "rgba(239, 68, 68, 0.14)",
-                              color: isPengayaan ? "#10b981" : "#ef4444",
+                              backgroundColor: isBlank
+                                ? "rgba(148, 163, 184, 0.18)"
+                                : isPengayaan
+                                  ? "rgba(16, 185, 129, 0.14)"
+                                  : "rgba(239, 68, 68, 0.14)",
+                              color: isBlank
+                                ? "var(--text-muted)"
+                                : isPengayaan
+                                  ? "#10b981"
+                                  : "#ef4444",
                             }}
                           >
-                            {isPengayaan ? "Pengayaan" : "Remedial"}
+                            {isBlank ? "Kosong" : isPengayaan ? "Pengayaan" : "Remedial"}
                           </span>
                         </div>
                         <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>
                           Nilai Murni:{" "}
                           <strong style={{ color: isBlank ? "var(--text-muted)" : isPengayaan ? "#10b981" : "#ef4444" }}>
-                            {isBlank ? "Kosong (0)" : originalGrade}
+                            {isBlank ? "Kosong (Belum Diisi)" : originalGrade}
                           </strong>
                           {preview && (
                             <span style={{ marginLeft: "8px", color: preview.finalVal >= kkm ? "#10b981" : "#ef4444", fontWeight: "700" }}>
@@ -732,8 +750,9 @@ export default function FocusStudentModal({
                           maxLength={3}
                           id={`focus-student-remedial-${idx}`}
                           value={inputVal}
-                          disabled={!isUnlocked}
-                          placeholder="+"
+                          disabled={!isUnlocked || isBlank}
+                          placeholder={isBlank ? "-" : "+"}
+                          title={isBlank ? "Isi nilai murni terlebih dahulu di tab Nilai Akademik" : (isPengayaan ? "Ketik nilai tes pengayaan" : "Ketik nilai tes remedial")}
                           onChange={(e) => handleRemedialGradeChange(currentFocusStudent.nisn, comp.id, e.target.value)}
                           onBlur={(e) => handleRemedialGradeBlur(currentFocusStudent.nisn, comp.id, e.target.value)}
                           onWheel={(e) => e.target.blur()}
@@ -756,8 +775,9 @@ export default function FocusStudentModal({
                             fontSize: "0.95rem",
                             padding: "6px 8px",
                             borderRadius: "6px",
+                            cursor: (!isUnlocked || isBlank) ? "not-allowed" : "text",
                             border: currentStatus === "failed" ? "2px solid var(--danger)" : currentStatus === "saved" ? "2px solid var(--success)" : "1.5px solid var(--border-color)",
-                            backgroundColor: currentStatus === "saving" ? "rgba(139, 92, 246, 0.08)" : "var(--bg-primary)",
+                            backgroundColor: isBlank ? "var(--bg-tertiary)" : currentStatus === "saving" ? "rgba(139, 92, 246, 0.08)" : "var(--bg-primary)",
                           }}
                         />
                         {currentStatus === "saving" && (
@@ -775,7 +795,7 @@ export default function FocusStudentModal({
           })()}
 
           {/* TAB 3: PRESENSI KEHADIRAN */}
-          {focusStudentTab === "presensi" && (
+          {effectiveFocusTab === "presensi" && (
             <div>
               {(!kelas.skemaPenilaian?.pertemuan || kelas.skemaPenilaian.pertemuan.length === 0) ? (
                 <div style={{ textAlign: "center", padding: "40px 20px", color: "var(--text-muted)", fontStyle: "italic" }}>

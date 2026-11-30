@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment } from "react";
+import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from "@/lib/bonusStars";
 
 export default function StudentKhsPrintView({
   student,
@@ -12,6 +13,8 @@ export default function StudentKhsPrintView({
 
   const finalScore = student.finalScore || 0;
   const skema = kelas.skemaPenilaian || { A: 85, B: 75, C: 65, D: 50, kkm: 75 };
+  const totalStars = skema.enableBonusStars ? getStudentTotalStarsCount(student.nilai) : 0;
+  const bonusPoints = getStudentBonusFinalPoints(student.nilai, skema);
   let predikat = "E";
   if (finalScore >= skema.A) predikat = skema.statusA || "A";
   else if (finalScore >= skema.B) predikat = skema.statusB || "B";
@@ -39,11 +42,28 @@ export default function StudentKhsPrintView({
   });
   const hasPresensi = (skema.pertemuan || []).length > 0;
 
+  const resolveRemedialMeta = (targetId, scoreValNum) => {
+    if (scoreValNum === null || scoreValNum === undefined || isNaN(Number(scoreValNum))) return null;
+    const rem = student.nilai?.[`${targetId}_remedial`];
+    if (!rem || rem.nilaiAkhir === undefined) return null;
+    if (Number(rem.nilaiAkhir) !== Number(scoreValNum)) return null;
+    return {
+      status: rem.status || "REMEDIAL",
+      nilaiAwal: rem.nilaiAwal,
+      nilaiTes: rem.nilaiTes,
+      nilaiAkhir: rem.nilaiAkhir,
+    };
+  };
+
   const detailNilai = (kelas.kolomNilai || []).map(col => {
-    const groupConfig = skema.kolomAspekGroup?.[col.id];
-    const isGroup = groupConfig ? !!groupConfig.isGroup : false;
-    const hitungMetode = groupConfig ? (groupConfig.hitungMetode || "rata-rata") : "rata-rata";
-    const subKolom = groupConfig ? (groupConfig.subKolom || []) : [];
+    const legacyGroup = skema.kolomAspekGroup?.[col.id];
+    const isGroup = (col.isGroup && Array.isArray(col.subKolom) && col.subKolom.length > 0)
+      ? true
+      : !!legacyGroup?.isGroup;
+    const hitungMetode = col.isGroup ? (col.hitungMetode || "rata-rata") : (legacyGroup?.hitungMetode || "rata-rata");
+    const subKolom = (col.isGroup && Array.isArray(col.subKolom) && col.subKolom.length > 0)
+      ? col.subKolom
+      : (legacyGroup?.subKolom || []);
 
     let scoreVal = null;
     const subDetail = [];
@@ -65,9 +85,15 @@ export default function StudentKhsPrintView({
             subTotal += scNum;
           }
           subFilledCount++;
-          subDetail.push({ subId: sub.id, nama: sub.nama, bobot: sub.bobot, nilaiAsli: scNum });
+          subDetail.push({
+            subId: sub.id,
+            nama: sub.nama,
+            bobot: sub.bobot,
+            nilaiAsli: scNum,
+            remedial: resolveRemedialMeta(sub.id, scNum),
+          });
         } else {
-          subDetail.push({ subId: sub.id, nama: sub.nama, bobot: sub.bobot, nilaiAsli: null });
+          subDetail.push({ subId: sub.id, nama: sub.nama, bobot: sub.bobot, nilaiAsli: null, remedial: null });
         }
       });
 
@@ -90,6 +116,7 @@ export default function StudentKhsPrintView({
       namaKolom: col.nama,
       bobot: col.bobot,
       nilaiAsli: scoreVal,
+      remedial: !isGroup && !col.isPresensi ? resolveRemedialMeta(col.id, scoreVal) : null,
       isGroup,
       subDetail
     };
@@ -158,6 +185,11 @@ export default function StudentKhsPrintView({
                   <td style={{ textAlign: "left" }}>
                     {col.isGroup && <span style={{ fontSize: "0.7rem", border: "1.5px solid #000", padding: "1px 4px", marginRight: "6px", fontWeight: "bold" }}>GRUP</span>}
                     {col.namaKolom}
+                    {col.remedial && (
+                      <div style={{ fontSize: "0.72rem", fontStyle: "normal", fontWeight: "600", color: "#374151", marginTop: "2px" }}>
+                        [{col.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Murni {col.remedial.nilaiAwal} → {col.remedial.nilaiAkhir}]
+                      </div>
+                    )}
                     {skema.tpConfig?.[col.kolomId] && (
                       <div style={{ fontSize: "0.75rem", fontStyle: "italic", fontWeight: "normal", color: "#4b5563", marginTop: "2px" }}>
                         {skema.tpConfig[col.kolomId]}
@@ -182,6 +214,11 @@ export default function StudentKhsPrintView({
                       <td></td>
                       <td style={{ fontStyle: "italic" }}>
                         ↳ {sub.nama}
+                        {sub.remedial && (
+                          <div style={{ fontSize: "0.7rem", fontStyle: "normal", fontWeight: "600", color: "#374151", marginTop: "1px", paddingLeft: "12px" }}>
+                            [{sub.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Murni {sub.remedial.nilaiAwal} → {sub.remedial.nilaiAkhir}]
+                          </div>
+                        )}
                         {subTp && (
                           <div style={{ fontSize: "0.72rem", fontStyle: "italic", fontWeight: "normal", color: "#4b5563", marginTop: "1px", paddingLeft: "12px" }}>
                             {subTp}
@@ -210,6 +247,16 @@ export default function StudentKhsPrintView({
             <span>Nilai Akhir Rapor</span>
             <strong>{kelas.isNilaiAkhirGenerated ? finalScore.toFixed(2) : "🔒 Sedang Diproses"}</strong>
           </div>
+          {skema.enableBonusStars && totalStars > 0 && (
+            <div className="khs-summary-item">
+              <span>Apresiasi Keaktifan (⭐)</span>
+              <strong>
+                {skema.bonusStarsAddToFinal !== false
+                  ? `+${bonusPoints} Poin (${totalStars} ⭐)`
+                  : `${totalStars} Bintang ⭐`}
+              </strong>
+            </div>
+          )}
         </div>
         <div className="khs-summary-column">
           <div className="khs-summary-item">
