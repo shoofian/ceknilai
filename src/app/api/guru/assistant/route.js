@@ -227,7 +227,7 @@ function computeStudentFinalScore(kelas, student) {
   const bonusPoints = getStudentBonusFinalPoints(student.nilai, skema);
   const maxCap = Number(skema.maxCap) || 100;
   const rawFinal = totalNilaiTerisi + (Number(student.nilai?._katrol) || 0) + (Number(student.nilai?._norm) || 0) + bonusPoints;
-  const finalScore = Number(Math.min(maxCap, rawFinal).toFixed(2));
+  const finalScore = Number(Math.min(maxCap, Math.max(0, rawFinal)).toFixed(2));
 
   return { finalScore, filledCount, totalStars, bonusPoints, totalRemedial, details };
 }

@@ -1429,11 +1429,18 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
           }
           const subFilledPercentage = allSiswa.length > 0 ? (subFilledCount / allSiswa.length) : 0;
           
+          let subDisplayVal = null;
+          if (isSFilled) {
+            subDisplayVal = isHidden
+              ? (Number(sc) >= (skema.kkm ?? 75) ? "Tuntas" : "Belum Tuntas")
+              : Number(sc);
+          }
+
           return {
             subId: sub.id,
             nama: sub.nama,
             bobot: sub.bobot,
-            nilaiAsli: isSFilled ? Number(sc) : null,
+            nilaiAsli: subDisplayVal,
             catatan: nilaiObj[`${sub.id}_catatan`] || null,
             remedial: subRemedial,
             isMayoritasSudah: !isSFilled && (subFilledPercentage > 0.5),
@@ -1484,7 +1491,7 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
       // Rumus baru: Menggunakan nilai akumulasi mentah (aktual) + Nilai Katrol + Normalisasi (jika ada) + Poin Bonus (jika diaktifkan menambah nilai akhir)
       const maxCap = Number(skema.maxCap) || 100;
       const rawFinalScore = totalNilaiTerisi + (Number(nilaiObj._katrol) || 0) + (Number(nilaiObj._norm) || 0) + totalPoinBonus;
-      const finalScore = Math.min(maxCap, rawFinalScore);
+      const finalScore = Math.min(maxCap, Math.max(0, rawFinalScore));
       const finalScoreRounded = Number(finalScore.toFixed(2));
 
       // Tentukan Predikat berdasarkan Nilai Akhir sesuai Skema Penilaian
@@ -1629,15 +1636,14 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
           catatan: s.catatan || ""
         },
         detailNilai,
-        nilaiAkhir: finalScoreRounded,
-        katrol: (Number(nilaiObj._katrol) || 0) + (Number(nilaiObj._norm) || 0),
+        nilaiAkhir: k.is_nilai_akhir_generated ? finalScoreRounded : null,
         bonusStars: totalStars,
         bonusPoints: totalPoinBonus,
-        predikat,
-        statusKelulusan,
+        predikat: k.is_nilai_akhir_generated ? predikat : null,
+        statusKelulusan: k.is_nilai_akhir_generated ? statusKelulusan : null,
         kkm: skema.kkm,
         skema,
-        rataRataKelas,
+        rataRataKelas: k.is_nilai_akhir_generated ? rataRataKelas : "-",
         isLengkap: totalBobot === 100,
         jumlahAspekTerisi,
         // Hitung total daun komponen: sub-komponen dihitung satu per satu untuk kolom grup
@@ -2205,7 +2211,21 @@ export async function getLegerData(sekolahId, walikelasTingkatan, walikelasRombe
         let jumlahAspekTerisi = 0;
         
         const getColScore = (student, col) => {
-          if (col.isGroup && col.subKolom) {
+          if (col.isPresensi) {
+            const pList = k.skemaPenilaian?.pertemuan || [];
+            const totalP = pList.length;
+            if (totalP === 0) return { score: null, isFilled: false, isAllFilled: false };
+            let cH = 0, cDiisi = 0;
+            pList.forEach(p => {
+              const sv = student.nilai?.[`_presensi_${p.id}`];
+              if (sv) {
+                cDiisi++;
+                if (sv === 'H') cH++;
+              }
+            });
+            if (cDiisi === 0) return { score: null, isFilled: false, isAllFilled: false };
+            return { score: (cH / totalP) * 100, isFilled: true, isAllFilled: true };
+          } else if (col.isGroup && col.subKolom) {
             let subTotal = 0;
             let subFilledCount = 0;
             let subFilledWeight = 0;
@@ -2369,7 +2389,7 @@ export async function getLegerData(sekolahId, walikelasTingkatan, walikelasRombe
         const totalPoinBonus = getStudentBonusFinalPoints(s.nilai, skema);
         const maxCap = Number(skema.maxCap) || 100;
         const rawFinalScore = totalNilaiTerisi + totalPresensiScore + (Number(s.nilai?._katrol) || 0) + (Number(s.nilai?._norm) || 0) + totalPoinBonus;
-        const finalScore = Math.min(maxCap, rawFinalScore);
+        const finalScore = Math.min(maxCap, Math.max(0, rawFinalScore));
         
         studentsMap[s.nisn].nilaiMapel[k.mataPelajaran] = Number(finalScore.toFixed(2));
         studentsMap[s.nisn].isSelesaiMapel[k.mataPelajaran] = (jumlahAspekTerisi === k.kolomNilai.length);

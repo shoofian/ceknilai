@@ -1974,10 +1974,10 @@ function StudentPortalContent() {
 
                                       {/* Baris sub-komponen jika merupakan Grup */}
                                       {col.isGroup && col.subDetail?.map((sub) => {
-                                        const subTuntas = sub.nilaiAsli !== null && sub.nilaiAsli >= res.kkm;
+                                        const subTuntas = sub.nilaiAsli === "Tuntas" || (typeof sub.nilaiAsli === "number" && sub.nilaiAsli >= res.kkm);
                                         const subKet = sub.isMayoritasSudah
                                           ? "Kosong (Menunggu Penilaian)"
-                                          : (sub.nilaiAsli === null ? "Belum Diisi" : subTuntas ? "Tuntas" : "Belum Tuntas");
+                                          : (sub.nilaiAsli === null || sub.nilaiAsli === "" || sub.nilaiAsli === "-" ? "Belum Diisi" : subTuntas ? "Tuntas" : "Belum Tuntas");
                                         const subTp = res.skemaPenilaian?.tpConfig?.[sub.subId] || res.skema?.tpConfig?.[sub.subId];
                                         return (
                                           <tr key={sub.subId} className="khs-sub-row">
@@ -1997,7 +1997,7 @@ function StudentPortalContent() {
                                             </td>
                                             <td style={{ textAlign: "center" }}>{res.kkm}</td>
                                             <td style={{ textAlign: "center" }}>
-                                              {sub.nilaiAsli === null ? "—" : sub.nilaiAsli}
+                                              {sub.nilaiAsli === null || sub.nilaiAsli === "" || sub.nilaiAsli === "-" ? "—" : sub.nilaiAsli}
                                             </td>
                                             <td style={{ textAlign: "center", fontSize: "0.85em", color: sub.isMayoritasSudah ? "#d97706" : subTuntas ? "#15803d" : "#b91c1c" }}>
                                               {subKet}
@@ -2030,7 +2030,7 @@ function StudentPortalContent() {
                                 </div>
                                 <div className="khs-summary-item">
                                   <span>Status Kelulusan</span>
-                                  <strong style={{ color: res.nilaiAkhir >= res.kkm ? "#15803d" : "#b91c1c" }}>
+                                  <strong style={{ color: res.isNilaiAkhirGenerated ? (res.nilaiAkhir >= res.kkm ? "#15803d" : "#b91c1c") : "#64748b" }}>
                                     {res.isNilaiAkhirGenerated ? res.statusKelulusan : "Menunggu"}
                                   </strong>
                                 </div>
@@ -2534,8 +2534,8 @@ function StudentPortalContent() {
                             
                             <div style={{ background: "var(--primary-glow)", padding: "16px", borderRadius: "var(--radius-sm)", textAlign: "center", border: "1px solid rgba(59, 130, 246, 0.2)" }}>
                               <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: "700" }}>PROYEKSI NILAI AKHIR AKTUAL</span>
-                              <h3 style={{ fontSize: "2.5rem", fontWeight: "800", color: "var(--primary)", margin: "4px 0", lineHeight: 1 }}>{displayNilaiAkhir}</h3>
-                              <span className="badge badge-primary" style={{ fontSize: "0.7rem" }}>PREDIKAT: {displayPredikat}</span>
+                              <h3 style={{ fontSize: "2.5rem", fontWeight: "800", color: "var(--primary)", margin: "4px 0", lineHeight: 1 }}>{displayNilaiAkhir ?? "-"}</h3>
+                              <span className="badge badge-primary" style={{ fontSize: "0.7rem" }}>PREDIKAT: {displayPredikat ?? "-"}</span>
                             </div>
 
                             <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "40vh", overflowY: "auto", paddingRight: "10px" }}>

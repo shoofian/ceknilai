@@ -52,11 +52,12 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: `Siswa tidak ditemukan di data nilai kelas ini untuk semester ${reqSemester}` }, { status: 404 });
     }
 
-    // 2. Coba ambil dari bank_siswa (opsional)
+    // 2. Coba ambil dari bank_siswa (opsional, dibatasi sekolah yang sama)
     const { data: bankSiswa } = await supabase
       .from('bank_siswa')
       .select('*')
       .eq('nisn', siswaId)
+      .eq('sekolah_id', guru.sekolah_id)
       .maybeSingle();
 
     // 3. Ambil Biodata e-Rapor dari biodata_siswa
@@ -78,7 +79,7 @@ export async function GET(request, { params }) {
     let ekskul = []; 
     let absensi = { sakit: 0, izin: 0, tanpa_keterangan: 0 };
 
-    // 4. Ambil data ekstrakurikuler dari nilai_ekskul
+    // 4. Ambil data ekstrakurikuler dari nilai_ekskul (dibatasi sekolah yang sama)
     const { data: dbEkskul } = await supabase
       .from('nilai_ekskul')
       .select(`
@@ -86,6 +87,7 @@ export async function GET(request, { params }) {
         keterangan,
         master_ekskul (nama_ekskul)
       `)
+      .eq('sekolah_id', guru.sekolah_id)
       .eq('nisn', siswaId)
       .eq('tahun_ajaran', guru.tahun_ajaran || '2025/2026')
       .eq('semester', reqSemester)

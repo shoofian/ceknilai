@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { checkAuth } from '@/lib/auth';
+import { checkAuth, checkSuperadminAuth } from '@/lib/auth';
 import { getKelasById, updateKelas, deleteKelas } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -18,10 +18,13 @@ export async function GET(request, { params }) {
     const isWalikelas = searchParams.get('walikelas') === 'true';
 
     if (isWalikelas) {
-      // Wali kelas mode: read class without ownership filter, but validate same school
-      const { getGuru, getKelasById } = await import('@/lib/db');
-      const guru = await getGuru(username);
-      if (!guru || !guru.sekolah_id) {
+      // Wali kelas mode: validate same school AND role/rombel match (unless owner/admin/superadmin)
+      const { getGuru } = await import('@/lib/db');
+      const [guru, isSuperadmin] = await Promise.all([
+        getGuru(username),
+        checkSuperadminAuth()
+      ]);
+      if (!guru || (!isSuperadmin && !guru.sekolah_id)) {
         return NextResponse.json({ error: 'Sekolah belum diatur' }, { status: 400 });
       }
 
@@ -30,10 +33,27 @@ export async function GET(request, { params }) {
         return NextResponse.json({ error: 'Kelas tidak ditemukan' }, { status: 404 });
       }
 
-      // Validate same school: fetch the class owner's school
+      if (isSuperadmin || kelas.guru_username?.toLowerCase() === username.toLowerCase()) {
+        return NextResponse.json(kelas);
+      }
+
       const kelasOwner = await getGuru(kelas.guru_username);
       if (!kelasOwner || kelasOwner.sekolah_id !== guru.sekolah_id) {
         return NextResponse.json({ error: 'Akses ditolak. Kelas ini bukan dari sekolah Anda.' }, { status: 403 });
+      }
+
+      const isAdminSekolah = !!guru.is_admin_sekolah;
+      const isMatchingWaliKelas =
+        guru.walikelas_tingkatan &&
+        guru.walikelas_rombel_nama &&
+        Number(kelas.tingkatan) === Number(guru.walikelas_tingkatan) &&
+        String(kelas.rombelNama || '').trim().toLowerCase() === String(guru.walikelas_rombel_nama).trim().toLowerCase();
+
+      if (!isAdminSekolah && !isMatchingWaliKelas) {
+        return NextResponse.json(
+          { error: 'Akses ditolak. Hanya wali kelas rombel terkait atau admin sekolah yang dapat melihat detail kelas ini.' },
+          { status: 403 }
+        );
       }
 
       return NextResponse.json(kelas);

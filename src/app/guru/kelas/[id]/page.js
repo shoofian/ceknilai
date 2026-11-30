@@ -1111,7 +1111,7 @@ function DetailKelasContent({ params: paramsPromise }) {
       const totalPoinBonus = getStudentBonusFinalPoints(student.nilai, kelas.skemaPenilaian);
       const maxCap = Number(kelas.skemaPenilaian?.maxCap) || 100;
       const rawFinalScore = totalNilaiTerisi + (Number(student.nilai?._katrol) || 0) + (Number(student.nilai?._norm) || 0) + totalPoinBonus;
-      const finalScore = Math.min(maxCap, rawFinalScore);
+      const finalScore = Math.min(maxCap, Math.max(0, rawFinalScore));
 
       return {
         ...student,
@@ -1440,7 +1440,7 @@ function DetailKelasContent({ params: paramsPromise }) {
       total += (Number(student.nilai?._katrol) || 0) + (Number(student.nilai?._norm) || 0) + totalPoinBonus;
       
       const maxCap = Number(skema.maxCap) || 100;
-      total = Math.min(maxCap, total);
+      total = Math.min(maxCap, Math.max(0, total));
 
       let predikat = "-";
       if (complete) {
@@ -4410,7 +4410,7 @@ function DetailKelasContent({ params: paramsPromise }) {
         }
 
         const rawFinalScore = totalNilaiTerisi + (Number(siswa.nilai?._katrol) || 0) + (Number(siswa.nilai?._norm) || 0) + totalPoinBonus;
-        const finalScore = Math.min(maxCap, rawFinalScore);
+        const finalScore = Math.min(maxCap, Math.max(0, rawFinalScore));
         
         row.push(Number(finalScore.toFixed(2)));
         

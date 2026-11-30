@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getKelasById, addSiswaToKelas } from '@/lib/db';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+import { isTemporaryNisn } from '@/lib/studentIdentity';
 
 export async function POST(request) {
   try {
@@ -24,6 +25,23 @@ export async function POST(request) {
     }
 
     const cleanKode = kodeKelas.trim();
+    const cleanNisn = String(nisn).trim();
+    const cleanNama = String(nama).trim();
+    const cleanTgl = String(tanggalLahir).trim();
+
+    if (isTemporaryNisn(cleanNisn)) {
+      return NextResponse.json(
+        { error: "Harap gunakan NISN asli Anda (bukan ID Sementara TMP)." },
+        { status: 400 }
+      );
+    }
+
+    if (!cleanTgl || cleanTgl === "1900-01-01" || cleanTgl === "-") {
+      return NextResponse.json(
+        { error: "Harap masukkan Tanggal Lahir asli yang valid." },
+        { status: 400 }
+      );
+    }
     
     // Cek apakah kelas dengan kode tersebut ada
     // getKelasById dengan guruUsername null agar bisa diakses publik
@@ -42,9 +60,9 @@ export async function POST(request) {
     }
 
     const siswaBaru = {
-      nisn: nisn.trim(),
-      nama: nama.trim(),
-      tanggalLahir: tanggalLahir.trim(),
+      nisn: cleanNisn,
+      nama: cleanNama,
+      tanggalLahir: cleanTgl,
       nilai: {},
       catatan: ""
     };

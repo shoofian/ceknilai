@@ -299,7 +299,7 @@ export default function CetakLaporan() {
       // Tambahkan Nilai Katrol & Normalisasi + terapkan batas MaxCap kelas
       total += (Number(siswa.nilai?._katrol) || 0) + (Number(siswa.nilai?._norm) || 0) + totalPoinBonus;
       const maxCap = Number(skema.maxCap) || 100;
-      total = Math.min(maxCap, total);
+      total = Math.min(maxCap, Math.max(0, total));
 
       const finalScoreRounded = Number(total.toFixed(2));
       scoresList.push(finalScoreRounded);

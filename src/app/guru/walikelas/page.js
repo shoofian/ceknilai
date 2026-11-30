@@ -482,7 +482,20 @@ export default function WaliKelasDashboard() {
             const columns = selectedSubjectDetail.kolomNilai || [];
 
             const getColScore = (student, col) => {
-              if (col.subKolom && col.subKolom.length > 0) {
+              if (col.isPresensi) {
+                const pList = selectedSubjectDetail.skemaPenilaian?.pertemuan || [];
+                const totalP = pList.length;
+                if (totalP === 0) return 0;
+                let cH = 0, cDiisi = 0;
+                pList.forEach(p => {
+                  const sv = student.nilai?.[`_presensi_${p.id}`];
+                  if (sv) {
+                    cDiisi++;
+                    if (sv === 'H') cH++;
+                  }
+                });
+                return cDiisi > 0 ? (cH / totalP) * 100 : 0;
+              } else if (col.subKolom && col.subKolom.length > 0) {
                 let subTotal = 0, subFilledWeight = 0, subFilledCount = 0;
                 col.subKolom.forEach(sub => {
                   const sc = student.nilai?.[sub.id];
@@ -529,7 +542,7 @@ export default function WaliKelasDashboard() {
 
               const maxCap = Number(skema.maxCap) || 100;
               const rawFinal = total + totalPresensiScore + (Number(s.nilai?._katrol) || 0) + (Number(s.nilai?._norm) || 0) + totalPoinBonus;
-              return Math.min(maxCap, rawFinal);
+              return Math.min(maxCap, Math.max(0, rawFinal));
             };
 
             const finals = allStudents.map(s => calcFinal(s));
