@@ -1504,302 +1504,334 @@ function StudentPortalContent() {
                             </div>
                           </div>
 
-                          <div className="table-container" style={{ marginTop: 0 }}>
-                            <table className="premium-table">
-                              <thead>
-                                <tr>
-                                  <th>Komponen Penilaian</th>
-                                  <th style={{ textAlign: "right", paddingRight: "14px", width: "165px" }}>Nilai</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {res.detailNilai.map((col) => {
-                                  const isExpanded = expandedGroups[col.kolomId] !== false;
-                                  const colTone = getScoreTone(col.nilaiAsli, col.isMayoritasSudah);
-                                  return (
-                                  <Fragment key={col.kolomId}>
-                                    {/* Baris komponen utama / grup */}
-                                    <tr
-                                      style={col.isGroup ? { backgroundColor: "rgba(59,130,246,0.04)", borderBottom: isExpanded ? "none" : "1px solid var(--border-color)", cursor: "pointer", transition: "background-color 0.2s" } : {}}
-                                      onClick={() => {
-                                        if (col.isGroup) {
-                                          setExpandedGroups(prev => ({ ...prev, [col.kolomId]: prev[col.kolomId] === false ? true : false }));
-                                        }
-                                      }}
-                                    >
-                                      <td style={{ verticalAlign: "middle" }}>
-                                        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                                            <span style={{ fontWeight: col.isGroup ? "700" : "600", fontSize: "0.94rem", color: "var(--text-primary)" }}>
-                                              {col.namaKolom}
-                                            </span>
-                                            {col.bobot !== undefined && col.bobot !== null && (
-                                              <span style={{
-                                                fontSize: "0.68rem",
-                                                fontWeight: "700",
-                                                color: "var(--text-secondary)",
-                                                backgroundColor: "var(--bg-tertiary)",
-                                                border: "1px solid var(--border-color)",
-                                                padding: "1px 6px",
-                                                borderRadius: "4px",
-                                              }}>
-                                                Bobot {col.bobot}%
-                                              </span>
-                                            )}
-                                            {col.isGroup && (
-                                              <span style={{
-                                                fontSize: "0.68rem",
-                                                color: "var(--primary)",
-                                                backgroundColor: "rgba(59, 130, 246, 0.1)",
-                                                padding: "1px 6px",
-                                                borderRadius: "4px",
-                                                fontWeight: "700",
-                                              }}>
-                                                Grup • {col.subDetail?.length || 0} item
-                                              </span>
-                                            )}
-                                            {col.isPresensi && (
-                                              <span style={{
-                                                fontSize: "0.68rem",
-                                                color: "var(--success)",
-                                                backgroundColor: "rgba(16, 185, 129, 0.1)",
-                                                padding: "1px 6px",
-                                                borderRadius: "4px",
-                                                fontWeight: "700",
-                                              }}>
-                                                Presensi
-                                              </span>
-                                            )}
-                                            {col.isGroup && (
-                                              <span style={{
-                                                fontSize: "0.72rem",
-                                                color: "var(--text-muted)",
-                                                marginLeft: "auto",
-                                                display: "inline-flex",
-                                                alignItems: "center",
-                                                gap: "4px",
-                                              }}>
-                                                <span style={{ transform: isExpanded ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", display: "inline-block" }}>▼</span>
-                                              </span>
-                                            )}
-                                          </div>
-                                          {col.catatan && (
-                                            <div style={{
-                                              padding: "4px 10px",
-                                              backgroundColor: "rgba(245, 158, 11, 0.08)",
-                                              borderLeft: "2.5px solid #d97706",
-                                              borderRadius: "4px",
-                                              fontSize: "0.78rem",
-                                              color: "var(--text-primary)",
-                                              width: "fit-content",
-                                            }}>
-                                              💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {col.catatan}
-                                            </div>
-                                          )}
-                                        </div>
-                                      </td>
-                                      <td style={{ textAlign: "right", verticalAlign: "middle", whiteSpace: "nowrap" }}>
-                                        <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: "8px" }}>
-                                          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px" }}>
-                                            <span style={{ fontWeight: "800", fontSize: "1.02rem", color: colTone.color }}>
-                                              {col.isMayoritasSudah ? (
-                                                <span title="Mayoritas siswa di kelas sudah memiliki nilai untuk komponen ini" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                                                  Kosong ⚠️
-                                                </span>
-                                              ) : (
-                                                col.nilaiAsli === null || col.nilaiAsli === "" || col.nilaiAsli === "-" ? "Belum Diisi" : col.nilaiAsli
-                                              )}
-                                            </span>
-                                            {colTone.label && !col.remedial && !col.isMayoritasSudah && typeof col.nilaiAsli === "number" && (
-                                              <span style={{ fontSize: "0.66rem", fontWeight: "700", color: colTone.color, opacity: 0.9 }}>
-                                                {colTone.label}
-                                              </span>
-                                            )}
-                                            {col.remedial && (
-                                              <span
-                                                style={{
-                                                  fontSize: "0.66rem",
-                                                  color: col.remedial.status === "PENGAYAAN" ? "#059669" : "#7c3aed",
-                                                  fontWeight: "700",
-                                                  backgroundColor: col.remedial.status === "PENGAYAAN" ? "rgba(16, 185, 129, 0.12)" : "rgba(139, 92, 246, 0.12)",
-                                                  padding: "1px 6px",
-                                                  borderRadius: "4px",
-                                                }}
-                                                title={`${col.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Nilai murni ${col.remedial.nilaiAwal}, tes ${col.remedial.nilaiTes} → akhir ${col.remedial.nilaiAkhir}`}
-                                              >
-                                                {col.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"} ({col.remedial.nilaiAwal}→{col.remedial.nilaiAkhir})
-                                              </span>
-                                            )}
-                                          </div>
-                                          <button
-                                            type="button"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              setInfoModalItem(col);
-                                            }}
-                                            style={{
-                                              width: "24px",
-                                              height: "24px",
-                                              minWidth: "24px",
-                                              borderRadius: "50%",
-                                              border: "1px solid var(--border-color)",
-                                              backgroundColor: "var(--bg-tertiary)",
-                                              color: "var(--text-secondary)",
-                                              display: "inline-flex",
-                                              alignItems: "center",
-                                              justifyContent: "center",
-                                              fontSize: "0.78rem",
-                                              fontWeight: "800",
-                                              cursor: "pointer",
-                                              transition: "all 0.2s ease",
-                                              padding: 0,
-                                              lineHeight: 1,
-                                            }}
-                                            onMouseEnter={(e) => {
-                                              e.currentTarget.style.color = "var(--primary)";
-                                              e.currentTarget.style.borderColor = "var(--primary)";
-                                              e.currentTarget.style.backgroundColor = "var(--primary-glow)";
-                                            }}
-                                            onMouseLeave={(e) => {
-                                              e.currentTarget.style.color = "var(--text-secondary)";
-                                              e.currentTarget.style.borderColor = "var(--border-color)";
-                                              e.currentTarget.style.backgroundColor = "var(--bg-tertiary)";
-                                            }}
-                                            title="Klik untuk info bobot & penjelasan nilai"
-                                            aria-label="Info Komponen"
-                                          >
-                                            !
-                                          </button>
-                                        </div>
-                                      </td>
-                                    </tr>
+                          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                            {res.detailNilai.map((col) => {
+                              const isExpanded = expandedGroups[col.kolomId] !== false;
+                              const colTone = getScoreTone(col.nilaiAsli, col.isMayoritasSudah);
 
-                                    {/* Baris sub-komponen (indent rapi & lega untuk mobile) */}
-                                    {col.isGroup && isExpanded && col.subDetail?.map((sub, idx) => {
-                                      const isLast = idx === col.subDetail.length - 1;
-                                      const subTone = getScoreTone(sub.nilaiAsli, sub.isMayoritasSudah);
-                                      return (
-                                      <tr key={sub.subId} style={{ backgroundColor: "rgba(59,130,246,0.015)" }} className="animate-fade-in">
-                                        <td style={{
-                                          paddingLeft: "1.6rem",
-                                          fontSize: "0.87rem",
-                                          color: "var(--text-secondary)",
-                                          fontWeight: "600",
-                                          borderBottom: isLast ? "1px solid var(--border-color)" : "none",
-                                          verticalAlign: "middle",
-                                          borderLeft: "2.5px solid rgba(59, 130, 246, 0.35)",
+                              const renderInfoBtn = (item, ariaLabel, titleText, size = 24) => (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setInfoModalItem(item);
+                                  }}
+                                  style={{
+                                    width: `${size}px`,
+                                    height: `${size}px`,
+                                    minWidth: `${size}px`,
+                                    borderRadius: "50%",
+                                    border: "1px solid var(--border-color)",
+                                    backgroundColor: "var(--bg-tertiary)",
+                                    color: size < 24 ? "var(--text-muted)" : "var(--text-secondary)",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    fontSize: size < 24 ? "0.72rem" : "0.78rem",
+                                    fontWeight: "800",
+                                    cursor: "pointer",
+                                    transition: "all 0.2s ease",
+                                    padding: 0,
+                                    lineHeight: 1,
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    e.currentTarget.style.color = "var(--primary)";
+                                    e.currentTarget.style.borderColor = "var(--primary)";
+                                    e.currentTarget.style.backgroundColor = "var(--primary-glow)";
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.color = size < 24 ? "var(--text-muted)" : "var(--text-secondary)";
+                                    e.currentTarget.style.borderColor = "var(--border-color)";
+                                    e.currentTarget.style.backgroundColor = "var(--bg-tertiary)";
+                                  }}
+                                  title={titleText}
+                                  aria-label={ariaLabel}
+                                >
+                                  !
+                                </button>
+                              );
+
+                              const renderScoreReadout = (val, isMayoritas, tone, remObj, isCompact = false) => (
+                                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px" }}>
+                                  <span style={{ fontWeight: isCompact ? "700" : "800", fontSize: isCompact ? "0.9rem" : "1.02rem", color: tone.color, lineHeight: 1.15 }}>
+                                    {isMayoritas ? (
+                                      <span title="Mayoritas siswa di kelas sudah memiliki nilai untuk komponen ini" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                        Kosong ⚠️
+                                      </span>
+                                    ) : (
+                                      val === null || val === "" || val === "-" ? "Belum Diisi" : val
+                                    )}
+                                  </span>
+                                  {tone.label && !remObj && !isMayoritas && typeof val === "number" && (
+                                    <span style={{ fontSize: isCompact ? "0.62rem" : "0.66rem", fontWeight: "700", color: tone.color, opacity: 0.9 }}>
+                                      {tone.label}
+                                    </span>
+                                  )}
+                                  {remObj && (
+                                    <span
+                                      style={{
+                                        fontSize: isCompact ? "0.62rem" : "0.65rem",
+                                        color: remObj.status === "PENGAYAAN" ? "#059669" : "#7c3aed",
+                                        fontWeight: "700",
+                                        backgroundColor: remObj.status === "PENGAYAAN" ? "rgba(16, 185, 129, 0.12)" : "rgba(139, 92, 246, 0.12)",
+                                        padding: "1px 6px",
+                                        borderRadius: "4px",
+                                      }}
+                                      title={`${remObj.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Nilai murni ${remObj.nilaiAwal}, tes ${remObj.nilaiTes} → akhir ${remObj.nilaiAkhir}`}
+                                    >
+                                      {remObj.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"} ({remObj.nilaiAwal}→{remObj.nilaiAkhir})
+                                    </span>
+                                  )}
+                                </div>
+                              );
+
+                              if (!col.isGroup) {
+                                return (
+                                  <div
+                                    key={col.kolomId}
+                                    style={{
+                                      border: "1px solid var(--border-color)",
+                                      borderRadius: "10px",
+                                      padding: "12px 14px",
+                                      backgroundColor: "var(--bg-primary)",
+                                      display: "flex",
+                                      justifyContent: "space-between",
+                                      alignItems: "center",
+                                      gap: "12px",
+                                    }}
+                                  >
+                                    <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0, flex: 1 }}>
+                                      <div style={{ display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" }}>
+                                        <span style={{ fontWeight: "700", fontSize: "0.94rem", color: "var(--text-primary)" }}>
+                                          {col.namaKolom}
+                                        </span>
+                                        {col.bobot !== undefined && col.bobot !== null && (
+                                          <span style={{
+                                            fontSize: "0.68rem",
+                                            fontWeight: "700",
+                                            color: "var(--text-secondary)",
+                                            backgroundColor: "var(--bg-tertiary)",
+                                            border: "1px solid var(--border-color)",
+                                            padding: "1px 6px",
+                                            borderRadius: "4px",
+                                          }}>
+                                            Bobot {col.bobot}%
+                                          </span>
+                                        )}
+                                        {col.isPresensi && (
+                                          <span style={{
+                                            fontSize: "0.68rem",
+                                            color: "var(--success)",
+                                            backgroundColor: "rgba(16, 185, 129, 0.1)",
+                                            padding: "1px 6px",
+                                            borderRadius: "4px",
+                                            fontWeight: "700",
+                                          }}>
+                                            Presensi
+                                          </span>
+                                        )}
+                                      </div>
+                                      {col.catatan && (
+                                        <div style={{
+                                          padding: "4px 10px",
+                                          backgroundColor: "rgba(245, 158, 11, 0.08)",
+                                          borderLeft: "2.5px solid #d97706",
+                                          borderRadius: "4px",
+                                          fontSize: "0.78rem",
+                                          color: "var(--text-primary)",
+                                          width: "fit-content",
                                         }}>
-                                          <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-                                            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                                              <span>{sub.nama}</span>
-                                              {col.hitungMetode === "persentase" && sub.bobot !== null && sub.bobot !== undefined && (
-                                                <span style={{ fontSize: "0.66rem", color: "var(--text-muted)", fontWeight: "700", backgroundColor: "var(--bg-tertiary)", padding: "0 5px", borderRadius: "4px", border: "1px solid var(--border-color)" }}>
-                                                  {sub.bobot}%
-                                                </span>
-                                              )}
-                                            </div>
-                                            {sub.catatan && (
-                                              <div style={{
-                                                padding: "3px 8px",
-                                                backgroundColor: "rgba(245, 158, 11, 0.08)",
-                                                borderLeft: "2.5px solid #d97706",
-                                                borderRadius: "4px",
-                                                fontSize: "0.76rem",
-                                                color: "var(--text-primary)",
-                                                width: "fit-content",
-                                              }}>
-                                                💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {sub.catatan}
-                                              </div>
-                                            )}
-                                          </div>
-                                        </td>
-                                        <td style={{ textAlign: "right", verticalAlign: "middle", whiteSpace: "nowrap", borderBottom: isLast ? "1px solid var(--border-color)" : "none" }}>
-                                          <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: "8px" }}>
-                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px" }}>
-                                              <span style={{ fontWeight: "700", fontSize: "0.92rem", color: subTone.color }}>
-                                                {sub.isMayoritasSudah ? (
-                                                  <span title="Mayoritas siswa di kelas sudah memiliki nilai untuk sub-komponen ini" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                                                    Kosong ⚠️
-                                                  </span>
-                                                ) : (
-                                                  sub.nilaiAsli === null ? "Belum Diisi" : sub.nilaiAsli
-                                                )}
-                                              </span>
-                                              {subTone.label && !sub.remedial && !sub.isMayoritasSudah && typeof sub.nilaiAsli === "number" && (
-                                                <span style={{ fontSize: "0.64rem", fontWeight: "700", color: subTone.color, opacity: 0.9 }}>
-                                                  {subTone.label}
-                                                </span>
-                                              )}
-                                              {sub.remedial && (
-                                                <span
-                                                  style={{
-                                                    fontSize: "0.64rem",
-                                                    color: sub.remedial.status === "PENGAYAAN" ? "#059669" : "#7c3aed",
-                                                    fontWeight: "700",
-                                                    backgroundColor: sub.remedial.status === "PENGAYAAN" ? "rgba(16, 185, 129, 0.12)" : "rgba(139, 92, 246, 0.12)",
-                                                    padding: "1px 6px",
-                                                    borderRadius: "4px",
-                                                  }}
-                                                  title={`${sub.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Nilai murni ${sub.remedial.nilaiAwal}, tes ${sub.remedial.nilaiTes} → akhir ${sub.remedial.nilaiAkhir}`}
-                                                >
-                                                  {sub.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"} ({sub.remedial.nilaiAwal}→{sub.remedial.nilaiAkhir})
-                                                </span>
-                                              )}
-                                            </div>
-                                            <button
-                                              type="button"
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                setInfoModalItem({
-                                                  ...sub,
-                                                  namaKolom: sub.nama,
-                                                  isSub: true,
-                                                  parentName: col.namaKolom,
-                                                  parentBobot: col.bobot
-                                                });
-                                              }}
-                                              style={{
-                                                width: "22px",
-                                                height: "22px",
-                                                minWidth: "22px",
-                                                borderRadius: "50%",
-                                                border: "1px solid var(--border-color)",
-                                                backgroundColor: "var(--bg-tertiary)",
-                                                color: "var(--text-muted)",
-                                                display: "inline-flex",
-                                                alignItems: "center",
-                                                justifyContent: "center",
-                                                fontSize: "0.75rem",
-                                                fontWeight: "800",
-                                                cursor: "pointer",
-                                                transition: "all 0.2s ease",
-                                                padding: 0,
-                                                lineHeight: 1,
-                                              }}
-                                              onMouseEnter={(e) => {
-                                                e.currentTarget.style.color = "var(--primary)";
-                                                e.currentTarget.style.borderColor = "var(--primary)";
-                                                e.currentTarget.style.backgroundColor = "var(--primary-glow)";
-                                              }}
-                                              onMouseLeave={(e) => {
-                                                e.currentTarget.style.color = "var(--text-muted)";
-                                                e.currentTarget.style.borderColor = "var(--border-color)";
-                                                e.currentTarget.style.backgroundColor = "var(--bg-tertiary)";
-                                              }}
-                                              title={`Klik info sub-komponen: ${sub.nama}`}
-                                              aria-label="Info Sub-Komponen"
-                                            >
-                                              !
-                                            </button>
-                                          </div>
-                                        </td>
-                                      </tr>
-                                    )})}
-                                  </Fragment>
+                                          💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {col.catatan}
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+                                      {renderScoreReadout(col.nilaiAsli, col.isMayoritasSudah, colTone, col.remedial, false)}
+                                      {renderInfoBtn(col, "Info Komponen", "Klik untuk info bobot & penjelasan nilai", 24)}
+                                    </div>
+                                  </div>
                                 );
-                                })}
-                              </tbody>
-                            </table>
+                              }
+
+                              return (
+                                <div
+                                  key={col.kolomId}
+                                  style={{
+                                    border: "1px solid rgba(59, 130, 246, 0.28)",
+                                    borderRadius: "10px",
+                                    backgroundColor: "rgba(59, 130, 246, 0.03)",
+                                    overflow: "hidden",
+                                  }}
+                                >
+                                  {/* Header Ringkasan Grup */}
+                                  <div
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() => setExpandedGroups(prev => ({ ...prev, [col.kolomId]: prev[col.kolomId] === false ? true : false }))}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setExpandedGroups(prev => ({ ...prev, [col.kolomId]: prev[col.kolomId] === false ? true : false }));
+                                      }
+                                    }}
+                                    style={{
+                                      padding: "12px 14px",
+                                      backgroundColor: "rgba(59, 130, 246, 0.06)",
+                                      borderBottom: isExpanded ? "1px solid rgba(59, 130, 246, 0.16)" : "none",
+                                      cursor: "pointer",
+                                      display: "flex",
+                                      justifyContent: "space-between",
+                                      alignItems: "center",
+                                      gap: "10px",
+                                    }}
+                                  >
+                                    <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0, flex: 1 }}>
+                                      <div style={{ display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" }}>
+                                        <span style={{ fontWeight: "800", fontSize: "0.95rem", color: "var(--text-primary)" }}>
+                                          {col.namaKolom}
+                                        </span>
+                                        {col.bobot !== undefined && col.bobot !== null && (
+                                          <span style={{
+                                            fontSize: "0.68rem",
+                                            fontWeight: "700",
+                                            color: "var(--text-secondary)",
+                                            backgroundColor: "var(--bg-primary)",
+                                            border: "1px solid var(--border-color)",
+                                            padding: "1px 6px",
+                                            borderRadius: "4px",
+                                          }}>
+                                            Bobot {col.bobot}%
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", fontSize: "0.73rem", color: "var(--primary)", fontWeight: "600" }}>
+                                        <span>
+                                          {col.hitungMetode === "persentase" ? "Gabungan berbobot" : "Rata-rata"} dari {col.subDetail?.length || 0} komponen
+                                        </span>
+                                        <span style={{ color: "var(--text-muted)", fontSize: "0.68rem" }}>
+                                          ({isExpanded ? "Tutup rincian ▲" : "Lihat rincian ▼"})
+                                        </span>
+                                      </div>
+                                      {col.catatan && (
+                                        <div style={{
+                                          padding: "4px 10px",
+                                          backgroundColor: "rgba(245, 158, 11, 0.08)",
+                                          borderLeft: "2.5px solid #d97706",
+                                          borderRadius: "4px",
+                                          fontSize: "0.78rem",
+                                          color: "var(--text-primary)",
+                                          width: "fit-content",
+                                        }}>
+                                          💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {col.catatan}
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {/* Nilai Agregat Grup dibingkai sebagai Ringkasan */}
+                                    <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+                                      <div style={{
+                                        backgroundColor: "var(--bg-primary)",
+                                        border: "1px solid rgba(59, 130, 246, 0.25)",
+                                        borderRadius: "8px",
+                                        padding: "5px 10px",
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        alignItems: "flex-end",
+                                        gap: "1px",
+                                      }}>
+                                        <span style={{ fontSize: "0.58rem", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--primary)" }}>
+                                          Nilai Grup
+                                        </span>
+                                        {renderScoreReadout(col.nilaiAsli, col.isMayoritasSudah, colTone, col.remedial, false)}
+                                      </div>
+                                      {renderInfoBtn(col, "Info Komponen Grup", "Klik untuk info bobot & cara hitung nilai grup", 24)}
+                                    </div>
+                                  </div>
+
+                                  {/* Wadah Terpisah untuk Komponen Pembentuk Nilai Grup */}
+                                  {isExpanded && col.subDetail?.length > 0 && (
+                                    <div style={{
+                                      margin: "10px 10px 10px 14px",
+                                      borderRadius: "8px",
+                                      border: "1px solid var(--border-color)",
+                                      borderLeft: "3px solid rgba(59, 130, 246, 0.45)",
+                                      backgroundColor: "var(--bg-primary)",
+                                      overflow: "hidden",
+                                    }} className="animate-fade-in">
+                                      <div style={{
+                                        padding: "6px 12px",
+                                        backgroundColor: "var(--bg-tertiary)",
+                                        borderBottom: "1px solid var(--border-color)",
+                                        fontSize: "0.66rem",
+                                        fontWeight: "800",
+                                        textTransform: "uppercase",
+                                        letterSpacing: "0.04em",
+                                        color: "var(--text-muted)",
+                                      }}>
+                                        Komponen Pembentuk Nilai {col.namaKolom}
+                                      </div>
+                                      {col.subDetail.map((sub, idx) => {
+                                        const isLast = idx === col.subDetail.length - 1;
+                                        const subTone = getScoreTone(sub.nilaiAsli, sub.isMayoritasSudah);
+                                        return (
+                                          <div
+                                            key={sub.subId}
+                                            style={{
+                                              padding: "9px 12px",
+                                              borderBottom: isLast ? "none" : "1px solid var(--border-color)",
+                                              display: "flex",
+                                              justifyContent: "space-between",
+                                              alignItems: "center",
+                                              gap: "10px",
+                                            }}
+                                          >
+                                            <div style={{ display: "flex", flexDirection: "column", gap: "3px", minWidth: 0, flex: 1 }}>
+                                              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                                <span style={{ width: "5px", height: "5px", borderRadius: "50%", backgroundColor: "rgba(59, 130, 246, 0.55)", flexShrink: 0 }} />
+                                                <span style={{ fontSize: "0.86rem", fontWeight: "600", color: "var(--text-secondary)" }}>
+                                                  {sub.nama}
+                                                </span>
+                                                {col.hitungMetode === "persentase" && sub.bobot !== null && sub.bobot !== undefined && (
+                                                  <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", fontWeight: "700", backgroundColor: "var(--bg-tertiary)", padding: "1px 5px", borderRadius: "4px", border: "1px solid var(--border-color)" }}>
+                                                    Porsi {sub.bobot}%
+                                                  </span>
+                                                )}
+                                              </div>
+                                              {sub.catatan && (
+                                                <div style={{
+                                                  padding: "3px 8px",
+                                                  marginLeft: "11px",
+                                                  backgroundColor: "rgba(245, 158, 11, 0.08)",
+                                                  borderLeft: "2.5px solid #d97706",
+                                                  borderRadius: "4px",
+                                                  fontSize: "0.76rem",
+                                                  color: "var(--text-primary)",
+                                                  width: "fit-content",
+                                                }}>
+                                                  💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {sub.catatan}
+                                                </div>
+                                              )}
+                                            </div>
+
+                                            <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+                                              {renderScoreReadout(sub.nilaiAsli, sub.isMayoritasSudah, subTone, sub.remedial, true)}
+                                              {renderInfoBtn({
+                                                ...sub,
+                                                namaKolom: sub.nama,
+                                                isSub: true,
+                                                parentName: col.namaKolom,
+                                                parentBobot: col.bobot,
+                                              }, "Info Sub-Komponen", `Klik info sub-komponen: ${sub.nama}`, 22)}
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
 
                           <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "10px", marginBottom: 0, textAlign: "right" }}>
