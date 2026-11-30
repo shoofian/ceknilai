@@ -6968,6 +6968,71 @@ function DetailKelasContent({ params: paramsPromise }) {
           </div>
         )}
 
+        {/* Indikator ringkas komponen yang disembunyikan dari siswa */}
+        {(() => {
+          const hiddenIds = Array.isArray(kelas.skemaPenilaian?.hiddenAspek) ? kelas.skemaPenilaian.hiddenAspek : [];
+          const hiddenCols = kelas.kolomNilai.filter(c => hiddenIds.includes(c.id));
+          if (hiddenCols.length === 0) return null;
+          return (
+            <div
+              style={{
+                margin: "0 16px 10px 16px",
+                padding: "7px 12px",
+                borderRadius: "8px",
+                backgroundColor: "rgba(239, 68, 68, 0.06)",
+                border: "1px dashed rgba(239, 68, 68, 0.35)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: "8px",
+                fontSize: "0.76rem",
+                flexShrink: 0,
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", color: "var(--text-secondary)" }}>
+                <span style={{ fontWeight: "800", color: "#ef4444" }}>
+                  🔒 {hiddenCols.length} komponen disembunyikan dari siswa:
+                </span>
+                <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                  {hiddenCols.map(c => (
+                    <span
+                      key={c.id}
+                      style={{
+                        padding: "1px 7px",
+                        borderRadius: "999px",
+                        backgroundColor: "var(--bg-primary)",
+                        border: "1px solid rgba(239, 68, 68, 0.3)",
+                        color: "var(--text-primary)",
+                        fontWeight: "700",
+                        fontSize: "0.7rem",
+                      }}
+                    >
+                      {c.nama}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleOpenKolomModal()}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "var(--primary)",
+                  fontSize: "0.74rem",
+                  fontWeight: "700",
+                  cursor: "pointer",
+                  padding: "2px 4px",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                ⚙️ Atur Visibilitas →
+              </button>
+            </div>
+          );
+        })()}
+
         {(kelas.siswa.length > 0 || kelas.kolomNilai.length > 0) ? (
           <div 
             className={isFocusCard ? "buku-nilai-focus-table-wrapper" : ""}
@@ -7048,6 +7113,7 @@ function DetailKelasContent({ params: paramsPromise }) {
             >
               {(() => {
                 const hasGroups = kelas.kolomNilai.some(col => col.isGroup && col.subKolom?.length > 0);
+                const hiddenAspekIds = Array.isArray(kelas.skemaPenilaian?.hiddenAspek) ? kelas.skemaPenilaian.hiddenAspek : [];
                 const groupPalette = [
                   { bg: "rgba(59, 130, 246, 0.08)", subBg: "rgba(59, 130, 246, 0.04)", border: "#3b82f6" },
                   { bg: "rgba(16, 185, 129, 0.08)", subBg: "rgba(16, 185, 129, 0.04)", border: "#10b981" },
@@ -7091,11 +7157,40 @@ function DetailKelasContent({ params: paramsPromise }) {
                       
                       {/* Dynamic Headers based on columns */}
                       {kelas.kolomNilai.map(col => {
+                        const isColHidden = hiddenAspekIds.includes(col.id);
                         if (col.isGroup && col.subKolom?.length > 0) {
                           const gTheme = groupThemeMap[col.id] || groupPalette[0];
                           return (
-                            <th key={col.id} colSpan={col.subKolom.length} style={{ position: "relative", textAlign: "center", backgroundColor: gTheme.bg, borderBottom: `2px solid ${gTheme.border}`, borderLeft: `2px solid ${gTheme.border}`, paddingBottom: "4px" }}>
-                              {col.nama} ({col.bobot}%)
+                            <th
+                              key={col.id}
+                              colSpan={col.subKolom.length}
+                              style={{
+                                position: "relative",
+                                textAlign: "center",
+                                backgroundColor: isColHidden ? "rgba(239, 68, 68, 0.07)" : gTheme.bg,
+                                borderBottom: `2px solid ${isColHidden ? "rgba(239, 68, 68, 0.45)" : gTheme.border}`,
+                                borderLeft: `2px solid ${isColHidden ? "rgba(239, 68, 68, 0.45)" : gTheme.border}`,
+                                paddingBottom: "4px"
+                              }}
+                              title={isColHidden ? "Grup komponen ini disembunyikan dari siswa (atur lewat + Komponen Nilai)" : col.nama}
+                            >
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexWrap: "wrap", justifyContent: "center" }}>
+                                <span>{col.nama} ({col.bobot}%)</span>
+                                {isColHidden && (
+                                  <span style={{
+                                    fontSize: "0.6rem",
+                                    fontWeight: "800",
+                                    padding: "1px 6px",
+                                    borderRadius: "999px",
+                                    backgroundColor: "rgba(239, 68, 68, 0.14)",
+                                    color: "#ef4444",
+                                    border: "1px solid rgba(239, 68, 68, 0.35)",
+                                    whiteSpace: "nowrap"
+                                  }}>
+                                    🔒 Tersembunyi
+                                  </span>
+                                )}
+                              </div>
                             </th>
                           );
                         }
@@ -7104,8 +7199,15 @@ function DetailKelasContent({ params: paramsPromise }) {
                             key={col.id} 
                             rowSpan={hasGroups ? 2 : 1} 
                             onClick={() => { setFocusColumn({ type: 'nilai', id: col.id, nama: col.nama, maxVal: 100 }); }}
-                            style={{ position: "relative", textAlign: "center", minWidth: "100px", backgroundColor: "var(--bg-tertiary)", cursor: "pointer", borderLeft: "2px solid var(--border-focus)" }}
-                            title="Klik untuk masuk ke Mode Fokus"
+                            style={{
+                              position: "relative",
+                              textAlign: "center",
+                              minWidth: "105px",
+                              backgroundColor: isColHidden ? "rgba(239, 68, 68, 0.06)" : "var(--bg-tertiary)",
+                              cursor: "pointer",
+                              borderLeft: isColHidden ? "2px solid rgba(239, 68, 68, 0.45)" : "2px solid var(--border-focus)"
+                            }}
+                            title={isColHidden ? "Komponen ini disembunyikan dari siswa — Klik untuk Mode Fokus" : "Klik untuk masuk ke Mode Fokus"}
                           >
                             {true && (
                               <>
@@ -7115,7 +7217,23 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 </span>
                               </>
                             )}
-                            {col.nama} ({col.bobot}%)
+                            <div>{col.nama} ({col.bobot}%)</div>
+                            {isColHidden && (
+                              <div style={{ marginTop: "3px" }}>
+                                <span style={{
+                                  fontSize: "0.58rem",
+                                  fontWeight: "800",
+                                  padding: "1px 6px",
+                                  borderRadius: "999px",
+                                  backgroundColor: "rgba(239, 68, 68, 0.14)",
+                                  color: "#ef4444",
+                                  border: "1px solid rgba(239, 68, 68, 0.35)",
+                                  whiteSpace: "nowrap"
+                                }}>
+                                  🔒 Tersembunyi
+                                </span>
+                              </div>
+                            )}
                           </th>
                         );
                       })}
@@ -7176,21 +7294,33 @@ function DetailKelasContent({ params: paramsPromise }) {
                     {hasGroups && (
                       <tr>
                         {kelas.kolomNilai.map(col => {
+                          const isColHidden = hiddenAspekIds.includes(col.id);
                           if (col.isGroup && col.subKolom?.length > 0) {
                             const gTheme = groupThemeMap[col.id] || groupPalette[0];
                             return col.subKolom.map((sub, subIdx) => (
                               <th 
                                 key={sub.id} 
                                 onClick={() => { setFocusColumn({ type: 'nilai', id: sub.id, nama: `${col.nama} - ${sub.nama}`, maxVal: 100 }); }}
-                                style={{ position: "relative", textAlign: "center", minWidth: "85px", backgroundColor: gTheme.subBg, fontSize: "0.75rem", padding: "6px 8px", color: "var(--text-secondary)", fontWeight: "600", cursor: "pointer", borderLeft: subIdx === 0 ? `2px solid ${gTheme.border}` : "1px solid var(--border-color)" }}
-                                title={`${col.nama} — Klik untuk masuk ke Mode Fokus`}
+                                style={{
+                                  position: "relative",
+                                  textAlign: "center",
+                                  minWidth: "85px",
+                                  backgroundColor: isColHidden ? "rgba(239, 68, 68, 0.04)" : gTheme.subBg,
+                                  fontSize: "0.75rem",
+                                  padding: "6px 8px",
+                                  color: "var(--text-secondary)",
+                                  fontWeight: "600",
+                                  cursor: "pointer",
+                                  borderLeft: subIdx === 0 ? `2px solid ${isColHidden ? "rgba(239, 68, 68, 0.45)" : gTheme.border}` : "1px solid var(--border-color)"
+                                }}
+                                title={isColHidden ? `${col.nama} (Disembunyikan dari siswa) — Klik untuk Mode Fokus` : `${col.nama} — Klik untuk masuk ke Mode Fokus`}
                               >
                                 {true && (
                                   <span style={{ position: "absolute", top: "2px", right: "4px", color: "var(--primary)", opacity: 0.8, display: "flex", alignItems: "center", justifyContent: "center" }} title="Mode Fokus">
                                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
                                   </span>
                                 )}
-                                <div>{sub.nama}</div>
+                                <div>{isColHidden ? `🔒 ${sub.nama}` : sub.nama}</div>
                                 {col.hitungMetode === "persentase" && (
                                   <div style={{ fontSize: "0.62rem", color: "var(--text-muted)", fontWeight: "700", marginTop: "1px" }}>
                                     Porsi {sub.bobot || 0}%
@@ -7264,6 +7394,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                         {/* Dynamic Inputs for Grades */}
                         {kelas.kolomNilai.map(col => {
                           const colsToRender = col.isGroup && col.subKolom?.length > 0 ? col.subKolom : [col];
+                          const isColHidden = hiddenAspekIds.includes(col.id);
                           
                           return colsToRender.map((sub, subIdx) => {
                             const cellKey = `${student.nisn}-${sub.id}`;
@@ -7296,7 +7427,16 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 : null;
 
                             return (
-                              <td data-label={sub.nama || col.nama} key={sub.id} style={{ textAlign: "center", position: "relative", borderLeft: isFirstInGroup ? "2px solid var(--border-focus)" : undefined }}>
+                              <td
+                                data-label={`${isColHidden ? "🔒 " : ""}${sub.nama || col.nama}`}
+                                key={sub.id}
+                                style={{
+                                  textAlign: "center",
+                                  position: "relative",
+                                  borderLeft: isFirstInGroup ? `2px solid ${isColHidden ? "rgba(239, 68, 68, 0.35)" : "var(--border-focus)"}` : undefined,
+                                  backgroundColor: isColHidden ? "rgba(239, 68, 68, 0.025)" : undefined
+                                }}
+                              >
                                 <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", position: "relative", width: "80px", gap: isRemedialTableMode && !sub.isPresensi ? "2px" : 0 }}>
                                   {sub.isPresensi ? (
                                     <div 

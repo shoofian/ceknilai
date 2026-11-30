@@ -415,18 +415,25 @@ export default function FocusStudentModal({
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                   {(() => {
                     let globalInputIdx = 0;
+                    const hiddenAspekIds = Array.isArray(kelas.skemaPenilaian?.hiddenAspek) ? kelas.skemaPenilaian.hiddenAspek : [];
                     return kelas.kolomNilai.map(col => {
+                      const isColHidden = hiddenAspekIds.includes(col.id);
                       if (col.isGroup && col.subKolom?.length > 0) {
                         const groupCalc = getColScore(currentFocusStudent, col, temporaryScores);
                         return (
-                          <div key={col.id} style={{ border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", overflow: "hidden", backgroundColor: "var(--bg-secondary)" }}>
-                            <div style={{ padding: "8px 14px", backgroundColor: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <div key={col.id} style={{ border: isColHidden ? "1px dashed rgba(239, 68, 68, 0.4)" : "1px solid var(--border-color)", borderRadius: "var(--radius-md)", overflow: "hidden", backgroundColor: "var(--bg-secondary)" }}>
+                            <div style={{ padding: "8px 14px", backgroundColor: isColHidden ? "rgba(239, 68, 68, 0.06)" : "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                                 <span style={{ fontSize: "1rem" }}>📁</span>
                                 <strong style={{ fontSize: "0.92rem", color: "var(--text-primary)" }}>{col.nama}</strong>
                                 <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", backgroundColor: "var(--bg-primary)", padding: "1px 6px", borderRadius: "4px", border: "1px solid var(--border-color)" }}>
                                   Bobot: {col.bobot}% • {col.hitungMetode === "persentase" ? "Tertimbang" : "Rata-rata"}
                                 </span>
+                                {isColHidden && (
+                                  <span style={{ fontSize: "0.66rem", fontWeight: "700", color: "#ef4444", backgroundColor: "rgba(239, 68, 68, 0.12)", border: "1px solid rgba(239, 68, 68, 0.3)", padding: "1px 7px", borderRadius: "999px" }}>
+                                    🔒 Tersembunyi
+                                  </span>
+                                )}
                               </div>
                               {groupCalc.isFilled && (
                                 <div style={{ fontSize: "0.85rem", fontWeight: "700", color: "var(--primary)" }}>
@@ -523,9 +530,16 @@ export default function FocusStudentModal({
                         const isColUnlocked = !kelas.archived && !isLocked;
 
                         return (
-                          <div key={col.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", backgroundColor: "var(--bg-secondary)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+                          <div key={col.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", backgroundColor: isColHidden ? "rgba(239, 68, 68, 0.04)" : "var(--bg-secondary)", borderRadius: "var(--radius-md)", border: isColHidden ? "1px dashed rgba(239, 68, 68, 0.35)" : "1px solid var(--border-color)" }}>
                             <div>
-                              <div style={{ fontWeight: "700", fontSize: "0.92rem", color: "var(--text-primary)" }}>{col.nama}</div>
+                              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                <span style={{ fontWeight: "700", fontSize: "0.92rem", color: "var(--text-primary)" }}>{col.nama}</span>
+                                {isColHidden && (
+                                  <span style={{ fontSize: "0.66rem", fontWeight: "700", color: "#ef4444", backgroundColor: "rgba(239, 68, 68, 0.12)", border: "1px solid rgba(239, 68, 68, 0.3)", padding: "1px 7px", borderRadius: "999px" }}>
+                                    🔒 Tersembunyi
+                                  </span>
+                                )}
+                              </div>
                               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Bobot: {col.bobot}%</div>
                             </div>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px", position: "relative" }}>
