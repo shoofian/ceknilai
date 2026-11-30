@@ -915,49 +915,49 @@ function StudentPortalContent() {
                     </div>
                     
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "10px", width: "100%" }}>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0 }}>
                         <label style={{ fontSize: "0.72rem", fontWeight: "700", color: "var(--text-secondary)" }}>Tahun Pelajaran</label>
                         <select
                           className="form-input"
                           value={selectedTahunAjaran}
                           onChange={(e) => setSelectedTahunAjaran(e.target.value)}
-                          style={{ padding: "6px 12px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "max-content" }}
+                          style={{ padding: "7px 10px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "100%", minWidth: 0 }}
                         >
                           {tahunAjaranOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                         </select>
                       </div>
 
-                      <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0 }}>
                         <label style={{ fontSize: "0.72rem", fontWeight: "700", color: "var(--text-secondary)" }}>Semester</label>
                         <select
                           className="form-input"
                           value={selectedSemester}
                           onChange={(e) => setSelectedSemester(e.target.value)}
-                          style={{ padding: "6px 12px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "max-content" }}
+                          style={{ padding: "7px 10px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "100%", minWidth: 0 }}
                         >
                           {semesterOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                         </select>
                       </div>
 
-                      <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0 }}>
                         <label style={{ fontSize: "0.72rem", fontWeight: "700", color: "var(--text-secondary)" }}>Mata Pelajaran</label>
                         <select
                           className="form-input"
                           value={selectedMataPelajaran}
                           onChange={(e) => setSelectedMataPelajaran(e.target.value)}
-                          style={{ padding: "6px 12px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "max-content" }}
+                          style={{ padding: "7px 10px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "100%", minWidth: 0 }}
                         >
                           {mataPelajaranOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                         </select>
                       </div>
 
-                      <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0 }}>
                         <label style={{ fontSize: "0.72rem", fontWeight: "700", color: "var(--text-secondary)" }}>Tingkatan</label>
                         <select
                           className="form-input"
                           value={selectedTingkatan}
                           onChange={(e) => setSelectedTingkatan(e.target.value)}
-                          style={{ padding: "6px 12px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "max-content" }}
+                          style={{ padding: "7px 10px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "100%", minWidth: 0 }}
                         >
                           {tingkatanOptions.map(opt => <option key={opt} value={opt}>{opt === "Semua" ? "Semua" : `Kelas ${opt}`}</option>)}
                         </select>
@@ -1076,10 +1076,12 @@ function StudentPortalContent() {
                             ) : null}
                           </div>
 
-                          {/* Progress */}
-                          <div style={{ width: "100%", height: "6px", backgroundColor: "var(--bg-tertiary)", borderRadius: "99px", overflow: "hidden", marginTop: "4px" }}>
-                            <div style={{ width: `${Math.min(res.nilaiAkhir, 100)}%`, height: "100%", backgroundColor: res.nilaiAkhir >= res.kkm ? "var(--success)" : "var(--danger)", borderRadius: "99px" }}></div>
-                          </div>
+                          {/* Progress (hanya ditampilkan jika nilai akhir sudah dipublikasi) */}
+                          {res.isNilaiAkhirGenerated && (
+                            <div style={{ width: "100%", height: "6px", backgroundColor: "var(--bg-tertiary)", borderRadius: "99px", overflow: "hidden", marginTop: "4px" }}>
+                              <div style={{ width: `${Math.min(res.nilaiAkhir, 100)}%`, height: "100%", backgroundColor: res.nilaiAkhir >= res.kkm ? "var(--success)" : "var(--danger)", borderRadius: "99px" }}></div>
+                            </div>
+                          )}
 
                           {/* Progress Komponen Terisi */}
                           {res.totalAspekCount > 0 && (

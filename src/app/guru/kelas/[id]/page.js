@@ -592,6 +592,8 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [openCatatan, setOpenCatatan] = useState({}); // { [nisn]: boolean }
   const [catatanSiswaTerpilih, setCatatanSiswaTerpilih] = useState(null); // Siswa yang sedang diedit catatannya di modal
   const [isNamaColumnExpanded, setIsNamaColumnExpanded] = useState(false);
+  const [compactInputMode, setCompactInputMode] = useState(false);
+  const [filterMissingDobOnly, setFilterMissingDobOnly] = useState(false);
   const [catatanDraft, setCatatanDraft] = useState({}); // { [nisn]: string }
   const [savingCatatan, setSavingCatatan] = useState({}); // { [nisn]: boolean }
   const [temporaryScores, setTemporaryScores] = useState({}); // For real-time updates while typing
@@ -1169,19 +1171,26 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [studentFilterQuery, setStudentFilterQuery] = useState("");
 
   const displayedStudents = useMemo(() => {
-    if (!studentFilterQuery.trim()) return sortedStudents;
+    let base = sortedStudents;
+    if (filterMissingDobOnly) {
+      base = base.filter(s => {
+        const dob = s.tanggalLahir ? s.tanggalLahir.toString().trim() : "";
+        return !dob || dob === "-" || dob === "1900-01-01";
+      });
+    }
+    if (!studentFilterQuery.trim()) return base;
     const terms = studentFilterQuery
       .split(/[,;]/)
       .map(t => t.trim().toLowerCase())
       .filter(Boolean);
-    if (terms.length === 0) return sortedStudents;
+    if (terms.length === 0) return base;
 
-    return sortedStudents.filter(student => {
+    return base.filter(student => {
       const name = (student.nama || "").toLowerCase();
       const nisn = (student.nisn || "").toLowerCase();
       return terms.some(term => name.includes(term) || nisn.includes(term));
     });
-  }, [sortedStudents, studentFilterQuery]);
+  }, [sortedStudents, studentFilterQuery, filterMissingDobOnly]);
 
   // === MODE FOKUS SISWA ===
   const handleOpenFocusStudent = useCallback((student, preferredTab = null) => {
@@ -4784,21 +4793,48 @@ function DetailKelasContent({ params: paramsPromise }) {
       {/* Warning Banner for Missing Birth Dates */}
       {studentsWithoutBirthDate.length > 0 && (
         <div style={{
-          padding: "16px 20px",
+          padding: "14px 18px",
           borderRadius: "var(--radius-sm)",
           backgroundColor: "var(--warning-glow)",
           border: "1px solid rgba(245, 158, 11, 0.25)",
           color: "var(--text-primary)",
           display: "flex",
           alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
           gap: "12px",
           fontSize: "0.9rem",
           fontWeight: "500",
           boxShadow: "var(--shadow-sm)"
         }} className="animate-fade-in">
-          <span style={{ fontSize: "1.4rem" }}>⚠️</span>
-          <div>
-            <strong>Lengkapi Tanggal Lahir Siswa!</strong> Terdapat <strong>{studentsWithoutBirthDate.length} siswa</strong> di kelas ini yang belum memiliki tanggal lahir yang valid. Silakan lengkapi agar siswa dapat melakukan <strong>cek nilai mandiri</strong> menggunakan NISN dan tanggal lahir mereka.
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", flex: "1 1 280px" }}>
+            <span style={{ fontSize: "1.4rem" }}>⚠️</span>
+            <div>
+              <strong>Lengkapi Tanggal Lahir Siswa!</strong> Terdapat <strong>{studentsWithoutBirthDate.length} siswa</strong> di kelas ini yang belum memiliki tanggal lahir yang valid. Silakan lengkapi agar siswa dapat melakukan <strong>cek nilai mandiri</strong> menggunakan NISN dan tanggal lahir mereka.
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={() => {
+                setFilterMissingDobOnly(prev => !prev);
+                if (activeTab !== "nilai") setActiveTab("nilai");
+              }}
+              className="btn"
+              style={{
+                padding: "7px 12px",
+                fontSize: "0.78rem",
+                fontWeight: "700",
+                borderRadius: "var(--radius-sm)",
+                backgroundColor: filterMissingDobOnly ? "var(--bg-primary)" : "#d97706",
+                color: filterMissingDobOnly ? "var(--text-primary)" : "#ffffff",
+                border: filterMissingDobOnly ? "1px solid var(--border-color)" : "none",
+                cursor: "pointer",
+                whiteSpace: "nowrap"
+              }}
+            >
+              {filterMissingDobOnly ? "✕ Tampilkan Semua Siswa" : `🔍 Filter ${studentsWithoutBirthDate.length} Siswa Ini`}
+            </button>
           </div>
         </div>
       )}
@@ -6699,14 +6735,35 @@ function DetailKelasContent({ params: paramsPromise }) {
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", maxWidth: "100%", flex: "0 1 auto" }}>
-                {studentFilterQuery.trim() !== "" && (
+                {filterMissingDobOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setFilterMissingDobOnly(false)}
+                    className="btn"
+                    style={{
+                      padding: "4px 9px",
+                      fontSize: "0.74rem",
+                      fontWeight: "700",
+                      borderRadius: "6px",
+                      backgroundColor: "rgba(245, 158, 11, 0.14)",
+                      color: "#d97706",
+                      border: "1px solid rgba(245, 158, 11, 0.35)",
+                      cursor: "pointer"
+                    }}
+                    title="Klik untuk menampilkan seluruh siswa kembali"
+                  >
+                    ⚠️ Tanpa Tgl Lahir ({tableDisplayedStudents.length}) ✕
+                  </button>
+                )}
+
+                {(studentFilterQuery.trim() !== "" || filterMissingDobOnly) && (
                   <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.76rem", color: "var(--text-secondary)" }}>
                     <span>
                       <strong>{tableDisplayedStudents.length}</strong>/{sortedStudents.length}
                     </span>
                     <button
                       type="button"
-                      onClick={() => setStudentFilterQuery("")}
+                      onClick={() => { setStudentFilterQuery(""); setFilterMissingDobOnly(false); }}
                       className="btn btn-outline"
                       style={{ padding: "2px 7px", fontSize: "0.72rem", borderRadius: "6px" }}
                     >
@@ -6714,6 +6771,26 @@ function DetailKelasContent({ params: paramsPromise }) {
                     </button>
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => setCompactInputMode(prev => !prev)}
+                  className="btn hide-on-mobile"
+                  style={{
+                    padding: "5px 10px",
+                    borderRadius: "7px",
+                    fontSize: "0.74rem",
+                    fontWeight: "700",
+                    border: compactInputMode ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                    backgroundColor: compactInputMode ? "var(--primary-glow)" : "var(--bg-secondary)",
+                    color: compactInputMode ? "var(--primary)" : "var(--text-secondary)",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap"
+                  }}
+                  title={compactInputMode ? "Tampilkan kembali kolom NISN & Tanggal Lahir" : "Sembunyikan kolom NISN & Tanggal Lahir agar kolom nilai lebih lega"}
+                >
+                  {compactInputMode ? "👁️ Tampilkan NISN" : "⚡ Mode Ringkas"}
+                </button>
 
                 {/* Segmented Mode Switcher: Reguler vs Remedial/Pengayaan */}
                 {isRemedialEnabled && (
@@ -6971,8 +7048,22 @@ function DetailKelasContent({ params: paramsPromise }) {
             >
               {(() => {
                 const hasGroups = kelas.kolomNilai.some(col => col.isGroup && col.subKolom?.length > 0);
+                const groupPalette = [
+                  { bg: "rgba(59, 130, 246, 0.08)", subBg: "rgba(59, 130, 246, 0.04)", border: "#3b82f6" },
+                  { bg: "rgba(16, 185, 129, 0.08)", subBg: "rgba(16, 185, 129, 0.04)", border: "#10b981" },
+                  { bg: "rgba(139, 92, 246, 0.08)", subBg: "rgba(139, 92, 246, 0.04)", border: "#8b5cf6" },
+                  { bg: "rgba(245, 158, 11, 0.08)", subBg: "rgba(245, 158, 11, 0.04)", border: "#f59e0b" },
+                ];
+                let groupIdxCounter = 0;
+                const groupThemeMap = {};
+                kelas.kolomNilai.forEach(col => {
+                  if (col.isGroup && col.subKolom?.length > 0) {
+                    groupThemeMap[col.id] = groupPalette[groupIdxCounter % groupPalette.length];
+                    groupIdxCounter++;
+                  }
+                });
               return (
-                <table className="premium-table crosshair-highlight " style={{ width: "100%", minWidth: "800px" }}>
+                <table className="premium-table crosshair-highlight " style={{ width: "100%", minWidth: compactInputMode ? "600px" : "800px" }}>
                   <thead style={{ position: "sticky", top: 0, zIndex: 20 }}>
                     <tr>
                       <th rowSpan={hasGroups ? 2 : 1} style={{ width: "50px", minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", position: "sticky", top: 0, zIndex: 20 }}>
@@ -6989,17 +7080,21 @@ function DetailKelasContent({ params: paramsPromise }) {
                       <th className="sticky-nama" rowSpan={hasGroups ? 2 : 1} style={{ position: "sticky", left: "40px", top: 0, zIndex: 35, backgroundColor: "var(--bg-tertiary)", boxShadow: "4px 0 8px rgba(0,0,0,0.05)", cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('nama')}>
                         Nama Siswa {sortConfig.key === 'nama' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}
                       </th>
-                      <th rowSpan={hasGroups ? 2 : 1} style={{ width: "140px", minWidth: "140px", cursor: "pointer", userSelect: "none", backgroundColor: "var(--bg-tertiary)" }} onClick={() => handleSort('nisn')}>
-                        NISN {sortConfig.key === 'nisn' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}
-                      </th>
-                      <th rowSpan={hasGroups ? 2 : 1} style={{ width: "140px", minWidth: "140px", backgroundColor: "var(--bg-tertiary)" }}>Tanggal Lahir</th>
+                      {!compactInputMode && (
+                        <>
+                          <th rowSpan={hasGroups ? 2 : 1} style={{ width: "140px", minWidth: "140px", cursor: "pointer", userSelect: "none", backgroundColor: "var(--bg-tertiary)" }} onClick={() => handleSort('nisn')}>
+                            NISN {sortConfig.key === 'nisn' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}
+                          </th>
+                          <th rowSpan={hasGroups ? 2 : 1} style={{ width: "140px", minWidth: "140px", backgroundColor: "var(--bg-tertiary)" }}>Tanggal Lahir</th>
+                        </>
+                      )}
                       
                       {/* Dynamic Headers based on columns */}
                       {kelas.kolomNilai.map(col => {
                         if (col.isGroup && col.subKolom?.length > 0) {
+                          const gTheme = groupThemeMap[col.id] || groupPalette[0];
                           return (
-                            <th key={col.id} colSpan={col.subKolom.length} style={{ position: "relative", textAlign: "center", backgroundColor: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)", borderLeft: "2px solid var(--border-focus)", paddingBottom: "4px" }}>
-
+                            <th key={col.id} colSpan={col.subKolom.length} style={{ position: "relative", textAlign: "center", backgroundColor: gTheme.bg, borderBottom: `2px solid ${gTheme.border}`, borderLeft: `2px solid ${gTheme.border}`, paddingBottom: "4px" }}>
                               {col.nama} ({col.bobot}%)
                             </th>
                           );
@@ -7082,19 +7177,25 @@ function DetailKelasContent({ params: paramsPromise }) {
                       <tr>
                         {kelas.kolomNilai.map(col => {
                           if (col.isGroup && col.subKolom?.length > 0) {
+                            const gTheme = groupThemeMap[col.id] || groupPalette[0];
                             return col.subKolom.map((sub, subIdx) => (
                               <th 
                                 key={sub.id} 
                                 onClick={() => { setFocusColumn({ type: 'nilai', id: sub.id, nama: `${col.nama} - ${sub.nama}`, maxVal: 100 }); }}
-                                style={{ position: "relative", textAlign: "center", minWidth: "80px", backgroundColor: "var(--bg-tertiary)", fontSize: "0.75rem", padding: "6px 8px", color: "var(--text-secondary)", fontWeight: "600", cursor: "pointer", borderLeft: subIdx === 0 ? "2px solid var(--border-focus)" : undefined }}
-                                title="Klik untuk masuk ke Mode Fokus"
+                                style={{ position: "relative", textAlign: "center", minWidth: "85px", backgroundColor: gTheme.subBg, fontSize: "0.75rem", padding: "6px 8px", color: "var(--text-secondary)", fontWeight: "600", cursor: "pointer", borderLeft: subIdx === 0 ? `2px solid ${gTheme.border}` : "1px solid var(--border-color)" }}
+                                title={`${col.nama} — Klik untuk masuk ke Mode Fokus`}
                               >
                                 {true && (
                                   <span style={{ position: "absolute", top: "2px", right: "4px", color: "var(--primary)", opacity: 0.8, display: "flex", alignItems: "center", justifyContent: "center" }} title="Mode Fokus">
                                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
                                   </span>
                                 )}
-                                {sub.nama}
+                                <div>{sub.nama}</div>
+                                {col.hitungMetode === "persentase" && (
+                                  <div style={{ fontSize: "0.62rem", color: "var(--text-muted)", fontWeight: "700", marginTop: "1px" }}>
+                                    Porsi {sub.bobot || 0}%
+                                  </div>
+                                )}
                               </th>
                             ));
                           }
@@ -7137,24 +7238,28 @@ function DetailKelasContent({ params: paramsPromise }) {
                             <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", width: "100%", display: "block" }}>{formatNameForMobile(student.nama, isNamaColumnExpanded)}</span>
                           </div>
                         </td>
-                        <td data-label="NISN" style={{ width: "140px", minWidth: "140px", fontFamily: "monospace", fontSize: "0.85rem", fontWeight: "600" }}>
-                          {isTemporaryNisn(student.nisn) ? (
-                            <div
-                              style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-start", gap: "2px" }}
-                              title="Masih memakai ID Sementara. Anda dapat melengkapi NISN asli via Edit Siswa atau Impor Excel resmi nanti."
-                            >
-                              <span style={{ fontSize: "0.68rem", padding: "1px 6px", borderRadius: "999px", backgroundColor: "rgba(245, 158, 11, 0.14)", color: "#d97706", fontWeight: "700", fontFamily: "sans-serif" }}>
-                                ⏳ ID Sementara
-                              </span>
-                              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{student.nisn}</span>
-                            </div>
-                          ) : (
-                            student.nisn
-                          )}
-                        </td>
-                        <td data-label="Tgl Lahir" style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                          {student.tanggalLahir || <span style={{ color: "var(--text-muted)", fontStyle: "italic", fontSize: "0.78rem" }}>Belum diisi</span>}
-                        </td>
+                        {!compactInputMode && (
+                          <>
+                            <td data-label="NISN" style={{ width: "140px", minWidth: "140px", fontFamily: "monospace", fontSize: "0.85rem", fontWeight: "600" }}>
+                              {isTemporaryNisn(student.nisn) ? (
+                                <div
+                                  style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-start", gap: "2px" }}
+                                  title="Masih memakai ID Sementara. Anda dapat melengkapi NISN asli via Edit Siswa atau Impor Excel resmi nanti."
+                                >
+                                  <span style={{ fontSize: "0.68rem", padding: "1px 6px", borderRadius: "999px", backgroundColor: "rgba(245, 158, 11, 0.14)", color: "#d97706", fontWeight: "700", fontFamily: "sans-serif" }}>
+                                    ⏳ ID Sementara
+                                  </span>
+                                  <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{student.nisn}</span>
+                                </div>
+                              ) : (
+                                student.nisn
+                              )}
+                            </td>
+                            <td data-label="Tgl Lahir" style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                              {student.tanggalLahir || <span style={{ color: "var(--text-muted)", fontStyle: "italic", fontSize: "0.78rem" }}>Belum diisi</span>}
+                            </td>
+                          </>
+                        )}
 
                         {/* Dynamic Inputs for Grades */}
                         {kelas.kolomNilai.map(col => {
@@ -7513,11 +7618,11 @@ function DetailKelasContent({ params: paramsPromise }) {
                           </td>
                         )}
 
-                        {/* Weighted Final Score */}
+                        {/* Weighted Final Score (always visible to teacher; labeled Privat if unpublished to students) */}
                         <td 
                           data-label="Nilai Akhir"
                           onClick={() => {
-                            if (kelas.isNilaiAkhirGenerated && !kelas.archived && !isLocked) {
+                            if (!kelas.archived && !isLocked) {
                               setKatrolSiswa(student);
                               setKatrolModalOpen(true);
                             }
@@ -7525,13 +7630,13 @@ function DetailKelasContent({ params: paramsPromise }) {
                           style={{ 
                             textAlign: "center", 
                             fontWeight: "800", 
-                            color: kelas.isNilaiAkhirGenerated ? "var(--primary)" : "var(--text-muted)", 
+                            color: kelas.isNilaiAkhirGenerated ? "var(--primary)" : "var(--text-secondary)", 
                             backgroundColor: "rgba(59,130,246,0.02)", 
                             padding: "10px 12px",
-                            cursor: (kelas.isNilaiAkhirGenerated && !kelas.archived && !isLocked) ? "pointer" : "default",
+                            cursor: (!kelas.archived && !isLocked) ? "pointer" : "default",
                             position: "relative"
                           }}
-                          title={(kelas.isNilaiAkhirGenerated && !kelas.archived && !isLocked) ? "Klik untuk penyesuaian nilai akhir (Katrol Rahasia)" : ""}
+                          title={(!kelas.archived && !isLocked) ? "Klik untuk penyesuaian nilai akhir (Katrol Rahasia)" : ""}
                         >
                           <style>{`
                             .final-score-cell:hover .hover-lock {
@@ -7539,69 +7644,82 @@ function DetailKelasContent({ params: paramsPromise }) {
                               color: var(--primary) !important;
                             }
                           `}</style>
-                          {kelas.isNilaiAkhirGenerated ? (
-                            <div>
-                              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px" }} className="final-score-cell">
-                                <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                                  {finalScore.toFixed(2)}
-                                  {!student.nilai?._katrol && (
-                                    <span style={{ fontSize: "0.68rem", opacity: 0.15, transition: "opacity 0.2s" }} className="hover-lock"> 🔒</span>
-                                  )}
+                          <div>
+                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }} className="final-score-cell">
+                              <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                                {finalScore.toFixed(2)}
+                                {!student.nilai?._katrol && (
+                                  <span style={{ fontSize: "0.68rem", opacity: 0.2, transition: "opacity 0.2s" }} className="hover-lock">🔒</span>
+                                )}
+                              </span>
+                              {!kelas.isNilaiAkhirGenerated && (
+                                <span
+                                  style={{
+                                    fontSize: "0.6rem",
+                                    fontWeight: "700",
+                                    padding: "1px 6px",
+                                    borderRadius: "999px",
+                                    backgroundColor: "rgba(100, 116, 139, 0.14)",
+                                    color: "var(--text-muted)",
+                                    border: "1px solid var(--border-color)",
+                                    whiteSpace: "nowrap"
+                                  }}
+                                  title="Nilai akhir masih disembunyikan dari portal siswa (hanya terlihat oleh guru)"
+                                >
+                                  🔒 Privat
                                 </span>
-                                {(student.nilai?._katrol || student.nilai?._norm) ? (
-                                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px" }}>
-                                    {student.nilai?._norm ? (
-                                      <span style={{ 
-                                        fontSize: "0.62rem", 
-                                        backgroundColor: "rgba(139, 92, 246, 0.15)", 
-                                        color: "#a78bfa", 
-                                        border: "1px solid rgba(139, 92, 246, 0.3)", 
-                                        padding: "0 4px", 
-                                        borderRadius: "3px",
-                                        fontWeight: "700" 
-                                      }} title="Penyesuaian Normalisasi Kelas Aktif">
-                                        📐 {Number(student.nilai._norm) > 0 ? `+${student.nilai._norm}` : student.nilai._norm}
-                                      </span>
-                                    ) : null}
-                                    {student.nilai?._katrol ? (
-                                      <span style={{ 
-                                        fontSize: "0.62rem", 
-                                        backgroundColor: "rgba(16, 185, 129, 0.15)", 
-                                        color: "#34d399", 
-                                        border: "1px solid rgba(16, 185, 129, 0.25)", 
-                                        padding: "0 4px", 
-                                        borderRadius: "3px",
-                                        fontWeight: "700" 
-                                      }} title="Nilai Katrol Rahasia Aktif">
-                                        🔒 {Number(student.nilai._katrol) > 0 ? `+${student.nilai._katrol}` : student.nilai._katrol}
-                                      </span>
-                                    ) : null}
-                                    {!isSelesai && (
-                                      <span style={{ 
-                                        fontSize: "0.58rem", 
-                                        color: "#f59e0b", 
-                                        backgroundColor: "rgba(245, 158, 11, 0.12)", 
-                                        border: "1px solid rgba(245, 158, 11, 0.3)", 
-                                        padding: "0 4px", 
-                                        borderRadius: "3px", 
-                                        fontWeight: "700",
-                                        whiteSpace: "nowrap"
-                                      }} title="Perhatian: Komponen nilai belum lengkap, tetapi penyesuaian nilai akhir sudah aktif. Nilai baru yang diisi akan menambah nilai akhir di atas penyesuaian ini.">
-                                        ⚠️ Komponen Belum Lengkap
-                                      </span>
-                                    )}
-                                  </div>
-                                ) : null}
-                              </div>
-                              {!isSelesai && kelas.kolomNilai.length > 0 && (
-                                <div style={{ fontSize: "0.62rem", color: "var(--text-secondary)", fontWeight: "600", marginTop: "2px", opacity: 0.8 }} title="Nilai kumulatif terisi">
-                                  Aktual ({jumlahAspekTerisi}/{kelas.kolomNilai.length})
-                                </div>
                               )}
+                              {(student.nilai?._katrol || student.nilai?._norm) ? (
+                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px" }}>
+                                  {student.nilai?._norm ? (
+                                    <span style={{ 
+                                      fontSize: "0.62rem", 
+                                      backgroundColor: "rgba(139, 92, 246, 0.15)", 
+                                      color: "#a78bfa", 
+                                      border: "1px solid rgba(139, 92, 246, 0.3)", 
+                                      padding: "0 4px", 
+                                      borderRadius: "3px",
+                                      fontWeight: "700" 
+                                    }} title="Penyesuaian Normalisasi Kelas Aktif">
+                                      📐 {Number(student.nilai._norm) > 0 ? `+${student.nilai._norm}` : student.nilai._norm}
+                                    </span>
+                                  ) : null}
+                                  {student.nilai?._katrol ? (
+                                    <span style={{ 
+                                      fontSize: "0.62rem", 
+                                      backgroundColor: "rgba(16, 185, 129, 0.15)", 
+                                      color: "#34d399", 
+                                      border: "1px solid rgba(16, 185, 129, 0.25)", 
+                                      padding: "0 4px", 
+                                      borderRadius: "3px",
+                                      fontWeight: "700" 
+                                    }} title="Nilai Katrol Rahasia Aktif">
+                                      🔒 {Number(student.nilai._katrol) > 0 ? `+${student.nilai._katrol}` : student.nilai._katrol}
+                                    </span>
+                                  ) : null}
+                                  {!isSelesai && (
+                                    <span style={{ 
+                                      fontSize: "0.58rem", 
+                                      color: "#f59e0b", 
+                                      backgroundColor: "rgba(245, 158, 11, 0.12)", 
+                                      border: "1px solid rgba(245, 158, 11, 0.3)", 
+                                      padding: "0 4px", 
+                                      borderRadius: "3px", 
+                                      fontWeight: "700",
+                                      whiteSpace: "nowrap"
+                                    }} title="Perhatian: Komponen nilai belum lengkap, tetapi penyesuaian nilai akhir sudah aktif. Nilai baru yang diisi akan menambah nilai akhir di atas penyesuaian ini.">
+                                      ⚠️ Komponen Belum Lengkap
+                                    </span>
+                                  )}
+                                </div>
+                              ) : null}
                             </div>
-                          ) : (
-                            <div title="Belum ditampilkan" style={{ fontSize: "1.2rem" }}>🔒</div>
-                          )}
+                            {!isSelesai && kelas.kolomNilai.length > 0 && (
+                              <div style={{ fontSize: "0.62rem", color: "var(--text-secondary)", fontWeight: "600", marginTop: "2px", opacity: 0.8 }} title="Nilai kumulatif terisi">
+                                Aktual ({jumlahAspekTerisi}/{kelas.kolomNilai.length})
+                              </div>
+                            )}
+                          </div>
                         </td>
 
                         {/* Row actions */}
@@ -7629,7 +7747,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                 })
               ) : kelas.siswa.length > 0 && isRemedialTableMode && remedialFilterMode !== "all" ? (
                 <tr>
-                  <td colSpan={7 + kelas.kolomNilai.reduce((sum, col) => sum + (col.isGroup && col.subKolom?.length > 0 ? col.subKolom.length : 1), 0)} style={{ padding: "40px", textAlign: "center", color: "var(--text-muted)" }}>
+                  <td colSpan={(compactInputMode ? 5 : 7) + kelas.kolomNilai.reduce((sum, col) => sum + (col.isGroup && col.subKolom?.length > 0 ? col.subKolom.length : 1), 0)} style={{ padding: "40px", textAlign: "center", color: "var(--text-muted)" }}>
                     <div style={{ fontSize: "1.1rem", marginBottom: "8px" }}>
                       {remedialFilterMode === "below_kkm" ? "🎉 Tidak ada siswa yang perlu remedial (< KKM)" : "Belum ada nilai perbaikan yang diisi"}
                     </div>
@@ -7643,16 +7761,18 @@ function DetailKelasContent({ params: paramsPromise }) {
                     </button>
                   </td>
                 </tr>
-              ) : kelas.siswa.length > 0 && studentFilterQuery.trim() !== "" ? (
+              ) : kelas.siswa.length > 0 && (studentFilterQuery.trim() !== "" || filterMissingDobOnly) ? (
                 <tr>
-                  <td colSpan={7 + kelas.kolomNilai.reduce((sum, col) => sum + (col.isGroup && col.subKolom?.length > 0 ? col.subKolom.length : 1), 0)} style={{ padding: "40px", textAlign: "center", color: "var(--text-muted)" }}>
+                  <td colSpan={(compactInputMode ? 5 : 7) + kelas.kolomNilai.reduce((sum, col) => sum + (col.isGroup && col.subKolom?.length > 0 ? col.subKolom.length : 1), 0)} style={{ padding: "40px", textAlign: "center", color: "var(--text-muted)" }}>
                     <div style={{ fontSize: "1.1rem", marginBottom: "8px" }}>🔍 Tidak ditemukan siswa yang cocok</div>
                     <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "16px" }}>
-                      Tidak ada siswa yang cocok dengan kata kunci: <strong>"{studentFilterQuery}"</strong>
+                      {filterMissingDobOnly
+                        ? "Semua siswa yang cocok sudah memiliki tanggal lahir yang valid."
+                        : <>Tidak ada siswa yang cocok dengan kata kunci: <strong>&ldquo;{studentFilterQuery}&rdquo;</strong></>}
                     </div>
                     <button
                       type="button"
-                      onClick={() => setStudentFilterQuery("")}
+                      onClick={() => { setStudentFilterQuery(""); setFilterMissingDobOnly(false); }}
                       className="btn btn-outline"
                       style={{ fontSize: "0.82rem", padding: "6px 14px", borderRadius: "6px" }}
                     >
@@ -7662,7 +7782,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                 </tr>
               ) : (
                 <tr>
-                  <td colSpan={7 + kelas.kolomNilai.reduce((sum, col) => sum + (col.isGroup && col.subKolom?.length > 0 ? col.subKolom.length : 1), 0)} style={{ padding: kelas.siswa.length === 0 ? "20px" : "40px", textAlign: "center", color: "var(--text-muted)" }}>
+                  <td colSpan={(compactInputMode ? 5 : 7) + kelas.kolomNilai.reduce((sum, col) => sum + (col.isGroup && col.subKolom?.length > 0 ? col.subKolom.length : 1), 0)} style={{ padding: kelas.siswa.length === 0 ? "20px" : "40px", textAlign: "center", color: "var(--text-muted)" }}>
                     {kelas.siswa.length === 0
                       ? renderQuickStartWizard()
                       : <span style={{ fontStyle: "italic" }}>Tidak ada siswa yang sesuai dengan filter atau pencarian saat ini.</span>}

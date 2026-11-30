@@ -275,20 +275,23 @@ export default function FocusStudentModal({
 
             {/* Stat Badges */}
             <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-              {kelas.isNilaiAkhirGenerated && (
-                <div style={{
-                  padding: "4px 10px",
-                  borderRadius: "var(--radius-md)",
-                  backgroundColor: "var(--bg-primary)",
-                  border: "1px solid var(--border-color)",
-                  textAlign: "center"
-                }}>
-                  <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: "600", textTransform: "uppercase" }}>Nilai Akhir</div>
-                  <div style={{ fontSize: "1.05rem", fontWeight: "800", color: currentFocusStudent.finalScore >= (analyticsData?.kkmVal || 75) ? "var(--success)" : "var(--danger)" }}>
-                    {currentFocusStudent.finalScore.toFixed(2)}
-                  </div>
+              <div style={{
+                padding: "4px 10px",
+                borderRadius: "var(--radius-md)",
+                backgroundColor: "var(--bg-primary)",
+                border: "1px solid var(--border-color)",
+                textAlign: "center"
+              }}>
+                <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: "600", textTransform: "uppercase", display: "flex", alignItems: "center", gap: "4px", justifyContent: "center" }}>
+                  <span>Nilai Akhir</span>
+                  {!kelas.isNilaiAkhirGenerated && (
+                    <span title="Masih disembunyikan dari siswa">🔒</span>
+                  )}
                 </div>
-              )}
+                <div style={{ fontSize: "1.05rem", fontWeight: "800", color: currentFocusStudent.finalScore >= (analyticsData?.kkmVal || 75) ? "var(--success)" : "var(--danger)" }}>
+                  {currentFocusStudent.finalScore.toFixed(2)}
+                </div>
+              </div>
 
               {focusPresensiStats.totalPertemuan > 0 && (
                 <div style={{

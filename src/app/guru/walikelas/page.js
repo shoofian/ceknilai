@@ -649,6 +649,58 @@ export default function WaliKelasDashboard() {
 
   return (
     <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "28px" }}>
+      <style dangerouslySetInnerHTML={{__html: `
+        .wk-sticky-rank {
+          position: sticky;
+          left: 0;
+          z-index: 10;
+        }
+        .wk-sticky-nisn {
+          position: sticky;
+          left: 80px;
+          z-index: 10;
+        }
+        .wk-sticky-nama {
+          position: sticky;
+          left: 200px;
+          z-index: 10;
+          width: 220px;
+          min-width: 220px;
+          max-width: 220px;
+          border-right: 2px solid var(--border-color);
+        }
+        thead .wk-sticky-rank,
+        thead .wk-sticky-nisn,
+        thead .wk-sticky-nama {
+          z-index: 12;
+        }
+        .wk-tab-scroll-hint {
+          display: none;
+        }
+        @media (max-width: 768px) {
+          .wk-sticky-rank,
+          .wk-sticky-nisn {
+            position: static !important;
+            left: auto !important;
+          }
+          .wk-sticky-nama {
+            left: 0 !important;
+            width: 155px !important;
+            min-width: 145px !important;
+            max-width: 165px !important;
+            box-shadow: 4px 0 8px rgba(0,0,0,0.08);
+          }
+          .wk-tab-scroll-hint {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            font-weight: 600;
+            margin-top: -20px;
+          }
+        }
+      `}} />
       
       {/* Title Header */}
       <div className="page-title-section no-print mobile-compact" style={{ 
@@ -685,7 +737,7 @@ export default function WaliKelasDashboard() {
                 className="form-input"
                 value={selectedTingkatan}
                 onChange={(e) => setSelectedTingkatan(e.target.value)}
-                style={{ padding: "6px 12px", fontSize: "0.82rem", width: "max-content", minWidth: "100px", appearance: "auto", backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)", border: "1px solid var(--border-color)" }}
+                style={{ padding: "6px 12px", fontSize: "0.82rem", width: "100%", minWidth: "110px", appearance: "auto", backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)", border: "1px solid var(--border-color)" }}
               >
                 {Array.from({ length: Math.max(1, guru.walikelas_tingkatan - 9) }, (_, i) => 10 + i).map(t => (
                   <option key={t} value={String(t)} style={{ backgroundColor: "var(--bg-secondary)" }}>Kelas {t}</option>
@@ -707,7 +759,7 @@ export default function WaliKelasDashboard() {
               className="form-input"
               value={semester}
               onChange={(e) => setSemester(e.target.value)}
-              style={{ padding: "6px 12px", fontSize: "0.82rem", width: "max-content", minWidth: "100px", appearance: "auto", backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)", border: "1px solid var(--border-color)" }}
+              style={{ padding: "6px 12px", fontSize: "0.82rem", width: "100%", minWidth: "110px", appearance: "auto", backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)", border: "1px solid var(--border-color)" }}
             >
               {SEMESTER_OPTIONS.map(s => (
                 <option key={s} value={s} style={{ backgroundColor: "var(--bg-secondary)" }}>{s}</option>
@@ -768,38 +820,41 @@ export default function WaliKelasDashboard() {
 
       {/* Tab Navigation */}
       {viewMode === 'tabs' ? (
-        <div style={{ display: "flex", gap: "4px", backgroundColor: "var(--bg-secondary)", padding: "4px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", width: "100%", overflowX: "auto", whiteSpace: "nowrap" }}>
-          {[
-            { id: "mapel", label: "📚 Mata Pelajaran" },
-            { id: "leger", label: "📊 Buku Leger Nilai" },
-            { id: "catatan", label: "📝 Catatan Guru Mapel" },
-            { id: "catatan_walikelas", label: "🧑‍🏫 Catatan Wali Kelas" },
-            { id: "kehadiran", label: "📅 Rekap Kehadiran" },
-            { id: "ekskul", label: "🏅 Ekstrakurikuler" },
-            { id: "ews", label: `🚨 Deteksi Kerawanan (${ewsData.highRisk.length + ewsData.mediumRisk.length})` },
-            { id: "perpaduan", label: "🌓 Perpaduan Semester" }
-          ].map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className="btn"
-              style={{
-                padding: "8px 16px",
-                fontSize: "0.85rem",
-                backgroundColor: activeTab === tab.id ? "var(--bg-tertiary)" : "transparent",
-                color: activeTab === tab.id ? "var(--text-primary)" : "var(--text-muted)",
-                border: activeTab === tab.id ? "1px solid var(--border-color)" : "1px solid transparent",
-                borderRadius: "var(--radius-sm)",
-                fontWeight: activeTab === tab.id ? "700" : "500",
-                cursor: "pointer",
-                transition: "all 0.15s ease",
-                flexShrink: 0
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <>
+          <div style={{ display: "flex", gap: "4px", backgroundColor: "var(--bg-secondary)", padding: "4px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", width: "100%", overflowX: "auto", whiteSpace: "nowrap", WebkitOverflowScrolling: "touch" }}>
+            {[
+              { id: "mapel", label: "📚 Mata Pelajaran" },
+              { id: "leger", label: "📊 Buku Leger Nilai" },
+              { id: "catatan", label: "📝 Catatan Guru Mapel" },
+              { id: "catatan_walikelas", label: "🧑‍🏫 Catatan Wali Kelas" },
+              { id: "kehadiran", label: "📅 Rekap Kehadiran" },
+              { id: "ekskul", label: "🏅 Ekstrakurikuler" },
+              { id: "ews", label: `🚨 Deteksi Kerawanan (${ewsData.highRisk.length + ewsData.mediumRisk.length})` },
+              { id: "perpaduan", label: "🌓 Perpaduan Semester" }
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className="btn"
+                style={{
+                  padding: "8px 16px",
+                  fontSize: "0.85rem",
+                  backgroundColor: activeTab === tab.id ? "var(--bg-tertiary)" : "transparent",
+                  color: activeTab === tab.id ? "var(--text-primary)" : "var(--text-muted)",
+                  border: activeTab === tab.id ? "1px solid var(--border-color)" : "1px solid transparent",
+                  borderRadius: "var(--radius-sm)",
+                  fontWeight: activeTab === tab.id ? "700" : "500",
+                  cursor: "pointer",
+                  transition: "all 0.15s ease",
+                  flexShrink: 0
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <div className="wk-tab-scroll-hint">← Geser tab ke kanan/kiri untuk menu lainnya →</div>
+        </>
       ) : null}
 
       {/* Back Button for Dashboard Mode */}
@@ -987,16 +1042,18 @@ export default function WaliKelasDashboard() {
                 <thead>
                   <tr>
                     <th 
+                      className="wk-sticky-rank"
                       onClick={() => handleLegerSort("ranking")}
-                      style={{ width: "80px", minWidth: "80px", textAlign: "center", position: "sticky", left: 0, zIndex: 12, background: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }}
+                      style={{ width: "80px", minWidth: "80px", textAlign: "center", background: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }}
                       title="Klik untuk mengurutkan berdasarkan ranking"
                     >
                       Rank {legerSortConfig.key === "ranking" ? (legerSortConfig.direction === "asc" ? " ⇅ ▲" : " ⇅ ▼") : " ⇅"}
                     </th>
-                    <th style={{ width: "120px", minWidth: "120px", position: "sticky", left: "80px", zIndex: 12, background: "var(--bg-tertiary)" }}>NISN</th>
+                    <th className="wk-sticky-nisn" style={{ width: "120px", minWidth: "120px", background: "var(--bg-tertiary)" }}>NISN</th>
                     <th 
+                      className="wk-sticky-nama"
                       onClick={() => handleLegerSort("nama")}
-                      style={{ width: "220px", minWidth: "220px", maxWidth: "220px", position: "sticky", left: "200px", zIndex: 12, background: "var(--bg-tertiary)", borderRight: "2px solid var(--border-color)", cursor: "pointer", userSelect: "none" }}
+                      style={{ background: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }}
                       title="Klik untuk mengurutkan abjad nama siswa"
                     >
                       Nama Siswa {legerSortConfig.key === "nama" ? (legerSortConfig.direction === "asc" ? " ⇅ ▲" : " ⇅ ▼") : " ⇅"}
@@ -1015,7 +1072,7 @@ export default function WaliKelasDashboard() {
                 <tbody>
                   {sortedSiswa.map(s => (
                     <tr key={s.nisn}>
-                      <td style={{ textAlign: "center", fontWeight: "800", position: "sticky", left: 0, zIndex: 10, background: "var(--bg-secondary)" }}>
+                      <td className="wk-sticky-rank" style={{ textAlign: "center", fontWeight: "800", background: "var(--bg-secondary)" }}>
                         <span style={{ 
                           display: "inline-flex", 
                           width: "24px", 
@@ -1029,8 +1086,8 @@ export default function WaliKelasDashboard() {
                           {s.ranking}
                         </span>
                       </td>
-                      <td style={{ fontFamily: "monospace", fontSize: "0.85rem", position: "sticky", left: "80px", zIndex: 10, background: "var(--bg-secondary)" }}>{s.nisn}</td>
-                      <td style={{ fontWeight: "700", position: "sticky", left: "200px", zIndex: 10, background: "var(--bg-secondary)", borderRight: "2px solid var(--border-color)" }}>{s.nama}</td>
+                      <td className="wk-sticky-nisn" style={{ fontFamily: "monospace", fontSize: "0.85rem", background: "var(--bg-secondary)" }}>{s.nisn}</td>
+                      <td className="wk-sticky-nama" style={{ fontWeight: "700", background: "var(--bg-secondary)" }}>{s.nama}</td>
                       {mataPelajaranList.map(mp => {
                         const score = (s.nilaiMapel || {})[mp.mataPelajaran];
                         const isUnderKkm = score !== undefined && score !== null && score < mp.kkm;

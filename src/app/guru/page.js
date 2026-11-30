@@ -30,27 +30,60 @@ export default function GuruDashboard() {
           let totalGradedStudents = 0;
 
           activeClasses.forEach(kelas => {
-            totalStudents += kelas.siswa.length;
- 
-            kelas.siswa.forEach(siswa => {
-              // Hitung nilai akhir siswa secara proporsional
+            const siswaList = kelas.siswa || [];
+            const kolomList = kelas.kolomNilai || [];
+            totalStudents += siswaList.length;
+
+            siswaList.forEach(siswa => {
+              // Hitung nilai akhir siswa secara proporsional (termasuk kolom grup)
               let totalBobotTerisi = 0;
               let totalNilaiTerisi = 0;
-              
-              kelas.kolomNilai.forEach(col => {
-                const score = siswa.nilai[col.id];
-                if (score !== undefined && score !== null && score !== "") {
-                  totalNilaiTerisi += Number(score) * (col.bobot / 100);
+
+              kolomList.forEach(col => {
+                let colScore = null;
+                if (col.isGroup && col.subKolom && col.subKolom.length > 0) {
+                  let subTotal = 0;
+                  let subWeight = 0;
+                  let subCount = 0;
+                  col.subKolom.forEach(sub => {
+                    const sc = siswa.nilai?.[sub.id];
+                    if (sc !== undefined && sc !== null && sc !== "") {
+                      const num = Number(sc);
+                      if (!isNaN(num)) {
+                        if (col.hitungMetode === "persentase") {
+                          subTotal += num * (sub.bobot || 0);
+                          subWeight += (sub.bobot || 0);
+                        } else {
+                          subTotal += num;
+                        }
+                        subCount++;
+                      }
+                    }
+                  });
+                  if (subCount > 0) {
+                    colScore = col.hitungMetode === "persentase"
+                      ? (subWeight > 0 ? subTotal / subWeight : 0)
+                      : (subTotal / subCount);
+                  }
+                } else {
+                  const score = siswa.nilai?.[col.id];
+                  if (score !== undefined && score !== null && score !== "") {
+                    const num = Number(score);
+                    if (!isNaN(num)) colScore = num;
+                  }
+                }
+
+                if (colScore !== null) {
+                  totalNilaiTerisi += colScore * (col.bobot / 100);
                   totalBobotTerisi += col.bobot;
                 }
               });
 
-              const finalScore = totalBobotTerisi > 0 
-                ? (totalNilaiTerisi / (totalBobotTerisi / 100)) 
-                : 0;
-              
-              totalScoreSum += finalScore;
-              totalGradedStudents++;
+              if (totalBobotTerisi > 0) {
+                const finalScore = totalNilaiTerisi / (totalBobotTerisi / 100);
+                totalScoreSum += finalScore;
+                totalGradedStudents++;
+              }
             });
           });
 
@@ -112,7 +145,7 @@ export default function GuruDashboard() {
           <p className="page-subtitle">Berikut adalah statistik pengajaran dan akses cepat manajemen kelas Anda hari ini.</p>
         </div>
         <Link 
-          href="/guru/referral"
+          href="/guru/masa-aktif"
           className="btn animate-pulse"
           style={{
             background: "linear-gradient(135deg, #eab308 0%, #ca8a04 100%)",

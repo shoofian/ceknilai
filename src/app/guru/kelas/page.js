@@ -41,6 +41,8 @@ export default function KelolaKelas() {
 
   // Filter States
   const [filterTingkatan, setFilterTingkatan] = useState("Semua");
+  const [filterSemester, setFilterSemester] = useState("Semua");
+  const [filterSearch, setFilterSearch] = useState("");
   const [activeDropdownId, setActiveDropdownId] = useState(null);
 
   // Dropdown Constants
@@ -1034,23 +1036,42 @@ export default function KelolaKelas() {
       ) : kelas.length > 0 ? (
         <>
           {/* Filter Bar & Actions */}
-          <div className="glass-card" style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "nowrap", padding: "12px 16px", alignItems: "center", overflowX: "auto", whiteSpace: "nowrap", scrollbarWidth: "none" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-              <label className="hide-on-mobile" style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--text-secondary)" }}>Tingkatan:</label>
+          <div className="glass-card" style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", padding: "12px 16px", alignItems: "center" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", flex: "1 1 260px", minWidth: 0 }}>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="🔍 Cari kelas, mapel, atau kode..."
+                value={filterSearch}
+                onChange={(e) => setFilterSearch(e.target.value)}
+                style={{ padding: "6px 10px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", flex: "1 1 160px", minWidth: "140px", maxWidth: "240px" }}
+              />
               <select
                 className="form-input"
                 value={filterTingkatan}
                 onChange={(e) => setFilterTingkatan(e.target.value)}
-                style={{ padding: "4px 10px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "max-content", minWidth: "120px", appearance: "auto", backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)", border: "1px solid var(--border-color)" }}
+                style={{ padding: "6px 10px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "auto", minWidth: "125px", appearance: "auto", backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)", border: "1px solid var(--border-color)" }}
+                aria-label="Filter Tingkatan"
               >
                 <option value="Semua" style={{ backgroundColor: "var(--bg-secondary)" }}>Semua Tingkatan</option>
                 {TINGKATAN_OPTIONS.map(t => (
-                  <option key={t} value={String(t)} style={{ backgroundColor: "var(--bg-secondary)" }}>{t}</option>
+                  <option key={t} value={String(t)} style={{ backgroundColor: "var(--bg-secondary)" }}>Kelas {t}</option>
                 ))}
+              </select>
+              <select
+                className="form-input"
+                value={filterSemester}
+                onChange={(e) => setFilterSemester(e.target.value)}
+                style={{ padding: "6px 10px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "auto", minWidth: "115px", appearance: "auto", backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)", border: "1px solid var(--border-color)" }}
+                aria-label="Filter Semester"
+              >
+                <option value="Semua" style={{ backgroundColor: "var(--bg-secondary)" }}>Semua Semester</option>
+                <option value="Ganjil" style={{ backgroundColor: "var(--bg-secondary)" }}>Ganjil</option>
+                <option value="Genap" style={{ backgroundColor: "var(--bg-secondary)" }}>Genap</option>
               </select>
             </div>
             
-            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0 }}>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0, flexWrap: "wrap" }}>
               <Link 
                 href="/guru/arsip" 
                 className="btn btn-outline"
@@ -1089,8 +1110,40 @@ export default function KelolaKelas() {
             </div>
           </div>
 
+          {(() => {
+            const q = filterSearch.trim().toLowerCase();
+            const filteredKelas = kelas.filter(k => {
+              const matchTingkatan = filterTingkatan === "Semua" || String(k.tingkatan) === filterTingkatan;
+              const matchSemester = filterSemester === "Semua" || String(k.semester || "Ganjil").toLowerCase() === filterSemester.toLowerCase();
+              const matchSearch = !q ||
+                (k.nama || "").toLowerCase().includes(q) ||
+                (k.mataPelajaran || "").toLowerCase().includes(q) ||
+                (k.id || "").toLowerCase().includes(q) ||
+                (k.tahunAjaran || "").toLowerCase().includes(q);
+              return matchTingkatan && matchSemester && matchSearch;
+            });
+
+            if (filteredKelas.length === 0) {
+              return (
+                <div className="glass-card" style={{ padding: "40px 20px", textAlign: "center", border: "1px dashed var(--border-color)" }}>
+                  <p style={{ margin: "0 0 12px 0", color: "var(--text-secondary)", fontWeight: "600" }}>
+                    Tidak ada kelas yang cocok dengan filter saat ini.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => { setFilterSearch(""); setFilterTingkatan("Semua"); setFilterSemester("Semua"); }}
+                    style={{ fontSize: "0.82rem", padding: "6px 14px" }}
+                  >
+                    ✕ Reset Filter
+                  </button>
+                </div>
+              );
+            }
+
+            return (
           <div className="grid-kelas">
-          {kelas.filter(k => filterTingkatan === "Semua" || String(k.tingkatan) === filterTingkatan).map((k) => (
+          {filteredKelas.map((k) => (
             <div 
               key={k.id} 
               className="glass-card animate-fade-in clickable-class-card school-card" 
@@ -1169,11 +1222,13 @@ export default function KelolaKelas() {
                   </span>
                 </div>
                 
-                <div className="hide-on-mobile" style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: "0.7rem", color: "var(--text-secondary)", fontWeight: "600" }}>Kode:</span>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", flexWrap: "wrap" }}>
+                  <span className="hide-on-mobile" style={{ fontSize: "0.7rem", color: "var(--text-secondary)", fontWeight: "600" }}>Kode:</span>
                   <code style={{ fontSize: "0.7rem", backgroundColor: "var(--bg-tertiary)", padding: "2px 6px", borderRadius: "4px", color: "var(--primary)", border: "1px solid var(--border-color)", fontWeight: "700" }}>{k.id}</code>
                   <button 
-                    onClick={() => {
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
                       navigator.clipboard.writeText(k.id);
                       triggerConfirm("Kode Kelas berhasil disalin ke papan klip!", null, { title: "Salin Kode", confirmText: "OK", cancelText: "" });
                     }}
@@ -1223,12 +1278,14 @@ export default function KelolaKelas() {
             </div>
           ))}
           </div>
+            );
+          })()}
         </>
 
       ) : (
         <div style={{ padding: "60px 20px", textAlign: "center", backgroundColor: "var(--bg-secondary)", borderRadius: "var(--radius-md)", border: "1px dashed var(--border-color)" }}>
           <h3 style={{ fontSize: "1.25rem", color: "var(--text-secondary)", marginBottom: "8px" }}>Belum Ada Kelas Aktif</h3>
-          <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginBottom: "20px" }}>Silakan klik tombol di atas untuk membuat kelas baru.</p>
+          <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginBottom: "20px" }}>Silakan klik tombol di bawah untuk membuat kelas baru.</p>
           <button 
             onClick={handleOpenAdd} 
             className="btn btn-primary" 

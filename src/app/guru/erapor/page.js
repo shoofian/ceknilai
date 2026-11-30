@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FileText, Printer, Search, Users, CheckCircle, AlertTriangle, ArrowLeft, Download, Upload } from 'lucide-react';
+import { FileText, Printer, Search, Users, CheckCircle, AlertTriangle, ArrowLeft, Download, Upload, Loader2 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
 export default function ERaporDashboard() {
@@ -252,10 +252,10 @@ export default function ERaporDashboard() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[80vh] items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-gray-500 text-sm font-medium">Memverifikasi Akses...</p>
+      <div style={{ display: "flex", minHeight: "80vh", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
+          <span className="spinner" style={{ width: "36px", height: "36px", border: "3px solid var(--primary)", borderTopColor: "transparent", borderRadius: "50%", display: "inline-block", animation: "spin 0.8s linear infinite" }}></span>
+          <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", fontWeight: "600" }}>Memverifikasi Akses...</p>
         </div>
       </div>
     );
@@ -263,16 +263,16 @@ export default function ERaporDashboard() {
 
   if (errorMsg) {
     return (
-      <div className="p-10 flex justify-center">
-        <div className="bg-white/70 backdrop-blur-md max-w-lg w-full text-center border border-red-200/50 p-8 rounded-2xl shadow-lg">
-          <div className="flex justify-center mb-4">
-            <div className="bg-red-100 p-4 rounded-full text-red-500">
-              <AlertTriangle size={48} />
+      <div style={{ padding: "40px 20px", display: "flex", justifyContent: "center" }}>
+        <div className="glass-card" style={{ maxWidth: "480px", width: "100%", textAlign: "center", border: "1px solid rgba(239, 68, 68, 0.25)", padding: "32px" }}>
+          <div style={{ display: "flex", justifyContent: "center", marginBottom: "16px" }}>
+            <div style={{ backgroundColor: "var(--danger-glow)", padding: "16px", borderRadius: "50%", color: "var(--danger)" }}>
+              <AlertTriangle size={40} />
             </div>
           </div>
-          <h3 className="text-xl font-bold mb-3 text-red-600">Akses Terbatas</h3>
-          <p className="text-gray-600 mb-8 leading-relaxed">{errorMsg}</p>
-          <Link href="/guru" className="inline-flex items-center gap-2 px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-800 font-medium rounded-xl transition-colors">
+          <h3 style={{ fontSize: "1.25rem", fontWeight: "800", margin: "0 0 8px", color: "var(--danger)" }}>Akses Terbatas</h3>
+          <p style={{ color: "var(--text-secondary)", marginBottom: "24px", fontSize: "0.92rem", lineHeight: "1.6" }}>{errorMsg}</p>
+          <Link href="/guru" className="btn btn-secondary" style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
             <ArrowLeft size={18} />
             Kembali ke Beranda
           </Link>
@@ -282,27 +282,49 @@ export default function ERaporDashboard() {
   }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
+    <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "24px", maxWidth: "1152px", margin: "0 auto", width: "100%" }}>
       
       {/* Upload Notification Alert */}
       {uploadStatus.message && (
-        <div className={`p-4 rounded-xl border flex items-center justify-between ${
-          uploadStatus.type === 'error' ? 'bg-red-50 border-red-200 text-red-700' :
-          uploadStatus.type === 'success' ? 'bg-green-50 border-green-200 text-green-700' :
-          'bg-blue-50 border-blue-200 text-blue-700'
-        }`}>
-          <div className="flex items-center gap-3 font-medium">
-            {uploadStatus.type === 'error' ? <AlertTriangle size={20} /> : 
-             uploadStatus.type === 'success' ? <CheckCircle size={20} /> : 
-             <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>}
-            {uploadStatus.message}
+        <div
+          className="glass-card animate-fade-in"
+          style={{
+            padding: "14px 18px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "12px",
+            borderLeft: `4px solid ${
+              uploadStatus.type === 'error' ? 'var(--danger)' :
+              uploadStatus.type === 'success' ? 'var(--success)' :
+              'var(--primary)'
+            }`,
+            backgroundColor:
+              uploadStatus.type === 'error' ? 'var(--danger-glow)' :
+              uploadStatus.type === 'success' ? 'var(--success-glow)' :
+              'var(--primary-glow)',
+            color: 'var(--text-primary)'
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", fontWeight: "600", fontSize: "0.9rem" }}>
+            {uploadStatus.type === 'error' ? <AlertTriangle size={20} style={{ color: "var(--danger)", flexShrink: 0 }} /> : 
+             uploadStatus.type === 'success' ? <CheckCircle size={20} style={{ color: "var(--success)", flexShrink: 0 }} /> : 
+             <Loader2 size={20} className="animate-spin" style={{ color: "var(--primary)", flexShrink: 0 }} />}
+            <span>{uploadStatus.message}</span>
           </div>
-          <button onClick={() => setUploadStatus({message: "", type: ""})} className="opacity-70 hover:opacity-100 font-bold">✕</button>
+          <button
+            type="button"
+            onClick={() => setUploadStatus({ message: "", type: "" })}
+            style={{ background: "none", border: "none", color: "var(--text-secondary)", fontWeight: "800", cursor: "pointer", padding: "4px 8px" }}
+            aria-label="Tutup notifikasi"
+          >
+            ✕
+          </button>
         </div>
       )}
 
       {/* Header */}
-      <div className="glass-card" style={{ padding: "24px", marginBottom: "24px", display: "flex", alignItems: "center", gap: "16px" }}>
+      <div className="glass-card" style={{ padding: "24px", display: "flex", alignItems: "center", gap: "16px" }}>
         <div style={{ backgroundColor: "var(--primary-glow)", padding: "16px", borderRadius: "16px", color: "var(--primary)" }}>
           <FileText size={32} />
         </div>
@@ -315,21 +337,6 @@ export default function ERaporDashboard() {
           </p>
         </div>
       </div>
-
-      {/* Upload Notification */}
-      {uploadStatus.show && (
-        <div className={`glass-card`} style={{ 
-          marginBottom: "24px", 
-          padding: "16px",
-          display: "flex", alignItems: "center", gap: "12px",
-          borderLeft: `4px solid ${uploadStatus.isError ? "var(--danger)" : "var(--success)"}` 
-        }}>
-          {uploadStatus.isError ? <AlertTriangle style={{ color: "var(--danger)" }} /> : <Check style={{ color: "var(--success)" }} />}
-          <span style={{ color: uploadStatus.isError ? "var(--danger)" : "var(--success)", fontWeight: "600" }}>
-            {uploadStatus.message}
-          </span>
-        </div>
-      )}
 
       {/* Dashboard Stats & Actions */}
       <div className="grid-cols-2" style={{ marginBottom: "24px" }}>
@@ -513,9 +520,9 @@ export default function ERaporDashboard() {
                   <tbody>
                     {students.length > 0 ? (
                       students.map((siswa, idx) => (
-                        <tr key={siswa.nisn || idx}>
-                          <td style={{ position: "sticky", left: 0, backgroundColor: "inherit" }}>{idx + 1}</td>
-                          <td style={{ fontWeight: "600", position: "sticky", left: "50px", backgroundColor: "inherit" }}>{siswa.nama}</td>
+                        <tr key={siswa.nisn || idx} style={{ backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
+                          <td style={{ position: "sticky", left: 0, zIndex: 5, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>{idx + 1}</td>
+                          <td style={{ fontWeight: "600", position: "sticky", left: "50px", zIndex: 5, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)", boxShadow: "3px 0 6px rgba(0,0,0,0.06)" }}>{siswa.nama}</td>
                           <td>
                             <div style={{ fontFamily: "monospace", color: "var(--text-secondary)" }}>{siswa.nisn}</div>
                             {siswa.biodata_detail?.nipd ? (
@@ -604,7 +611,7 @@ export default function ERaporDashboard() {
                       ))
                     ) : (
                       <tr>
-                        <td colSpan="8" style={{ textAlign: "center", padding: "40px", color: "var(--text-muted)" }}>
+                        <td colSpan="11" style={{ textAlign: "center", padding: "40px", color: "var(--text-muted)" }}>
                           Belum ada data siswa di kelas ini.
                         </td>
                       </tr>
