@@ -21,6 +21,8 @@ export default function NormalisasiModal({
   const [normMaxOnlyTarget, setNormMaxOnlyTarget] = useState("");
   const [normRescaleMin, setNormRescaleMin] = useState("");
   const [normRescaleMax, setNormRescaleMax] = useState("");
+  const [bonusMode, setBonusMode] = useState("include"); // "include" | "after"
+  const [resetExistingKatrol, setResetExistingKatrol] = useState(false);
   const [isSavingNorm, setIsSavingNorm] = useState(false);
 
   return (
@@ -234,11 +236,70 @@ export default function NormalisasiModal({
             )}
           </div>
 
+          {/* Bonus Stars Interaction Mode (only if Bonus Stars add to final score) */}
+          {Boolean(kelas?.skemaPenilaian?.enableBonusStars && kelas?.skemaPenilaian?.bonusStarsAddToFinal !== false) && (
+            <div style={{ backgroundColor: "rgba(245, 158, 11, 0.06)", padding: "12px 14px", borderRadius: "8px", border: "1px solid rgba(245, 158, 11, 0.25)", display: "flex", flexDirection: "column", gap: "8px" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "6px" }}>
+                <span style={{ fontSize: "0.8rem", fontWeight: "800", color: "#d97706" }}>
+                  ⭐ Perlakuan Poin Bintang Keaktifan
+                </span>
+                <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                  1 ⭐ = +{Number(kelas?.skemaPenilaian?.bonusStarWeight) > 0 ? Number(kelas.skemaPenilaian.bonusStarWeight) : 1} poin
+                </span>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "8px" }}>
+                {[
+                  {
+                    id: "include",
+                    title: "⭐ Sertakan Bintang dalam Normalisasi",
+                    desc: "Bintang digabung ke nilai dasar sebelum dinormalisasi. Target atas & MaxCap aman tidak terlewati, peringkat bintang tetap terjaga."
+                  },
+                  {
+                    id: "after",
+                    title: "➕ Tambah Bintang Setelah Normalisasi",
+                    desc: "Kurva normalisasi dihitung dari nilai murni saja, lalu poin bintang ditambahkan di atasnya (tetap dibatasi MaxCap)."
+                  }
+                ].map(opt => {
+                  const active = bonusMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setBonusMode(opt.id)}
+                      style={{
+                        textAlign: "left",
+                        padding: "9px 11px",
+                        borderRadius: "7px",
+                        border: active ? "1.5px solid #d97706" : "1px solid var(--border-color)",
+                        backgroundColor: active ? "rgba(245, 158, 11, 0.12)" : "var(--bg-primary)",
+                        cursor: "pointer",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "3px",
+                        transition: "all 0.15s ease"
+                      }}
+                    >
+                      <span style={{ fontSize: "0.76rem", fontWeight: "800", color: active ? "#d97706" : "var(--text-primary)" }}>
+                        {opt.title}
+                      </span>
+                      <span style={{ fontSize: "0.69rem", color: "var(--text-secondary)", lineHeight: 1.35 }}>
+                        {opt.desc}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Calculation & Live Preview Table */}
           {(() => {
             if (!kelas?.siswa || kelas.siswa.length === 0) return null;
 
             const skema = kelas?.skemaPenilaian || {};
+            const hasBonusPointsFeature = Boolean(skema.enableBonusStars && skema.bonusStarsAddToFinal !== false);
+            const effectiveBonusMode = hasBonusPointsFeature ? bonusMode : "after";
+            const maxCap = Number(skema.maxCap) || 100;
 
             const previewList = kelas.siswa.map(student => {
               let totalMurni = 0;
@@ -249,27 +310,35 @@ export default function NormalisasiModal({
                 }
               });
 
-              const totalPoinBonus = getStudentBonusFinalPoints(student.nilai, skema);
+              const totalPoinBonus = hasBonusPointsFeature ? getStudentBonusFinalPoints(student.nilai, skema) : 0;
 
               totalMurni = parseFloat(totalMurni.toFixed(2));
+              const normBase = effectiveBonusMode === "include"
+                ? parseFloat((totalMurni + totalPoinBonus).toFixed(2))
+                : totalMurni;
               const katrolLama = Number(student.nilai?._katrol) || 0;
+              const effectiveKatrolAfter = resetExistingKatrol ? 0 : katrolLama;
               const normLama = Number(student.nilai?._norm) || 0;
-              const maxCap = Number(skema.maxCap) || 100;
-              const finalCurrent = parseFloat(Math.min(maxCap, totalMurni + katrolLama + normLama + totalPoinBonus).toFixed(2));
+              const finalCurrent = parseFloat(Math.min(maxCap, Math.max(0, totalMurni + katrolLama + normLama + totalPoinBonus)).toFixed(2));
 
               return {
                 nisn: student.nisn,
                 nama: student.nama,
                 totalMurni,
+                totalPoinBonus,
+                normBase,
                 katrolLama,
+                effectiveKatrolAfter,
                 normLama,
                 finalCurrent
               };
             });
 
-            const allMurni = previewList.map(s => s.totalMurni);
-            const minMurni = Math.min(...allMurni);
-            const maxMurni = Math.max(...allMurni);
+            const allBase = previewList.map(s => s.normBase);
+            const minBase = Math.min(...allBase);
+            const maxBase = Math.max(...allBase);
+            const hasAnyBonusStars = previewList.some(s => s.totalPoinBonus > 0);
+            const katrolStudentsCount = previewList.filter(s => s.katrolLama !== 0).length;
 
             const isParamReady = (() => {
               if (normMethod === "linear") return normLinearPoin !== "" && !isNaN(Number(normLinearPoin));
@@ -284,79 +353,110 @@ export default function NormalisasiModal({
                 return {
                   ...s,
                   normalizedScore: null,
-                  newDelta: null
+                  predictedFinal: null,
+                  newDelta: null,
+                  isClippedByCap: false
                 };
               }
 
-              let rawNormalized = s.totalMurni;
+              let rawNormalized = s.normBase;
               if (normMethod === "linear") {
-                rawNormalized = s.totalMurni + (Number(normLinearPoin) || 0);
+                rawNormalized = s.normBase + (Number(normLinearPoin) || 0);
               } else if (normMethod === "minmax") {
                 const minT = Number(normMinTarget);
                 const maxT = Number(normMaxTarget);
-                if (maxMurni === minMurni) {
+                if (maxBase === minBase) {
                   rawNormalized = minT;
                 } else {
-                  rawNormalized = minT + ((s.totalMurni - minMurni) / (maxMurni - minMurni)) * (maxT - minT);
+                  rawNormalized = minT + ((s.normBase - minBase) / (maxBase - minBase)) * (maxT - minT);
                 }
               } else if (normMethod === "scalemax") {
                 const maxT = Number(normMaxOnlyTarget);
-                if (maxMurni === 0) {
+                if (maxBase === 0) {
                   rawNormalized = 0;
                 } else {
-                  rawNormalized = (s.totalMurni / maxMurni) * maxT;
+                  rawNormalized = (s.normBase / maxBase) * maxT;
                 }
               } else if (normMethod === "rescale") {
                 const minB = Number(normRescaleMin);
                 const maxB = Number(normRescaleMax);
-                rawNormalized = Math.round(minB + (s.totalMurni / 100) * (maxB - minB));
+                rawNormalized = Math.round(minB + (s.normBase / 100) * (maxB - minB));
               }
 
-              const maxCap = Number(kelas.skemaPenilaian?.maxCap) || 100;
               const clampedNormalized = parseFloat(Math.min(maxCap, Math.max(0, rawNormalized)).toFixed(2));
-              const newDelta = parseFloat((clampedNormalized - s.totalMurni).toFixed(2));
+              const newDelta = parseFloat((clampedNormalized - s.normBase).toFixed(2));
+              const extraBonusAfter = effectiveBonusMode === "after" ? s.totalPoinBonus : 0;
+              const rawPredictedFinal = clampedNormalized + extraBonusAfter + s.effectiveKatrolAfter;
+              const isClippedByCap = rawPredictedFinal > maxCap || rawNormalized > maxCap;
+              const predictedFinal = parseFloat(Math.min(maxCap, Math.max(0, rawPredictedFinal)).toFixed(2));
 
               return {
                 ...s,
                 normalizedScore: clampedNormalized,
-                newDelta
+                predictedFinal,
+                newDelta,
+                isClippedByCap
               };
             });
 
             const avgCurrent = (computedPreview.reduce((sum, s) => sum + s.finalCurrent, 0) / computedPreview.length).toFixed(2);
-            const avgNormalized = isParamReady
-              ? (computedPreview.reduce((sum, s) => sum + (s.normalizedScore || 0), 0) / computedPreview.length).toFixed(2)
+            const avgPredictedFinal = isParamReady
+              ? (computedPreview.reduce((sum, s) => sum + (s.predictedFinal || 0), 0) / computedPreview.length).toFixed(2)
               : "-";
+            const clippedCount = isParamReady ? computedPreview.filter(s => s.isClippedByCap).length : 0;
 
             return (
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.78rem", backgroundColor: "var(--bg-tertiary)", padding: "8px 12px", borderRadius: "6px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", fontSize: "0.78rem", backgroundColor: "var(--bg-tertiary)", padding: "8px 12px", borderRadius: "6px" }}>
                   <span>
-                    Rata-rata Kelas: <strong>{avgCurrent}</strong>
+                    Rata-rata Akhir: <strong>{avgCurrent}</strong>
                     {isParamReady ? (
-                      <> ➔ <strong style={{ color: "var(--primary)" }}>{avgNormalized}</strong></>
+                      <> ➔ <strong style={{ color: "var(--primary)" }}>{avgPredictedFinal}</strong></>
                     ) : (
                       <span style={{ color: "var(--text-muted)", marginLeft: "6px" }}>(Masukkan target untuk simulasi)</span>
                     )}
                   </span>
-                  <span>Rentang Murni: <strong>{minMurni} – {maxMurni}</strong></span>
+                  <span>
+                    {effectiveBonusMode === "include" && hasAnyBonusStars ? "Rentang Dasar (Murni+⭐)" : "Rentang Murni"}:{" "}
+                    <strong>{minBase} – {maxBase}</strong>
+                  </span>
                 </div>
 
-                {computedPreview.some(s => s.katrolLama !== 0) && (
-                  <div style={{ fontSize: "0.73rem", color: "#34d399", backgroundColor: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.22)", borderRadius: "6px", padding: "6px 10px" }}>
-                    🔒 Terdapat siswa dengan <strong>Katrol Rahasia</strong> aktif. Normalisasi disimpan terpisah (<code>📐</code>) sehingga tidak menimpa atau menghapus Katrol Rahasia individual.
+                {clippedCount > 0 && (
+                  <div style={{ fontSize: "0.73rem", color: "#f59e0b", backgroundColor: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.28)", borderRadius: "6px", padding: "6px 10px" }}>
+                    ⚠️ Terdapat <strong>{clippedCount} siswa</strong> yang total akhirnya melampaui MaxCap ({maxCap}), sehingga otomatis dipotong menjadi <strong>{maxCap}</strong>.
                   </div>
                 )}
 
-                <div style={{ maxHeight: "200px", overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "8px" }}>
-                  <table style={{ width: "100%", fontSize: "0.8rem", borderCollapse: "collapse" }}>
+                {katrolStudentsCount > 0 && (
+                  <div style={{ fontSize: "0.73rem", color: resetExistingKatrol ? "var(--text-secondary)" : "#34d399", backgroundColor: resetExistingKatrol ? "var(--bg-secondary)" : "rgba(16,185,129,0.08)", border: resetExistingKatrol ? "1px solid var(--border-color)" : "1px solid rgba(16,185,129,0.22)", borderRadius: "6px", padding: "8px 10px", display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <div>
+                      🔒 Terdapat <strong>{katrolStudentsCount} siswa</strong> dengan <strong>Katrol Rahasia</strong> aktif. Normalisasi (<code>📐</code>) disimpan terpisah sehingga katrol lama {resetExistingKatrol ? "akan ikut direset ke 0" : "tetap ikut dijumlahkan di atas hasil normalisasi (dibatasi MaxCap)"}.
+                    </div>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "7px", cursor: "pointer", fontWeight: "700", color: "var(--text-primary)", fontSize: "0.74rem" }}>
+                      <input
+                        type="checkbox"
+                        checked={resetExistingKatrol}
+                        onChange={(e) => setResetExistingKatrol(e.target.checked)}
+                        style={{ accentColor: "var(--primary)", width: "14px", height: "14px", cursor: "pointer" }}
+                      />
+                      <span>Reset Katrol Rahasia lama agar tidak menumpuk di atas hasil normalisasi</span>
+                    </label>
+                  </div>
+                )}
+
+                <div style={{ maxHeight: "220px", overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "8px" }}>
+                  <table style={{ width: "100%", fontSize: "0.78rem", borderCollapse: "collapse" }}>
                     <thead>
                       <tr style={{ backgroundColor: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)", textAlign: "left" }}>
-                        <th style={{ padding: "8px 12px" }}>Siswa</th>
-                        <th style={{ padding: "8px 12px", textAlign: "center" }}>Murni</th>
-                        <th style={{ padding: "8px 12px", textAlign: "center" }}>Saat Ini</th>
-                        <th style={{ padding: "8px 12px", textAlign: "center" }}>Hasil Normalisasi</th>
-                        <th style={{ padding: "8px 12px", textAlign: "center" }}>Δ Normalisasi</th>
+                        <th style={{ padding: "8px 10px" }}>Siswa</th>
+                        <th style={{ padding: "8px 8px", textAlign: "center" }}>
+                          {hasAnyBonusStars ? "Murni (+⭐)" : "Murni"}
+                        </th>
+                        <th style={{ padding: "8px 8px", textAlign: "center" }}>Saat Ini</th>
+                        <th style={{ padding: "8px 8px", textAlign: "center" }}>Kurva</th>
+                        <th style={{ padding: "8px 8px", textAlign: "center" }}>Prediksi Akhir</th>
+                        <th style={{ padding: "8px 8px", textAlign: "center" }}>Δ Norm</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -364,13 +464,34 @@ export default function NormalisasiModal({
                         .sort((a, b) => (a.nama || "").localeCompare(b.nama || ""))
                         .map(s => (
                           <tr key={s.nisn} style={{ borderBottom: "1px solid var(--border-color)" }}>
-                            <td style={{ padding: "6px 12px", fontWeight: "600" }}>{s.nama}</td>
-                            <td style={{ padding: "6px 12px", textAlign: "center", color: "var(--text-muted)" }}>{s.totalMurni}</td>
-                            <td style={{ padding: "6px 12px", textAlign: "center" }}>{s.finalCurrent}</td>
-                            <td style={{ padding: "6px 12px", textAlign: "center", fontWeight: "800", color: isParamReady ? "var(--primary)" : "var(--text-muted)" }}>
+                            <td style={{ padding: "6px 10px", fontWeight: "600" }}>{s.nama}</td>
+                            <td style={{ padding: "6px 8px", textAlign: "center", color: "var(--text-muted)" }}>
+                              <span>{s.totalMurni}</span>
+                              {s.totalPoinBonus > 0 && (
+                                <span style={{ display: "block", fontSize: "0.66rem", color: "#d97706", fontWeight: "700" }}>
+                                  +{s.totalPoinBonus} ⭐
+                                </span>
+                              )}
+                            </td>
+                            <td style={{ padding: "6px 8px", textAlign: "center" }}>{s.finalCurrent}</td>
+                            <td style={{ padding: "6px 8px", textAlign: "center", fontWeight: "700", color: isParamReady ? "var(--text-secondary)" : "var(--text-muted)" }}>
                               {isParamReady ? s.normalizedScore : "-"}
                             </td>
-                            <td style={{ padding: "6px 12px", textAlign: "center", fontWeight: "700", color: !isParamReady ? "var(--text-muted)" : s.newDelta >= 0 ? "#10b981" : "#ef4444" }}>
+                            <td style={{ padding: "6px 8px", textAlign: "center", fontWeight: "800", color: isParamReady ? "var(--primary)" : "var(--text-muted)" }}>
+                              {isParamReady ? (
+                                <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: "1px" }}>
+                                  <span>{s.predictedFinal}</span>
+                                  {(s.effectiveKatrolAfter !== 0 || s.isClippedByCap) && (
+                                    <span style={{ fontSize: "0.6rem", fontWeight: "700", color: s.isClippedByCap ? "#f59e0b" : "#34d399" }}>
+                                      {s.effectiveKatrolAfter !== 0 ? `🔒${s.effectiveKatrolAfter > 0 ? `+${s.effectiveKatrolAfter}` : s.effectiveKatrolAfter}` : ""}
+                                      {s.effectiveKatrolAfter !== 0 && s.isClippedByCap ? " • " : ""}
+                                      {s.isClippedByCap ? "Cap" : ""}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : "-"}
+                            </td>
+                            <td style={{ padding: "6px 8px", textAlign: "center", fontWeight: "700", color: !isParamReady ? "var(--text-muted)" : s.newDelta >= 0 ? "#10b981" : "#ef4444" }}>
                               {isParamReady ? (s.newDelta >= 0 ? `+${s.newDelta}` : s.newDelta) : "-"}
                             </td>
                           </tr>
@@ -440,10 +561,18 @@ export default function NormalisasiModal({
                               method: "PATCH",
                               headers: { "Content-Type": "application/json" },
                               body: JSON.stringify({
-                                updates: computedPreview.map(s => ({
-                                  nisn: s.nisn,
-                                  nilai: { _norm: s.newDelta === 0 ? null : s.newDelta }
-                                }))
+                                updates: computedPreview.map(s => {
+                                  const nilaiPatch = {
+                                    _norm: s.newDelta === 0 ? null : s.newDelta
+                                  };
+                                  if (resetExistingKatrol) {
+                                    nilaiPatch._katrol = null;
+                                  }
+                                  return {
+                                    nisn: s.nisn,
+                                    nilai: nilaiPatch
+                                  };
+                                })
                               }),
                             });
                             if (!res.ok) {
