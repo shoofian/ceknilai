@@ -39,10 +39,6 @@ export default function KelolaKelas() {
   const [bankSiswaLoading, setBankSiswaLoading] = useState(false);
   const [useBankData, setUseBankData] = useState(true);
 
-  // Filter States
-  const [filterTingkatan, setFilterTingkatan] = useState("Semua");
-  const [filterSemester, setFilterSemester] = useState("Semua");
-  const [filterSearch, setFilterSearch] = useState("");
   const [activeDropdownId, setActiveDropdownId] = useState(null);
 
   // Dropdown Constants
@@ -1035,42 +1031,8 @@ export default function KelolaKelas() {
         </div>
       ) : kelas.length > 0 ? (
         <>
-          {/* Filter Bar & Actions */}
-          <div className="glass-card" style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", padding: "12px 16px", alignItems: "center" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", flex: "1 1 260px", minWidth: 0 }}>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="🔍 Cari kelas, mapel, atau kode..."
-                value={filterSearch}
-                onChange={(e) => setFilterSearch(e.target.value)}
-                style={{ padding: "6px 10px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", flex: "1 1 160px", minWidth: "140px", maxWidth: "240px" }}
-              />
-              <select
-                className="form-input"
-                value={filterTingkatan}
-                onChange={(e) => setFilterTingkatan(e.target.value)}
-                style={{ padding: "6px 10px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "auto", minWidth: "125px", appearance: "auto", backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)", border: "1px solid var(--border-color)" }}
-                aria-label="Filter Tingkatan"
-              >
-                <option value="Semua" style={{ backgroundColor: "var(--bg-secondary)" }}>Semua Tingkatan</option>
-                {TINGKATAN_OPTIONS.map(t => (
-                  <option key={t} value={String(t)} style={{ backgroundColor: "var(--bg-secondary)" }}>Kelas {t}</option>
-                ))}
-              </select>
-              <select
-                className="form-input"
-                value={filterSemester}
-                onChange={(e) => setFilterSemester(e.target.value)}
-                style={{ padding: "6px 10px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)", width: "auto", minWidth: "115px", appearance: "auto", backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)", border: "1px solid var(--border-color)" }}
-                aria-label="Filter Semester"
-              >
-                <option value="Semua" style={{ backgroundColor: "var(--bg-secondary)" }}>Semua Semester</option>
-                <option value="Ganjil" style={{ backgroundColor: "var(--bg-secondary)" }}>Ganjil</option>
-                <option value="Genap" style={{ backgroundColor: "var(--bg-secondary)" }}>Genap</option>
-              </select>
-            </div>
-            
+          {/* Actions Toolbar */}
+          <div className="glass-card" style={{ display: "flex", justifyContent: "flex-end", gap: "12px", flexWrap: "wrap", padding: "12px 16px", alignItems: "center" }}>
             <div style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0, flexWrap: "wrap" }}>
               <Link 
                 href="/guru/remedial" 
@@ -1118,40 +1080,8 @@ export default function KelolaKelas() {
             </div>
           </div>
 
-          {(() => {
-            const q = filterSearch.trim().toLowerCase();
-            const filteredKelas = kelas.filter(k => {
-              const matchTingkatan = filterTingkatan === "Semua" || String(k.tingkatan) === filterTingkatan;
-              const matchSemester = filterSemester === "Semua" || String(k.semester || "Ganjil").toLowerCase() === filterSemester.toLowerCase();
-              const matchSearch = !q ||
-                (k.nama || "").toLowerCase().includes(q) ||
-                (k.mataPelajaran || "").toLowerCase().includes(q) ||
-                (k.id || "").toLowerCase().includes(q) ||
-                (k.tahunAjaran || "").toLowerCase().includes(q);
-              return matchTingkatan && matchSemester && matchSearch;
-            });
-
-            if (filteredKelas.length === 0) {
-              return (
-                <div className="glass-card" style={{ padding: "40px 20px", textAlign: "center", border: "1px dashed var(--border-color)" }}>
-                  <p style={{ margin: "0 0 12px 0", color: "var(--text-secondary)", fontWeight: "600" }}>
-                    Tidak ada kelas yang cocok dengan filter saat ini.
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => { setFilterSearch(""); setFilterTingkatan("Semua"); setFilterSemester("Semua"); }}
-                    style={{ fontSize: "0.82rem", padding: "6px 14px" }}
-                  >
-                    ✕ Reset Filter
-                  </button>
-                </div>
-              );
-            }
-
-            return (
           <div className="grid-kelas">
-          {filteredKelas.map((k) => (
+          {kelas.map((k) => (
             <div 
               key={k.id} 
               className="glass-card animate-fade-in clickable-class-card school-card" 
@@ -1286,8 +1216,6 @@ export default function KelolaKelas() {
             </div>
           ))}
           </div>
-            );
-          })()}
         </>
 
       ) : (
