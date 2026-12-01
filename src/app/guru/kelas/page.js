@@ -1073,6 +1073,14 @@ export default function KelolaKelas() {
             
             <div style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0, flexWrap: "wrap" }}>
               <Link 
+                href="/guru/remedial" 
+                className="btn btn-outline"
+                style={{ padding: "6px 10px", fontSize: "0.8rem", color: "#8b5cf6", borderColor: "rgba(139, 92, 246, 0.35)" }}
+                title="Input nilai perbaikan siswa dari berbagai kelas sekaligus"
+              >
+                ✨ <span className="hide-on-mobile">Posko Remedial</span>
+              </Link>
+              <Link 
                 href="/guru/arsip" 
                 className="btn btn-outline"
                 style={{ padding: "6px 10px", fontSize: "0.8rem", color: "var(--text-secondary)", borderColor: "var(--border-color)", borderStyle: "dashed" }}

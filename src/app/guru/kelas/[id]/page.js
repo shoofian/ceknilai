@@ -443,26 +443,82 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [cetakEksporTab, setCetakEksporTab] = useState('laporan'); // 'laporan' | 'kartu' | 'erapor' | 'excel'
 
   const [isFocusCard, setIsFocusCard] = useState(false);
+  const enteredNativeFullscreenRef = useRef(false);
 
-  // Keyboard shortcut Esc untuk keluar dari Mode Fokus Card
+  const setFocusCardMode = useCallback((nextVal) => {
+    const target = typeof nextVal === "function" ? nextVal(isFocusCard) : Boolean(nextVal);
+    setIsFocusCard(target);
+
+    if (typeof document !== "undefined") {
+      if (target) {
+        const el = document.documentElement;
+        const reqFs = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+        if (typeof reqFs === "function" && !document.fullscreenElement && !document.webkitFullscreenElement) {
+          try {
+            const maybePromise = reqFs.call(el);
+            enteredNativeFullscreenRef.current = true;
+            if (maybePromise && typeof maybePromise.catch === "function") {
+              maybePromise.catch(() => {
+                enteredNativeFullscreenRef.current = false;
+              });
+            }
+          } catch {
+            enteredNativeFullscreenRef.current = false;
+          }
+        }
+      } else {
+        enteredNativeFullscreenRef.current = false;
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        const exitFs = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+        if (fsEl && typeof exitFs === "function") {
+          try {
+            const maybePromise = exitFs.call(document);
+            if (maybePromise && typeof maybePromise.catch === "function") {
+              maybePromise.catch(() => {});
+            }
+          } catch {}
+        }
+      }
+    }
+  }, [isFocusCard]);
+
+  // Keyboard shortcut Esc & sinkronisasi exit browser native fullscreen
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === "Escape" && isFocusCard) {
+        setFocusCardMode(false);
+      }
+    };
+    const handleFullscreenChange = () => {
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      if (!isFs && enteredNativeFullscreenRef.current) {
+        enteredNativeFullscreenRef.current = false;
         setIsFocusCard(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isFocusCard]);
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.removeEventListener("webkitfullscreenchange", handleFullscreenChange);
+    };
+  }, [isFocusCard, setFocusCardMode]);
 
-  // Lock body scroll saat Mode Fokus aktif
+  // Lock body scroll & sembunyikan chrome navigasi saat Mode Fokus Layar Penuh aktif
   useEffect(() => {
     if (isFocusCard) {
       document.body.style.overflow = "hidden";
+      document.body.classList.add("buku-nilai-fullscreen-active");
     } else {
       document.body.style.overflow = "";
+      document.body.classList.remove("buku-nilai-fullscreen-active");
     }
-    return () => { document.body.style.overflow = ""; };
+    return () => {
+      document.body.style.overflow = "";
+      document.body.classList.remove("buku-nilai-fullscreen-active");
+    };
   }, [isFocusCard]);
 
   // Listener untuk trigger aksi dari kontekstual bottom-nav mobile
@@ -6482,10 +6538,10 @@ function DetailKelasContent({ params: paramsPromise }) {
             right: 0,
             bottom: 0,
             width: "100vw",
-            height: "100vh",
-            maxHeight: "100vh",
+            height: "100dvh",
+            maxHeight: "100dvh",
             maxWidth: "100vw",
-            zIndex: 99998,
+            zIndex: 250,
             borderRadius: 0,
             margin: 0,
             backgroundColor: "var(--bg-primary)",
@@ -6514,10 +6570,10 @@ function DetailKelasContent({ params: paramsPromise }) {
           <div className="buku-nilai-actions" style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", overflow: "visible", paddingBottom: "4px" }}>
             {isFocusCard && (
               <button
-                onClick={() => setIsFocusCard(false)}
+                onClick={() => setFocusCardMode(false)}
                 className="btn btn-outline"
                 style={{ width: "auto", padding: "6px 10px", fontSize: "0.78rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "4px", color: "var(--danger)", borderColor: "var(--danger)" }}
-                title="Keluar dari Mode Fokus (Esc)"
+                title="Keluar dari Mode Fokus Layar Penuh (Esc)"
               >
                 ✕ <span className="hide-on-mobile">Keluar Fokus</span>
               </button>
@@ -6537,10 +6593,10 @@ function DetailKelasContent({ params: paramsPromise }) {
               + Komponen Nilai
             </button>
             <button 
-              onClick={() => setIsFocusCard(!isFocusCard)}
-              className="btn btn-secondary hide-on-mobile" 
+              onClick={() => setFocusCardMode(prev => !prev)}
+              className="btn btn-secondary" 
               style={{ width: "auto", padding: "6px 10px", fontSize: "0.85rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center", whiteSpace: "nowrap", flexShrink: 0, backgroundColor: isFocusCard ? "var(--primary-glow)" : undefined, color: isFocusCard ? "var(--primary)" : undefined, borderColor: isFocusCard ? "var(--primary)" : undefined }}
-              title={isFocusCard ? "Keluar Mode Fokus Layar Penuh (Esc)" : "Mode Fokus Layar Penuh"}
+              title={isFocusCard ? "Keluar Mode Fokus Layar Penuh (Esc)" : "Mode Fokus Layar Penuh / Kiosk"}
               aria-pressed={isFocusCard}
               aria-label={isFocusCard ? "Keluar Mode Fokus Layar Penuh" : "Aktifkan Mode Fokus Layar Penuh"}
             >
@@ -6585,7 +6641,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                   overflow: "hidden"
                 }}>
                   <div 
-                    onClick={() => { setSettingsDropdownOpen(false); setIsFocusCard(!isFocusCard); }}
+                    onClick={() => { setSettingsDropdownOpen(false); setFocusCardMode(prev => !prev); }}
                     style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: isFocusCard ? "var(--primary)" : "var(--text-primary)" }}
                     onMouseOver={e => e.currentTarget.style.backgroundColor = "var(--bg-secondary)"}
                     onMouseOut={e => e.currentTarget.style.backgroundColor = "transparent"}
@@ -6641,7 +6697,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                         </button>
                       </div>
                       <div 
-                        onClick={() => { setSettingsDropdownOpen(false); setIsFocusCard(!isFocusCard); }}
+                        onClick={() => { setSettingsDropdownOpen(false); setFocusCardMode(prev => !prev); }}
                         style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: isFocusCard ? "var(--primary)" : "var(--text-primary)" }}
                       >
                         {isFocusCard ? "🗗 Keluar Mode Fokus" : "⛶ Mode Fokus Layar Penuh"}
@@ -8760,6 +8816,17 @@ function DetailKelasContent({ params: paramsPromise }) {
             font-style: italic;
           }
         }
+        body.buku-nilai-fullscreen-active .sidebar,
+        body.buku-nilai-fullscreen-active .header,
+        body.buku-nilai-fullscreen-active .desktop-header,
+        body.buku-nilai-fullscreen-active .mobile-header,
+        body.buku-nilai-fullscreen-active .bottom-nav {
+          display: none !important;
+        }
+        body.buku-nilai-fullscreen-active .main-content {
+          margin-left: 0 !important;
+          padding: 0 !important;
+        }
         .buku-nilai-focus-card {
           animation: focusFadeIn 0.2s ease-out;
           padding-top: env(safe-area-inset-top, 0px) !important;
@@ -8767,8 +8834,21 @@ function DetailKelasContent({ params: paramsPromise }) {
           overflow: hidden !important;
           display: flex !important;
           flex-direction: column !important;
-          height: 100vh !important;
-          max-height: 100vh !important;
+          height: 100dvh !important;
+          max-height: 100dvh !important;
+          width: 100vw !important;
+          max-width: 100vw !important;
+          border: none !important;
+          border-top: none !important;
+          border-radius: 0 !important;
+          backdrop-filter: none !important;
+          -webkit-backdrop-filter: none !important;
+          box-shadow: none !important;
+          z-index: 250 !important;
+        }
+        .buku-nilai-focus-card:hover {
+          transform: none !important;
+          box-shadow: none !important;
         }
 
         .buku-nilai-focus-card .buku-nilai-header {
