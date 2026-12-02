@@ -1089,10 +1089,8 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [settingsDropdownOpen, setSettingsDropdownOpen] = useState(false);
   const [activeRowAction, setActiveRowAction] = useState(null);
 
-  // State untuk Navigasi Scroll Manual Tabel
+  // State untuk Scroll & Touch Cancel Tabel
   const tableContainerRef = useRef(null);
-  const [showLeftScroll, setShowLeftScroll] = useState(false);
-  const [showRightScroll, setShowRightScroll] = useState(false);
 
   const handleTableScroll = () => {
     // Batalkan timer catatan nilai jika tabel sedang di-scroll / digeser
@@ -1105,34 +1103,14 @@ function DetailKelasContent({ params: paramsPromise }) {
     }
 
     if (tableContainerRef.current) {
-      const { scrollLeft, scrollWidth, clientWidth } = tableContainerRef.current;
-      setShowLeftScroll(scrollLeft > 5);
-      setShowRightScroll(Math.ceil(scrollLeft) < scrollWidth - clientWidth - 5);
-      
+      const { scrollLeft } = tableContainerRef.current;
+
       // Efek bayangan (freeze pane) untuk scroll horizontal
       if (scrollLeft > 5) {
         tableContainerRef.current.classList.add('is-scrolled-x');
       } else {
         tableContainerRef.current.classList.remove('is-scrolled-x');
       }
-    }
-  };
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      handleTableScroll();
-      // Force check again in case of layout shifts
-      if (tableContainerRef.current) {
-         const { scrollWidth, clientWidth } = tableContainerRef.current;
-         setShowRightScroll(scrollWidth > clientWidth);
-      }
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [kelas?.siswa, kelas?.kolomNilai, viewMode, showKehadiran, isFocusCard]);
-
-  const scrollTableBy = (amount) => {
-    if (tableContainerRef.current) {
-      tableContainerRef.current.scrollBy({ left: amount, behavior: "smooth" });
     }
   };
   // States untuk Sort Tabel
@@ -6739,14 +6717,14 @@ function DetailKelasContent({ params: paramsPromise }) {
               className={`hide-on-mobile ${(!kelas?.siswa || kelas.siswa.length === 0) ? "btn btn-primary" : "btn btn-outline"}`} 
               style={{ width: "auto", padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", boxShadow: (!kelas?.siswa || kelas.siswa.length === 0) ? "0 0 0 4px rgba(59,130,246,0.2)" : "none", animation: (!kelas?.siswa || kelas.siswa.length === 0) ? "pulse-soft 2s infinite" : "none" }}
             >
-              + Data Siswa
+              + Siswa
             </button>
             <button 
               onClick={() => { handleOpenKolomModal(); }} 
               className={`hide-on-mobile ${(!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "btn btn-primary" : "btn btn-outline"}`} 
               style={{ width: "auto", padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", boxShadow: (!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "0 0 0 4px rgba(59,130,246,0.2)" : "none", animation: (!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "pulse-soft 2s infinite" : "none" }}
             >
-              + Komponen Nilai
+              + Komponen
             </button>
             <button 
               onClick={() => setFocusCardMode(prev => !prev)}
@@ -6758,27 +6736,25 @@ function DetailKelasContent({ params: paramsPromise }) {
             >
               {isFocusCard ? "🗗" : "⛶"}
             </button>
-            <button 
-              onClick={() => { setCetakEksporTab('laporan'); setCetakEksporModalOpen(true); }}
-              className="btn btn-secondary hide-on-mobile" 
-              style={{ width: "auto", padding: "6px 10px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center", whiteSpace: "nowrap", flexShrink: 0 }}
-              title="Cetak & Ekspor"
-            >
-              🖨️
-            </button>
             
             <div style={{ position: "relative" }}>
               <button 
                 onClick={() => setSettingsDropdownOpen(!settingsDropdownOpen)}
                 className="btn btn-secondary"
                 style={{ width: "auto", padding: "6px 8px", fontSize: "0.9rem", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center" }}
-                title="Lainnya"
+                title="Menu & Tampilan"
               >
                 ⋮
               </button>
               
               {settingsDropdownOpen && (
                 <>
+                {/* Desktop Backdrop */}
+                <div
+                  className="hide-on-mobile"
+                  onClick={() => setSettingsDropdownOpen(false)}
+                  style={{ position: "fixed", inset: 0, zIndex: 99 }}
+                />
                 {/* Desktop Dropdown */}
                 <div className="hide-on-mobile" style={{
                   position: "absolute",
@@ -6791,11 +6767,80 @@ function DetailKelasContent({ params: paramsPromise }) {
                   boxShadow: "var(--shadow-lg)",
                   zIndex: 100,
                   width: "max-content",
-                  minWidth: "220px",
+                  minWidth: "250px",
                   display: "flex",
                   flexDirection: "column",
                   overflow: "hidden"
                 }}>
+                  <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)" }}>
+                    <div style={{ fontSize: "0.68rem", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--text-muted)", marginBottom: "8px" }}>
+                      Tampilan Tabel
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", marginBottom: "8px" }}>
+                      <span style={{ fontSize: "0.82rem", fontWeight: "600", color: "var(--text-primary)" }}>📐 Ukuran</span>
+                      <div
+                        role="group"
+                        aria-label="Ukuran tampilan tabel nilai"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          padding: "2px",
+                          borderRadius: "7px",
+                          backgroundColor: "var(--bg-tertiary)",
+                          border: "1px solid var(--border-color)",
+                          gap: "2px",
+                        }}
+                      >
+                        {[
+                          { id: "small", label: "Small" },
+                          { id: "normal", label: "Normal" },
+                        ].map((opt) => {
+                          const active = tableDensity === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => handleChangeTableDensity(opt.id)}
+                              style={{
+                                padding: "4px 9px",
+                                borderRadius: "5px",
+                                border: "none",
+                                fontSize: "0.72rem",
+                                fontWeight: "700",
+                                cursor: "pointer",
+                                backgroundColor: active ? "var(--primary)" : "transparent",
+                                color: active ? "#ffffff" : "var(--text-secondary)",
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCompactInputMode((prev) => !prev)}
+                      style={{
+                        width: "100%",
+                        padding: "6px 9px",
+                        borderRadius: "7px",
+                        border: compactInputMode ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                        backgroundColor: compactInputMode ? "var(--primary-glow)" : "var(--bg-primary)",
+                        color: compactInputMode ? "var(--primary)" : "var(--text-primary)",
+                        fontSize: "0.78rem",
+                        fontWeight: "700",
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "8px",
+                      }}
+                    >
+                      <span>⚡ Mode Ringkas (Sembunyikan NISN)</span>
+                      <span style={{ fontSize: "0.68rem", fontWeight: "800" }}>{compactInputMode ? "ON" : "OFF"}</span>
+                    </button>
+                  </div>
                   <div 
                     onClick={() => { setSettingsDropdownOpen(false); setFocusCardMode(prev => !prev); }}
                     style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: isFocusCard ? "var(--primary)" : "var(--text-primary)" }}
@@ -6803,6 +6848,14 @@ function DetailKelasContent({ params: paramsPromise }) {
                     onMouseOut={e => e.currentTarget.style.backgroundColor = "transparent"}
                   >
                     {isFocusCard ? "🗗 Keluar Mode Fokus" : "⛶ Mode Fokus Layar Penuh"}
+                  </div>
+                  <div 
+                    onClick={() => { setSettingsDropdownOpen(false); setCetakEksporTab('laporan'); setCetakEksporModalOpen(true); }}
+                    style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                    onMouseOver={e => e.currentTarget.style.backgroundColor = "var(--bg-secondary)"}
+                    onMouseOut={e => e.currentTarget.style.backgroundColor = "transparent"}
+                  >
+                    🖨️ Cetak & Ekspor
                   </div>
                   <div 
                     onClick={() => { setSettingsDropdownOpen(false); window.dispatchEvent(new CustomEvent("ceknilai:open-ai-assistant")); }}
@@ -6814,7 +6867,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                   </div>
                   <div 
                     onClick={() => { setSettingsDropdownOpen(false); setAdvancedToolsModalOpen(true); }}
-                    style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                    style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", color: "var(--text-primary)" }}
                     onMouseOver={e => e.currentTarget.style.backgroundColor = "var(--bg-secondary)"}
                     onMouseOut={e => e.currentTarget.style.backgroundColor = "transparent"}
                   >
@@ -6852,6 +6905,72 @@ function DetailKelasContent({ params: paramsPromise }) {
                           ✕
                         </button>
                       </div>
+                      <div style={{ padding: "12px 20px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)", display: "flex", flexDirection: "column", gap: "10px" }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                          <span style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--text-primary)" }}>📐 Ukuran Tabel</span>
+                          <div
+                            role="group"
+                            aria-label="Ukuran tampilan tabel nilai"
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              padding: "2px",
+                              borderRadius: "8px",
+                              backgroundColor: "var(--bg-tertiary)",
+                              border: "1px solid var(--border-color)",
+                              gap: "2px",
+                            }}
+                          >
+                            {[
+                              { id: "small", label: "Small" },
+                              { id: "normal", label: "Normal" },
+                            ].map((opt) => {
+                              const active = tableDensity === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => handleChangeTableDensity(opt.id)}
+                                  style={{
+                                    padding: "5px 12px",
+                                    borderRadius: "6px",
+                                    border: "none",
+                                    fontSize: "0.78rem",
+                                    fontWeight: "700",
+                                    cursor: "pointer",
+                                    backgroundColor: active ? "var(--primary)" : "transparent",
+                                    color: active ? "#ffffff" : "var(--text-secondary)",
+                                  }}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCompactInputMode((prev) => !prev)}
+                          style={{
+                            width: "100%",
+                            padding: "8px 12px",
+                            borderRadius: "8px",
+                            border: compactInputMode ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                            backgroundColor: compactInputMode ? "var(--primary-glow)" : "var(--bg-primary)",
+                            color: compactInputMode ? "var(--primary)" : "var(--text-primary)",
+                            fontSize: "0.85rem",
+                            fontWeight: "700",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "8px",
+                          }}
+                        >
+                          <span>⚡ Mode Ringkas (Sembunyikan NISN)</span>
+                          <span style={{ fontSize: "0.74rem", fontWeight: "800" }}>{compactInputMode ? "ON" : "OFF"}</span>
+                        </button>
+                      </div>
                       <div 
                         onClick={() => { setSettingsDropdownOpen(false); setFocusCardMode(prev => !prev); }}
                         style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: isFocusCard ? "var(--primary)" : "var(--text-primary)" }}
@@ -6862,13 +6981,13 @@ function DetailKelasContent({ params: paramsPromise }) {
                         onClick={() => { setSettingsDropdownOpen(false); setKelolaSiswaTab('tambah'); setKelolaSiswaModalOpen(true); }}
                         style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
                       >
-                        👤 + Data Siswa
+                        👤 + Siswa
                       </div>
                       <div 
                         onClick={() => { setSettingsDropdownOpen(false); handleOpenKolomModal(); }}
                         style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
                       >
-                        📊 + Komponen Nilai
+                        📊 + Komponen
                       </div>
                       <div 
                         onClick={() => { setSettingsDropdownOpen(false); setCetakEksporTab('laporan'); setCetakEksporModalOpen(true); }}
@@ -6984,132 +7103,35 @@ function DetailKelasContent({ params: paramsPromise }) {
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setCompactInputMode(prev => !prev)}
-                  className="btn hide-on-mobile"
-                  style={{
-                    padding: "5px 10px",
-                    borderRadius: "7px",
-                    fontSize: "0.74rem",
-                    fontWeight: "700",
-                    border: compactInputMode ? "1px solid var(--primary)" : "1px solid var(--border-color)",
-                    backgroundColor: compactInputMode ? "var(--primary-glow)" : "var(--bg-secondary)",
-                    color: compactInputMode ? "var(--primary)" : "var(--text-secondary)",
-                    cursor: "pointer",
-                    whiteSpace: "nowrap"
-                  }}
-                  title={compactInputMode ? "Tampilkan kembali kolom NISN & Tanggal Lahir" : "Sembunyikan kolom NISN & Tanggal Lahir agar kolom nilai lebih lega"}
-                >
-                  {compactInputMode ? "👁️ Tampilkan NISN" : "⚡ Mode Ringkas"}
-                </button>
-
-                {/* Ukuran Tampilan Tabel: Small vs Normal */}
-                <div
-                  role="group"
-                  aria-label="Ukuran tampilan tabel nilai"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    padding: "2px",
-                    borderRadius: "8px",
-                    backgroundColor: "var(--bg-tertiary)",
-                    border: "1px solid var(--border-color)",
-                    gap: "2px",
-                    maxWidth: "100%",
-                    boxSizing: "border-box",
-                  }}
-                >
-                  {[
-                    { id: "small", label: "Small", hint: "Tampilan ringkas (muat lebih banyak kolom & baris)" },
-                    { id: "normal", label: "Normal", hint: "Tampilan standar" },
-                  ].map((opt) => {
-                    const active = tableDensity === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => handleChangeTableDensity(opt.id)}
-                        title={opt.hint}
-                        style={{
-                          padding: "5px 9px",
-                          borderRadius: "6px",
-                          border: "none",
-                          fontSize: "0.72rem",
-                          fontWeight: "700",
-                          cursor: "pointer",
-                          backgroundColor: active ? "var(--primary)" : "transparent",
-                          color: active ? "#ffffff" : "var(--text-secondary)",
-                          transition: "all 0.15s ease",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Segmented Mode Switcher: Reguler vs Remedial/Pengayaan */}
+                {/* Dropdown Mode Tabel: Reguler vs Remedial/Pengayaan */}
                 {isRemedialEnabled && (
-                  <div
-                    role="group"
+                  <select
                     aria-label="Mode tampilan tabel nilai"
+                    value={gradeTableMode}
+                    onChange={(e) => {
+                      const nextMode = e.target.value;
+                      setGradeTableMode(nextMode);
+                      if (nextMode === "remedial" && !hasAnyRemedialRecord) {
+                        setRemedialRulesModalOpen(true);
+                      }
+                    }}
+                    title="Pilih mode tampilan tabel nilai"
                     style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      padding: "2px",
+                      padding: "6px 10px",
                       borderRadius: "8px",
-                      backgroundColor: "var(--bg-tertiary)",
-                      border: "1px solid var(--border-color)",
-                      gap: "2px",
-                      maxWidth: "100%",
-                      boxSizing: "border-box",
+                      border: isRemedialTableMode ? "1.5px solid #8b5cf6" : "1px solid var(--border-color)",
+                      backgroundColor: isRemedialTableMode ? "rgba(139, 92, 246, 0.12)" : "var(--bg-secondary)",
+                      color: isRemedialTableMode ? "#7c3aed" : "var(--text-primary)",
+                      fontSize: "0.78rem",
+                      fontWeight: "700",
+                      cursor: "pointer",
+                      outline: "none",
+                      whiteSpace: "nowrap",
                     }}
                   >
-                    <button
-                      type="button"
-                      onClick={() => setGradeTableMode("regular")}
-                      style={{
-                        padding: "5px 10px",
-                        borderRadius: "6px",
-                        border: "none",
-                        fontSize: "0.75rem",
-                        fontWeight: "700",
-                        cursor: "pointer",
-                        backgroundColor: !isRemedialTableMode ? "var(--primary)" : "transparent",
-                        color: !isRemedialTableMode ? "#ffffff" : "var(--text-secondary)",
-                        transition: "all 0.15s ease",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      📊 Reguler
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGradeTableMode("remedial");
-                        if (!hasAnyRemedialRecord) {
-                          setRemedialRulesModalOpen(true);
-                        }
-                      }}
-                      style={{
-                        padding: "5px 10px",
-                        borderRadius: "6px",
-                        border: "none",
-                        fontSize: "0.75rem",
-                        fontWeight: "700",
-                        cursor: "pointer",
-                        backgroundColor: isRemedialTableMode ? "#8b5cf6" : "transparent",
-                        color: isRemedialTableMode ? "#ffffff" : "var(--text-secondary)",
-                        transition: "all 0.15s ease",
-                        whiteSpace: "nowrap",
-                      }}
-                      title="Input nilai tes remedial & pengayaan untuk banyak komponen sekaligus"
-                    >
-                      ✨ Remedial
-                    </button>
-                  </div>
+                    <option value="regular">📊 Mode Reguler</option>
+                    <option value="remedial">✨ Mode Remedial</option>
+                  </select>
                 )}
               </div>
             </div>
@@ -7354,53 +7376,6 @@ function DetailKelasContent({ params: paramsPromise }) {
               } : {})
             }}
           >
-            {(showLeftScroll || showRightScroll) && (
-              <div className="hide-on-mobile" style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginBottom: "8px", paddingRight: "4px", opacity: 0.9, flexShrink: 0 }}>
-                <button
-                  onClick={() => scrollTableBy(-300)}
-                  disabled={!showLeftScroll}
-                  style={{
-                    padding: "6px 12px",
-                    borderRadius: "20px",
-                    backgroundColor: showLeftScroll ? "var(--primary)" : "var(--bg-tertiary)",
-                    color: showLeftScroll ? "#fff" : "var(--text-muted)",
-                    border: "1px solid",
-                    borderColor: showLeftScroll ? "var(--primary)" : "var(--border-color)",
-                    cursor: showLeftScroll ? "pointer" : "not-allowed",
-                    fontSize: "0.8rem",
-                    fontWeight: "600",
-                    display: "flex",
-                    alignItems: "center",
-                    transition: "all 0.2s ease",
-                    boxShadow: showLeftScroll ? "0 2px 8px rgba(0,0,0,0.1)" : "none",
-                  }}
-                >
-                  ← Kiri
-                </button>
-                <button
-                  onClick={() => scrollTableBy(300)}
-                  disabled={!showRightScroll}
-                  style={{
-                    padding: "6px 12px",
-                    borderRadius: "20px",
-                    backgroundColor: showRightScroll ? "var(--primary)" : "var(--bg-tertiary)",
-                    color: showRightScroll ? "#fff" : "var(--text-muted)",
-                    border: "1px solid",
-                    borderColor: showRightScroll ? "var(--primary)" : "var(--border-color)",
-                    cursor: showRightScroll ? "pointer" : "not-allowed",
-                    fontSize: "0.8rem",
-                    fontWeight: "600",
-                    display: "flex",
-                    alignItems: "center",
-                    transition: "all 0.2s ease",
-                    boxShadow: showRightScroll ? "0 2px 8px rgba(0,0,0,0.1)" : "none",
-                  }}
-                >
-                  Kanan →
-                </button>
-              </div>
-            )}
-
             <div 
               className="table-container" 
               ref={tableContainerRef}
