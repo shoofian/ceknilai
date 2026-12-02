@@ -244,6 +244,8 @@ export default function AdvancedToolsModal({
   const [lastCustomCap, setLastCustomCap] = useState(95);
   const currentBonusWeight = getBonusStarWeight(kelas.skemaPenilaian);
   const [bonusWeightDraft, setBonusWeightDraft] = useState(null);
+  const [isSavingBonusWeight, setIsSavingBonusWeight] = useState(false);
+  const [bonusWeightFeedback, setBonusWeightFeedback] = useState("");
 
   const maxCapInput = maxCapDraft && maxCapDraft.base === currentMaxCap ? maxCapDraft.value : currentMaxCap;
   const bonusWeightInput =
@@ -396,20 +398,32 @@ export default function AdvancedToolsModal({
     }
   };
 
-  const handleSaveBonusWeight = (valToSave) => {
-    const val = Number(valToSave !== undefined ? valToSave : bonusWeightInput);
-    if (!isNaN(val) && val > 0 && val <= 50) {
-      const rounded = Number(val.toFixed(2));
-      setBonusWeightDraft(null);
-      onUpdateSkema({ bonusStarWeight: rounded });
+  const handleSaveBonusWeight = async (valToSave) => {
+    const rawStr = String(valToSave !== undefined ? valToSave : bonusWeightInput).trim().replace(",", ".");
+    const val = Number(rawStr);
+    if (!rawStr || isNaN(val) || val <= 0 || val > 50 || isSavingBonusWeight) return;
+    const rounded = Number(val.toFixed(2));
+    setIsSavingBonusWeight(true);
+    setBonusWeightFeedback("");
+    try {
+      const ok = await onUpdateSkema({ bonusStarWeight: rounded });
+      if (ok !== false) {
+        setBonusWeightDraft(null);
+        setBonusWeightFeedback(`✓ Tersimpan (+${rounded} poin/⭐)`);
+        setTimeout(() => setBonusWeightFeedback(""), 2500);
+      }
+    } finally {
+      setIsSavingBonusWeight(false);
     }
   };
 
+  const normalizedBonusWeightStr = String(bonusWeightInput ?? "").trim().replace(",", ".");
+  const parsedBonusWeight = Number(normalizedBonusWeightStr);
   const isBonusWeightInputValid =
-    bonusWeightInput !== "" &&
-    !isNaN(Number(bonusWeightInput)) &&
-    Number(bonusWeightInput) > 0 &&
-    Number(bonusWeightInput) <= 50;
+    normalizedBonusWeightStr !== "" &&
+    !isNaN(parsedBonusWeight) &&
+    parsedBonusWeight > 0 &&
+    parsedBonusWeight <= 50;
 
   const isMaxCapInputValid =
     maxCapInput !== "" && !isNaN(Number(maxCapInput)) && Number(maxCapInput) >= 50 && Number(maxCapInput) <= 100;
@@ -673,18 +687,23 @@ export default function AdvancedToolsModal({
                       })}
 
                       <input
-                        type="number"
-                        step="0.5"
-                        min={0.1}
-                        max={50}
+                        type="text"
+                        inputMode="decimal"
                         value={bonusWeightInput}
-                        disabled={isDisabled}
-                        onChange={(e) =>
+                        disabled={isDisabled || isSavingBonusWeight}
+                        onChange={(e) => {
+                          const clean = e.target.value.replace(/[^0-9.,]/g, "");
                           setBonusWeightDraft({
                             base: currentBonusWeight,
-                            value: e.target.value === "" ? "" : e.target.value,
-                          })
-                        }
+                            value: clean,
+                          });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleSaveBonusWeight();
+                          }
+                        }}
                         aria-label="Nilai tambahan per bintang kustom"
                         style={{
                           width: "62px",
@@ -705,19 +724,26 @@ export default function AdvancedToolsModal({
                         style={{ ...actionBtnStyle, padding: "4px 10px", minHeight: "28px", fontSize: "0.74rem" }}
                         disabled={
                           isDisabled ||
+                          isSavingBonusWeight ||
                           !isBonusWeightInputValid ||
-                          Number(bonusWeightInput) === currentBonusWeight
+                          Number(parsedBonusWeight.toFixed(2)) === currentBonusWeight
                         }
                       >
-                        Terapkan
+                        {isSavingBonusWeight ? "Menyimpan..." : "Terapkan"}
                       </button>
                     </div>
                   </div>
 
-                  {bonusWeightInput !== "" &&
-                    (isNaN(Number(bonusWeightInput)) ||
-                      Number(bonusWeightInput) <= 0 ||
-                      Number(bonusWeightInput) > 50) && (
+                  {bonusWeightFeedback && (
+                    <span style={{ fontSize: "0.72rem", color: "#10b981", fontWeight: "700" }}>
+                      {bonusWeightFeedback}
+                    </span>
+                  )}
+
+                  {normalizedBonusWeightStr !== "" &&
+                    (isNaN(parsedBonusWeight) ||
+                      parsedBonusWeight <= 0 ||
+                      parsedBonusWeight > 50) && (
                       <span style={{ fontSize: "0.71rem", color: "var(--danger, #ef4444)", fontWeight: "600" }}>
                         Masukkan angka lebih dari 0 sampai maksimal 50.
                       </span>

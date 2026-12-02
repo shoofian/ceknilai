@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { getStudentBonusFinalPoints } from "@/lib/bonusStars";
+import { getBonusStarWeight, getStudentBonusFinalPoints } from "@/lib/bonusStars";
 
 export default function NormalisasiModal({
   classId,
@@ -244,7 +244,7 @@ export default function NormalisasiModal({
                   ⭐ Perlakuan Poin Bintang Keaktifan
                 </span>
                 <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                  1 ⭐ = +{Number(kelas?.skemaPenilaian?.bonusStarWeight) > 0 ? Number(kelas.skemaPenilaian.bonusStarWeight) : 1} poin
+                  1 ⭐ = +{getBonusStarWeight(kelas?.skemaPenilaian)} poin
                 </span>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "8px" }}>
@@ -344,7 +344,7 @@ export default function NormalisasiModal({
               if (normMethod === "linear") return normLinearPoin !== "" && !isNaN(Number(normLinearPoin));
               if (normMethod === "minmax") return normMinTarget !== "" && normMaxTarget !== "" && !isNaN(Number(normMinTarget)) && !isNaN(Number(normMaxTarget));
               if (normMethod === "scalemax") return normMaxOnlyTarget !== "" && !isNaN(Number(normMaxOnlyTarget)) && Number(normMaxOnlyTarget) > 0;
-              if (normMethod === "rescale") return normRescaleMin !== "" && normRescaleMax !== "" && !isNaN(Number(normRescaleMin)) && !isNaN(Number(normRescaleMax)) && Number(normRescaleMax) > Number(normRescaleMin);
+              if (normMethod === "rescale") return normRescaleMin !== "" && normRescaleMax !== "" && !isNaN(Number(normRescaleMin)) && !isNaN(Number(normRescaleMax)) && Number(normRescaleMin) >= 0 && Number(normRescaleMax) <= 100 && Number(normRescaleMax) > Number(normRescaleMin);
               return false;
             })();
 
@@ -380,7 +380,8 @@ export default function NormalisasiModal({
               } else if (normMethod === "rescale") {
                 const minB = Number(normRescaleMin);
                 const maxB = Number(normRescaleMax);
-                rawNormalized = Math.round(minB + (s.normBase / 100) * (maxB - minB));
+                const cappedRatio = Math.min(100, Math.max(0, s.normBase)) / 100;
+                rawNormalized = Math.min(maxB, Math.round(minB + cappedRatio * (maxB - minB)));
               }
 
               const clampedNormalized = parseFloat(Math.min(maxCap, Math.max(0, rawNormalized)).toFixed(2));

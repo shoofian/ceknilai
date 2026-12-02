@@ -1221,7 +1221,7 @@ function DetailKelasContent({ params: paramsPromise }) {
     });
 
     return mapped;
-  }, [kelas?.siswa, kelas?.kolomNilai, temporaryScores, sortConfig]);
+  }, [kelas?.siswa, kelas?.kolomNilai, kelas?.skemaPenilaian, temporaryScores, sortConfig]);
 
   // Filter siswa multi-nama untuk penilaian kelompok / pencarian cepat
   const [studentFilterQuery, setStudentFilterQuery] = useState("");
@@ -7171,10 +7171,10 @@ function DetailKelasContent({ params: paramsPromise }) {
                 const hasGroups = kelas.kolomNilai.some(col => col.isGroup && col.subKolom?.length > 0);
                 const hiddenAspekIds = Array.isArray(kelas.skemaPenilaian?.hiddenAspek) ? kelas.skemaPenilaian.hiddenAspek : [];
                 const groupPalette = [
-                  { bg: "rgba(59, 130, 246, 0.08)", subBg: "rgba(59, 130, 246, 0.04)", border: "#3b82f6" },
-                  { bg: "rgba(16, 185, 129, 0.08)", subBg: "rgba(16, 185, 129, 0.04)", border: "#10b981" },
-                  { bg: "rgba(139, 92, 246, 0.08)", subBg: "rgba(139, 92, 246, 0.04)", border: "#8b5cf6" },
-                  { bg: "rgba(245, 158, 11, 0.08)", subBg: "rgba(245, 158, 11, 0.04)", border: "#f59e0b" },
+                  { bg: "rgba(59, 130, 246, 0.14)", subBg: "rgba(59, 130, 246, 0.08)", border: "#3b82f6" },
+                  { bg: "rgba(16, 185, 129, 0.14)", subBg: "rgba(16, 185, 129, 0.08)", border: "#10b981" },
+                  { bg: "rgba(139, 92, 246, 0.14)", subBg: "rgba(139, 92, 246, 0.08)", border: "#8b5cf6" },
+                  { bg: "rgba(245, 158, 11, 0.14)", subBg: "rgba(245, 158, 11, 0.08)", border: "#f59e0b" },
                 ];
                 let groupIdxCounter = 0;
                 const groupThemeMap = {};
@@ -7223,7 +7223,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                               style={{
                                 position: "relative",
                                 textAlign: "center",
-                                backgroundColor: isColHidden ? "rgba(239, 68, 68, 0.07)" : gTheme.bg,
+                                backgroundColor: "var(--bg-tertiary)",
+                                backgroundImage: `linear-gradient(${isColHidden ? "rgba(239, 68, 68, 0.12)" : gTheme.bg}, ${isColHidden ? "rgba(239, 68, 68, 0.12)" : gTheme.bg})`,
                                 borderBottom: `2px solid ${isColHidden ? "rgba(239, 68, 68, 0.45)" : gTheme.border}`,
                                 borderLeft: `2px solid ${isColHidden ? "rgba(239, 68, 68, 0.45)" : gTheme.border}`,
                                 paddingBottom: "4px"
@@ -7259,7 +7260,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                               position: "relative",
                               textAlign: "center",
                               minWidth: "105px",
-                              backgroundColor: isColHidden ? "rgba(239, 68, 68, 0.06)" : "var(--bg-tertiary)",
+                              backgroundColor: "var(--bg-tertiary)",
+                              backgroundImage: isColHidden ? "linear-gradient(rgba(239, 68, 68, 0.1), rgba(239, 68, 68, 0.1))" : undefined,
                               cursor: "pointer",
                               borderLeft: isColHidden ? "2px solid rgba(239, 68, 68, 0.45)" : "2px solid var(--border-focus)"
                             }}
@@ -7361,7 +7363,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                                   position: "relative",
                                   textAlign: "center",
                                   minWidth: "85px",
-                                  backgroundColor: isColHidden ? "rgba(239, 68, 68, 0.04)" : gTheme.subBg,
+                                  backgroundColor: "var(--bg-tertiary)",
+                                  backgroundImage: `linear-gradient(${isColHidden ? "rgba(239, 68, 68, 0.08)" : gTheme.subBg}, ${isColHidden ? "rgba(239, 68, 68, 0.08)" : gTheme.subBg})`,
                                   fontSize: "0.75rem",
                                   padding: "6px 8px",
                                   color: "var(--text-secondary)",
@@ -8106,10 +8109,11 @@ function DetailKelasContent({ params: paramsPromise }) {
         }}
         onToggleBonusStars={handleToggleEnableBonusStars}
         onUpdateSkema={async (newSkema) => {
-          if (handleLockedAction()) return;
-          const prevMaxCap = Number(kelas?.skemaPenilaian?.maxCap ?? 100);
+          if (handleLockedAction()) return false;
+          const prevSkema = kelas?.skemaPenilaian || {};
+          const prevMaxCap = Number(prevSkema.maxCap ?? 100);
           const updatedSkema = {
-            ...(kelas.skemaPenilaian || {}),
+            ...prevSkema,
             ...newSkema
           };
           if (newSkema.maxCap !== undefined) {
@@ -8127,9 +8131,16 @@ function DetailKelasContent({ params: paramsPromise }) {
             if (newSkema.maxCap !== undefined && Number(newSkema.maxCap) !== prevMaxCap) {
               promptRecalculateRemedialIfNeeded(updatedSkema, "MaxCap");
             }
+            return true;
           } catch (err) {
             console.error("Gagal memperbarui fitur lanjutan:", err);
+            setKelas(prev => ({ ...prev, skemaPenilaian: prevSkema }));
+            if (newSkema.maxCap !== undefined) {
+              setMaxCap(prevMaxCap);
+              setInitialMaxCap(prevMaxCap);
+            }
             triggerAlert("Gagal menyimpan perubahan pengaturan ke server.", null, { title: "Gagal Menyimpan", isDanger: true });
+            return false;
           }
         }}
       />
