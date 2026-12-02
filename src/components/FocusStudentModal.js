@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   REMEDIAL_POLICY_LABELS,
   getRemedialConfig,
@@ -20,6 +21,7 @@ export default function FocusStudentModal({
   handlePrevFocusStudent,
   handleNextFocusStudent,
   kelas,
+  classInfo = null,
   analyticsData,
   focusPresensiStats,
   getStudentTotalStars,
@@ -122,6 +124,32 @@ export default function FocusStudentModal({
             <span style={{ fontSize: "0.85rem", color: "var(--text-secondary)", fontWeight: "600" }}>
               ({currentFocusStudentIndex + 1} / {sortedStudents.length})
             </span>
+
+            {classInfo && (
+              <Link
+                href={`/guru/kelas/${classInfo.id}`}
+                style={{
+                  fontSize: "0.75rem",
+                  fontWeight: "700",
+                  padding: "3px 9px",
+                  borderRadius: "999px",
+                  backgroundColor: "var(--bg-primary)",
+                  border: "1px solid var(--border-color)",
+                  color: "var(--text-primary)",
+                  textDecoration: "none",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                }}
+                title="Buka halaman lengkap kelas ini"
+              >
+                <span>🏫 {classInfo.nama}</span>
+                {classInfo.mataPelajaran && (
+                  <span style={{ color: "var(--text-muted)", fontWeight: "600" }}>• {classInfo.mataPelajaran}</span>
+                )}
+                <span style={{ color: "var(--primary)" }}>↗</span>
+              </Link>
+            )}
 
             {returnToColumn && (
               <button

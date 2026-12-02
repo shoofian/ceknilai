@@ -1,7 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { getBonusStarWeight, getStudentBonusFinalPoints } from "@/lib/bonusStars";
+import { getBonusStarWeight } from "@/lib/bonusStars";
+import {
+  isValidNormConfig,
+  buildNormConfigPayload,
+  formatNormConfigSummary,
+  computeNormalizationPreview,
+} from "@/lib/normalisasi";
 
 export default function NormalisasiModal({
   classId,
@@ -12,18 +18,123 @@ export default function NormalisasiModal({
   triggerAlert,
   alertAsync,
   fetchClassDetail,
+  onUpdateSkema,
   onClose,
 }) {
-  const [normMethod, setNormMethod] = useState("linear");
-  const [normLinearPoin, setNormLinearPoin] = useState("");
-  const [normMinTarget, setNormMinTarget] = useState("");
-  const [normMaxTarget, setNormMaxTarget] = useState("");
-  const [normMaxOnlyTarget, setNormMaxOnlyTarget] = useState("");
-  const [normRescaleMin, setNormRescaleMin] = useState("");
-  const [normRescaleMax, setNormRescaleMax] = useState("");
-  const [bonusMode, setBonusMode] = useState("include"); // "include" | "after"
+  const savedConfig = isValidNormConfig(kelas?.skemaPenilaian?.normConfig)
+    ? kelas.skemaPenilaian.normConfig
+    : null;
+
+  const [normMethod, setNormMethod] = useState(savedConfig?.method || "linear");
+  const [normLinearPoin, setNormLinearPoin] = useState(
+    savedConfig?.method === "linear" ? String(savedConfig.linearPoin) : ""
+  );
+  const [normMinTarget, setNormMinTarget] = useState(
+    savedConfig?.method === "minmax" ? String(savedConfig.minTarget) : ""
+  );
+  const [normMaxTarget, setNormMaxTarget] = useState(
+    savedConfig?.method === "minmax" ? String(savedConfig.maxTarget) : ""
+  );
+  const [normMaxOnlyTarget, setNormMaxOnlyTarget] = useState(
+    savedConfig?.method === "scalemax" ? String(savedConfig.maxOnlyTarget) : ""
+  );
+  const [normRescaleMin, setNormRescaleMin] = useState(
+    savedConfig?.method === "rescale" ? String(savedConfig.rescaleMin) : ""
+  );
+  const [normRescaleMax, setNormRescaleMax] = useState(
+    savedConfig?.method === "rescale" ? String(savedConfig.rescaleMax) : ""
+  );
+  const [bonusMode, setBonusMode] = useState(savedConfig?.bonusMode || "include");
   const [resetExistingKatrol, setResetExistingKatrol] = useState(false);
   const [isSavingNorm, setIsSavingNorm] = useState(false);
+  const [isUpdatingMaxCap, setIsUpdatingMaxCap] = useState(false);
+
+  const classMaxCap = Number(kelas?.skemaPenilaian?.maxCap) || 100;
+
+  const siswaList = kelas?.siswa || [];
+  const normalizedCount = siswaList.filter(
+    (s) => s.nilai?._norm !== undefined && s.nilai?._norm !== null && Number(s.nilai._norm) !== 0
+  ).length;
+  const isNormCurrentlyActive = normalizedCount > 0 || Boolean(savedConfig);
+  const hasBonusPointsFeature = Boolean(
+    kelas?.skemaPenilaian?.enableBonusStars && kelas?.skemaPenilaian?.bonusStarsAddToFinal !== false
+  );
+
+  const previewData = computeNormalizationPreview(
+    kelas,
+    {
+      method: normMethod,
+      linearPoin: normLinearPoin,
+      minTarget: normMinTarget,
+      maxTarget: normMaxTarget,
+      maxOnlyTarget: normMaxOnlyTarget,
+      rescaleMin: normRescaleMin,
+      rescaleMax: normRescaleMax,
+      bonusMode,
+      resetExistingKatrol,
+    },
+    getColScore
+  );
+
+  const savedDriftDetected = (() => {
+    if (!savedConfig || siswaList.length === 0) return false;
+    const savedPreview = computeNormalizationPreview(kelas, savedConfig, getColScore);
+    return savedPreview.computedPreview.some(
+      (s) => Math.abs((Number(s.normLama) || 0) - (Number(s.newDelta) || 0)) > 0.01
+    );
+  })();
+
+  const enteredUpperTarget = (() => {
+    if (normMethod === "minmax" && normMaxTarget !== "" && !isNaN(Number(normMaxTarget))) {
+      return Number(normMaxTarget);
+    }
+    if (normMethod === "scalemax" && normMaxOnlyTarget !== "" && !isNaN(Number(normMaxOnlyTarget))) {
+      return Number(normMaxOnlyTarget);
+    }
+    if (normMethod === "rescale" && normRescaleMax !== "" && !isNaN(Number(normRescaleMax))) {
+      return Number(normRescaleMax);
+    }
+    return null;
+  })();
+
+  const hasUpperTargetConflict = enteredUpperTarget !== null && enteredUpperTarget > classMaxCap;
+
+  const handleSetUpperTargetToMaxCap = () => {
+    const capStr = String(classMaxCap);
+    if (normMethod === "minmax") setNormMaxTarget(capStr);
+    else if (normMethod === "scalemax") setNormMaxOnlyTarget(capStr);
+    else if (normMethod === "rescale") setNormRescaleMax(capStr);
+  };
+
+  const handleRaiseMaxCap = async (nextCap) => {
+    if (handleLockedAction() || isUpdatingMaxCap) return;
+    const roundedCap = Math.min(100, Math.max(50, Math.round(Number(nextCap))));
+    if (isNaN(roundedCap)) return;
+
+    setIsUpdatingMaxCap(true);
+    try {
+      if (onUpdateSkema) {
+        await onUpdateSkema({ maxCap: roundedCap });
+      } else {
+        const res = await fetch(`/api/kelas/${classId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            skemaPenilaian: {
+              ...(kelas?.skemaPenilaian || {}),
+              maxCap: roundedCap,
+            },
+          }),
+        });
+        if (!res.ok) throw new Error("Gagal memperbarui MaxCap");
+        await fetchClassDetail();
+      }
+    } catch {
+      triggerAlert("Gagal memperbarui batas nilai akhir kelas (MaxCap).", null, { title: "Gagal", isDanger: true });
+    } finally {
+      setIsUpdatingMaxCap(false);
+    }
+  };
 
   return (
     <div style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: "12px" }}>
@@ -32,18 +143,67 @@ export default function NormalisasiModal({
           <div>
             <h3 style={{ fontSize: "1.2rem", fontWeight: "800", margin: 0, display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
               <span>📐 Normalisasi Nilai Akhir</span>
-              <span style={{ fontSize: "0.7rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(59,130,246,0.12)", color: "#3b82f6", border: "1px solid rgba(59,130,246,0.25)" }}>
-                🔒 MaxCap Kelas: {Number(kelas?.skemaPenilaian?.maxCap) || 100}
-              </span>
+              {classMaxCap < 100 ? (
+                <span style={{ fontSize: "0.7rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(59,130,246,0.12)", color: "#3b82f6", border: "1px solid rgba(59,130,246,0.25)" }}>
+                  🔒 Batas Maks Kelas: {classMaxCap}
+                </span>
+              ) : (
+                <span style={{ fontSize: "0.7rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "var(--bg-tertiary)", color: "var(--text-secondary)", border: "1px solid var(--border-color)" }}>
+                  Skala 0–100
+                </span>
+              )}
             </h3>
             <p style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: "4px" }}>
-              Sesuaikan rentang dan distribusi nilai siswa tanpa mengubah nilai komponen fisik. Hasil akhir otomatis dibatasi maksimal {Number(kelas?.skemaPenilaian?.maxCap) || 100}.
+              Sesuaikan rentang dan distribusi nilai siswa tanpa mengubah nilai komponen fisik. Hasil akhir mengikuti batas kelas maksimal {classMaxCap}.
             </p>
           </div>
           <button onClick={onClose} style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "1.2rem", cursor: "pointer", lineHeight: 1, padding: "4px" }}>✕</button>
         </div>
 
         <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px", overflowY: "auto" }}>
+          {/* Active Normalization Status Banner */}
+          {isNormCurrentlyActive && (
+            <div
+              style={{
+                backgroundColor: "rgba(139, 92, 246, 0.1)",
+                border: "1px solid rgba(139, 92, 246, 0.35)",
+                borderRadius: "8px",
+                padding: "10px 14px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "0.8rem", fontWeight: "800", color: "#8b5cf6", display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                  <span>●</span> Normalisasi Sedang Aktif
+                </span>
+                <span style={{ fontSize: "0.71rem", fontWeight: "700", padding: "1px 8px", borderRadius: "999px", backgroundColor: "rgba(139, 92, 246, 0.16)", color: "#8b5cf6" }}>
+                  {normalizedCount} / {siswaList.length} siswa disesuaikan
+                </span>
+              </div>
+              {savedConfig ? (
+                <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", lineHeight: "1.45" }}>
+                  Aturan aktif: <strong style={{ color: "var(--text-primary)" }}>{formatNormConfigSummary(savedConfig)}</strong>
+                  {hasBonusPointsFeature && (
+                    <>
+                      {" "}• ⭐ {savedConfig.bonusMode === "after" ? "Ditambah setelah normalisasi" : "Disertakan dalam normalisasi"}
+                    </>
+                  )}
+                  {savedDriftDetected && (
+                    <div style={{ marginTop: "3px", color: "#f59e0b", fontWeight: "700" }}>
+                      ⚠️ Ada perubahan nilai siswa sejak normalisasi terakhir. Klik &ldquo;Terapkan Normalisasi&rdquo; untuk menyinkronkan ulang.
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", lineHeight: "1.45" }}>
+                  Penyesuaian normalisasi aktif pada <strong>{normalizedCount} siswa</strong> (parameter rumus belum tercatat pada versi sebelumnya). Anda dapat mengatur ulang metode di bawah atau klik <strong>Reset Normalisasi</strong>.
+                </div>
+              )}
+            </div>
+          )}
+
           {(() => {
             if (!kelas?.siswa || !kelas?.kolomNilai || kelas.kolomNilai.length === 0) return null;
             const incompleteStudents = kelas.siswa.filter(student => {
@@ -137,15 +297,26 @@ export default function NormalisasiModal({
                     />
                   </div>
                   <div style={{ flex: 1, minWidth: "130px" }}>
-                    <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
-                      Target Nilai Tertinggi (Max):
-                    </label>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", marginBottom: "4px" }}>
+                      <label style={{ fontSize: "0.8rem", fontWeight: "700" }}>
+                        Target Nilai Tertinggi (Max):
+                      </label>
+                      {classMaxCap < 100 && Number(normMaxTarget) !== classMaxCap && (
+                        <button
+                          type="button"
+                          onClick={handleSetUpperTargetToMaxCap}
+                          style={{ fontSize: "0.68rem", fontWeight: "700", padding: "1px 7px", borderRadius: "999px", border: "1px solid rgba(59,130,246,0.3)", backgroundColor: "rgba(59,130,246,0.1)", color: "#3b82f6", cursor: "pointer" }}
+                        >
+                          Ikuti MaxCap ({classMaxCap})
+                        </button>
+                      )}
+                    </div>
                     <input
                       type="number"
                       className="form-input"
                       value={normMaxTarget}
                       onChange={(e) => setNormMaxTarget(e.target.value)}
-                      placeholder={`Contoh: ${Number(kelas?.skemaPenilaian?.maxCap) || 100}`}
+                      placeholder={`Contoh: ${classMaxCap}`}
                       style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%" }}
                     />
                   </div>
@@ -154,7 +325,7 @@ export default function NormalisasiModal({
                   {normMinTarget !== "" && normMaxTarget !== "" ? (
                     <>Nilai terendah akan diset ke <strong>{normMinTarget}</strong> dan tertinggi ke <strong>{normMaxTarget}</strong> secara proporsional.</>
                   ) : (
-                    "Tentukan target batas bawah (misal 60) dan target batas atas (misal 100) untuk meratakan sebaran nilai."
+                    `Tentukan target batas bawah (misal 60) dan target batas atas (maks. ${classMaxCap}) untuk meratakan sebaran nilai.`
                   )}
                 </span>
               </div>
@@ -162,22 +333,33 @@ export default function NormalisasiModal({
 
             {normMethod === "scalemax" && (
               <div>
-                <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
-                  Target Nilai Tertinggi (Max):
-                </label>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
+                  <label style={{ fontSize: "0.8rem", fontWeight: "700" }}>
+                    Target Nilai Tertinggi (Max):
+                  </label>
+                  {classMaxCap < 100 && Number(normMaxOnlyTarget) !== classMaxCap && (
+                    <button
+                      type="button"
+                      onClick={handleSetUpperTargetToMaxCap}
+                      style={{ fontSize: "0.68rem", fontWeight: "700", padding: "1px 7px", borderRadius: "999px", border: "1px solid rgba(59,130,246,0.3)", backgroundColor: "rgba(59,130,246,0.1)", color: "#3b82f6", cursor: "pointer" }}
+                    >
+                      Ikuti MaxCap ({classMaxCap})
+                    </button>
+                  )}
+                </div>
                 <input
                   type="number"
                   className="form-input"
                   value={normMaxOnlyTarget}
                   onChange={(e) => setNormMaxOnlyTarget(e.target.value)}
-                  placeholder={`Contoh: ${Number(kelas?.skemaPenilaian?.maxCap) || 100}`}
+                  placeholder={`Contoh: ${classMaxCap}`}
                   style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%", maxWidth: "160px" }}
                 />
                 <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "block", marginTop: "4px" }}>
                   {normMaxOnlyTarget !== "" ? (
                     <>Siswa dengan nilai murni tertinggi akan diset menjadi <strong>{normMaxOnlyTarget}</strong>, dan nilai siswa lainnya disesuaikan secara proporsional.</>
                   ) : (
-                    "Ketikkan target nilai tertinggi (misal 100) yang akan menjadi patokan skala nilai kelas."
+                    `Ketikkan target nilai tertinggi (maks. ${classMaxCap}) yang akan menjadi patokan skala nilai kelas.`
                   )}
                 </span>
               </div>
@@ -204,24 +386,30 @@ export default function NormalisasiModal({
                     />
                   </div>
                   <div style={{ flex: 1, minWidth: "130px" }}>
-                    <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
-                      Batas Atas Skala Baru:
-                    </label>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", marginBottom: "4px" }}>
+                      <label style={{ fontSize: "0.8rem", fontWeight: "700" }}>
+                        Batas Atas Skala Baru:
+                      </label>
+                      {classMaxCap < 100 && Number(normRescaleMax) !== classMaxCap && (
+                        <button
+                          type="button"
+                          onClick={handleSetUpperTargetToMaxCap}
+                          style={{ fontSize: "0.68rem", fontWeight: "700", padding: "1px 7px", borderRadius: "999px", border: "1px solid rgba(59,130,246,0.3)", backgroundColor: "rgba(59,130,246,0.1)", color: "#3b82f6", cursor: "pointer" }}
+                        >
+                          Ikuti MaxCap ({classMaxCap})
+                        </button>
+                      )}
+                    </div>
                     <input
                       type="number"
                       className="form-input"
                       value={normRescaleMax}
                       onChange={(e) => setNormRescaleMax(e.target.value)}
-                      placeholder={`Contoh: ${Math.min(95, Number(kelas?.skemaPenilaian?.maxCap) || 100)}`}
+                      placeholder={`Contoh: ${Math.min(95, classMaxCap)}`}
                       style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%" }}
                     />
                   </div>
                 </div>
-                {normRescaleMax !== "" && !isNaN(Number(normRescaleMax)) && Number(normRescaleMax) > (Number(kelas?.skemaPenilaian?.maxCap) || 100) && (
-                  <span style={{ fontSize: "0.72rem", color: "#f59e0b", fontWeight: "600" }}>
-                    ⚠️ Target batas atas ({normRescaleMax}) melebihi MaxCap kelas ({Number(kelas?.skemaPenilaian?.maxCap) || 100}). Hasil akhir tetap dipotong maksimal {Number(kelas?.skemaPenilaian?.maxCap) || 100}.
-                  </span>
-                )}
                 <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "block", marginTop: "2px", lineHeight: "1.5" }}>
                   {normRescaleMin !== "" && normRescaleMax !== "" && !isNaN(Number(normRescaleMin)) && !isNaN(Number(normRescaleMax)) ? (
                     <>
@@ -229,15 +417,71 @@ export default function NormalisasiModal({
                       {" "}Contoh: nilai <strong>50</strong> → <strong>{Math.round(Number(normRescaleMin) + (50 / 100) * (Number(normRescaleMax) - Number(normRescaleMin)))}</strong>, nilai <strong>75</strong> → <strong>{Math.round(Number(normRescaleMin) + (75 / 100) * (Number(normRescaleMax) - Number(normRescaleMin)))}</strong>
                     </>
                   ) : (
-                    "Masukkan batas bawah dan atas skala baru. Misal: 25 dan 95 untuk memetakan nilai 0–100 menjadi 25–95 (hasil dibulatkan ke bilangan bulat terdekat)."
+                    `Masukkan batas bawah dan atas skala baru (maks. ${classMaxCap}). Misal: 25 dan ${Math.min(95, classMaxCap)} untuk memetakan nilai 0–100.`
                   )}
                 </span>
+              </div>
+            )}
+
+            {hasUpperTargetConflict && (
+              <div
+                style={{
+                  backgroundColor: "rgba(245, 158, 11, 0.1)",
+                  border: "1px solid rgba(245, 158, 11, 0.35)",
+                  borderRadius: "7px",
+                  padding: "8px 11px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "6px",
+                }}
+              >
+                <span style={{ fontSize: "0.73rem", color: "#d97706", fontWeight: "700", lineHeight: 1.4 }}>
+                  ⚠️ Target batas atas ({enteredUpperTarget}) melebihi Batas Nilai Akhir kelas ({classMaxCap}), sehingga nilai di atas {classMaxCap} akan terpotong.
+                </span>
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={handleSetUpperTargetToMaxCap}
+                    disabled={isUpdatingMaxCap}
+                    style={{
+                      padding: "4px 10px",
+                      fontSize: "0.72rem",
+                      fontWeight: "700",
+                      borderRadius: "6px",
+                      border: "1px solid rgba(59, 130, 246, 0.35)",
+                      backgroundColor: "var(--bg-primary)",
+                      color: "#3b82f6",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Sesuaikan Target ke {classMaxCap}
+                  </button>
+                  {enteredUpperTarget >= 50 && enteredUpperTarget <= 100 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRaiseMaxCap(enteredUpperTarget)}
+                      disabled={isUpdatingMaxCap}
+                      style={{
+                        padding: "4px 10px",
+                        fontSize: "0.72rem",
+                        fontWeight: "700",
+                        borderRadius: "6px",
+                        border: "1px solid rgba(245, 158, 11, 0.45)",
+                        backgroundColor: "rgba(245, 158, 11, 0.16)",
+                        color: "#d97706",
+                        cursor: isUpdatingMaxCap ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      {isUpdatingMaxCap ? "Menyimpan..." : `Naikkan MaxCap ke ${Math.round(enteredUpperTarget)}`}
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
 
           {/* Bonus Stars Interaction Mode (only if Bonus Stars add to final score) */}
-          {Boolean(kelas?.skemaPenilaian?.enableBonusStars && kelas?.skemaPenilaian?.bonusStarsAddToFinal !== false) && (
+          {hasBonusPointsFeature && (
             <div style={{ backgroundColor: "rgba(245, 158, 11, 0.06)", padding: "12px 14px", borderRadius: "8px", border: "1px solid rgba(245, 158, 11, 0.25)", display: "flex", flexDirection: "column", gap: "8px" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "6px" }}>
                 <span style={{ fontSize: "0.8rem", fontWeight: "800", color: "#d97706" }}>
@@ -293,118 +537,21 @@ export default function NormalisasiModal({
           )}
 
           {/* Calculation & Live Preview Table */}
-          {(() => {
-            if (!kelas?.siswa || kelas.siswa.length === 0) return null;
+          {siswaList.length > 0 && (() => {
+            const {
+              computedPreview,
+              minBase,
+              maxBase,
+              hasAnyBonusStars,
+              katrolStudentsCount,
+              isParamReady,
+              avgCurrent,
+              avgPredictedFinal,
+              clippedCount,
+            } = previewData;
 
-            const skema = kelas?.skemaPenilaian || {};
-            const hasBonusPointsFeature = Boolean(skema.enableBonusStars && skema.bonusStarsAddToFinal !== false);
             const effectiveBonusMode = hasBonusPointsFeature ? bonusMode : "after";
-            const maxCap = Number(skema.maxCap) || 100;
-
-            const previewList = kelas.siswa.map(student => {
-              let totalMurni = 0;
-              kelas.kolomNilai.forEach(col => {
-                const { score, isFilled } = getColScore(student, col, null);
-                if (isFilled) {
-                  totalMurni += score * (col.bobot / 100);
-                }
-              });
-
-              const totalPoinBonus = hasBonusPointsFeature ? getStudentBonusFinalPoints(student.nilai, skema) : 0;
-
-              totalMurni = parseFloat(totalMurni.toFixed(2));
-              const normBase = effectiveBonusMode === "include"
-                ? parseFloat((totalMurni + totalPoinBonus).toFixed(2))
-                : totalMurni;
-              const katrolLama = Number(student.nilai?._katrol) || 0;
-              const effectiveKatrolAfter = resetExistingKatrol ? 0 : katrolLama;
-              const normLama = Number(student.nilai?._norm) || 0;
-              const finalCurrent = parseFloat(Math.min(maxCap, Math.max(0, totalMurni + katrolLama + normLama + totalPoinBonus)).toFixed(2));
-
-              return {
-                nisn: student.nisn,
-                nama: student.nama,
-                totalMurni,
-                totalPoinBonus,
-                normBase,
-                katrolLama,
-                effectiveKatrolAfter,
-                normLama,
-                finalCurrent
-              };
-            });
-
-            const allBase = previewList.map(s => s.normBase);
-            const minBase = Math.min(...allBase);
-            const maxBase = Math.max(...allBase);
-            const hasAnyBonusStars = previewList.some(s => s.totalPoinBonus > 0);
-            const katrolStudentsCount = previewList.filter(s => s.katrolLama !== 0).length;
-
-            const isParamReady = (() => {
-              if (normMethod === "linear") return normLinearPoin !== "" && !isNaN(Number(normLinearPoin));
-              if (normMethod === "minmax") return normMinTarget !== "" && normMaxTarget !== "" && !isNaN(Number(normMinTarget)) && !isNaN(Number(normMaxTarget));
-              if (normMethod === "scalemax") return normMaxOnlyTarget !== "" && !isNaN(Number(normMaxOnlyTarget)) && Number(normMaxOnlyTarget) > 0;
-              if (normMethod === "rescale") return normRescaleMin !== "" && normRescaleMax !== "" && !isNaN(Number(normRescaleMin)) && !isNaN(Number(normRescaleMax)) && Number(normRescaleMin) >= 0 && Number(normRescaleMax) <= 100 && Number(normRescaleMax) > Number(normRescaleMin);
-              return false;
-            })();
-
-            const computedPreview = previewList.map(s => {
-              if (!isParamReady) {
-                return {
-                  ...s,
-                  normalizedScore: null,
-                  predictedFinal: null,
-                  newDelta: null,
-                  isClippedByCap: false
-                };
-              }
-
-              let rawNormalized = s.normBase;
-              if (normMethod === "linear") {
-                rawNormalized = s.normBase + (Number(normLinearPoin) || 0);
-              } else if (normMethod === "minmax") {
-                const minT = Number(normMinTarget);
-                const maxT = Number(normMaxTarget);
-                if (maxBase === minBase) {
-                  rawNormalized = minT;
-                } else {
-                  rawNormalized = minT + ((s.normBase - minBase) / (maxBase - minBase)) * (maxT - minT);
-                }
-              } else if (normMethod === "scalemax") {
-                const maxT = Number(normMaxOnlyTarget);
-                if (maxBase === 0) {
-                  rawNormalized = 0;
-                } else {
-                  rawNormalized = (s.normBase / maxBase) * maxT;
-                }
-              } else if (normMethod === "rescale") {
-                const minB = Number(normRescaleMin);
-                const maxB = Number(normRescaleMax);
-                const cappedRatio = Math.min(100, Math.max(0, s.normBase)) / 100;
-                rawNormalized = Math.min(maxB, Math.round(minB + cappedRatio * (maxB - minB)));
-              }
-
-              const clampedNormalized = parseFloat(Math.min(maxCap, Math.max(0, rawNormalized)).toFixed(2));
-              const newDelta = parseFloat((clampedNormalized - s.normBase).toFixed(2));
-              const extraBonusAfter = effectiveBonusMode === "after" ? s.totalPoinBonus : 0;
-              const rawPredictedFinal = clampedNormalized + extraBonusAfter + s.effectiveKatrolAfter;
-              const isClippedByCap = rawPredictedFinal > maxCap || rawNormalized > maxCap;
-              const predictedFinal = parseFloat(Math.min(maxCap, Math.max(0, rawPredictedFinal)).toFixed(2));
-
-              return {
-                ...s,
-                normalizedScore: clampedNormalized,
-                predictedFinal,
-                newDelta,
-                isClippedByCap
-              };
-            });
-
-            const avgCurrent = (computedPreview.reduce((sum, s) => sum + s.finalCurrent, 0) / computedPreview.length).toFixed(2);
-            const avgPredictedFinal = isParamReady
-              ? (computedPreview.reduce((sum, s) => sum + (s.predictedFinal || 0), 0) / computedPreview.length).toFixed(2)
-              : "-";
-            const clippedCount = isParamReady ? computedPreview.filter(s => s.isClippedByCap).length : 0;
+            const maxCap = Number(kelas?.skemaPenilaian?.maxCap) || 100;
 
             return (
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -424,8 +571,30 @@ export default function NormalisasiModal({
                 </div>
 
                 {clippedCount > 0 && (
-                  <div style={{ fontSize: "0.73rem", color: "#f59e0b", backgroundColor: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.28)", borderRadius: "6px", padding: "6px 10px" }}>
-                    ⚠️ Terdapat <strong>{clippedCount} siswa</strong> yang total akhirnya melampaui MaxCap ({maxCap}), sehingga otomatis dipotong menjadi <strong>{maxCap}</strong>.
+                  <div style={{ fontSize: "0.73rem", color: "#f59e0b", backgroundColor: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.28)", borderRadius: "6px", padding: "6px 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                    <span>
+                      ⚠️ Terdapat <strong>{clippedCount} siswa</strong> yang total akhirnya melampaui batas kelas ({maxCap}), sehingga otomatis dipotong menjadi <strong>{maxCap}</strong>.
+                    </span>
+                    {!hasUpperTargetConflict && maxCap < 100 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRaiseMaxCap(100)}
+                        disabled={isUpdatingMaxCap}
+                        style={{
+                          padding: "3px 9px",
+                          fontSize: "0.7rem",
+                          fontWeight: "700",
+                          borderRadius: "6px",
+                          border: "1px solid rgba(245, 158, 11, 0.45)",
+                          backgroundColor: "rgba(245, 158, 11, 0.16)",
+                          color: "#d97706",
+                          cursor: isUpdatingMaxCap ? "not-allowed" : "pointer",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {isUpdatingMaxCap ? "Menyimpan..." : "Naikkan MaxCap ke 100"}
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -474,7 +643,14 @@ export default function NormalisasiModal({
                                 </span>
                               )}
                             </td>
-                            <td style={{ padding: "6px 8px", textAlign: "center" }}>{s.finalCurrent}</td>
+                            <td style={{ padding: "6px 8px", textAlign: "center" }}>
+                              <span>{s.finalCurrent}</span>
+                              {s.normLama !== 0 && (
+                                <span style={{ display: "block", fontSize: "0.62rem", color: "#8b5cf6", fontWeight: "700" }}>
+                                  📐 {s.normLama > 0 ? `+${s.normLama}` : s.normLama}
+                                </span>
+                              )}
+                            </td>
                             <td style={{ padding: "6px 8px", textAlign: "center", fontWeight: "700", color: isParamReady ? "var(--text-secondary)" : "var(--text-muted)" }}>
                               {isParamReady ? s.normalizedScore : "-"}
                             </td>
@@ -509,14 +685,28 @@ export default function NormalisasiModal({
                       triggerConfirm("⚠️ Apakah Anda yakin ingin MERESET semua penyesuaian Normalisasi kelas ini? (Nilai Katrol Rahasia individual 🔒 tetap dipertahankan)", async () => {
                         setIsSavingNorm(true);
                         try {
-                          const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+                          const normStudentsUpdates = (kelas.siswa || [])
+                            .filter(s => s.nilai?._norm !== undefined && s.nilai?._norm !== null && Number(s.nilai._norm) !== 0)
+                            .map(s => ({ nisn: s.nisn, nilai: { _norm: null } }));
+
+                          if (normStudentsUpdates.length > 0) {
+                            const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ updates: normStudentsUpdates }),
+                            });
+                            if (!res.ok) throw new Error("Gagal mereset normalisasi");
+                          }
+
+                          const nextSkema = { ...(kelas?.skemaPenilaian || {}) };
+                          delete nextSkema.normConfig;
+                          const resSkema = await fetch(`/api/kelas/${classId}`, {
                             method: "PATCH",
                             headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              updates: kelas.siswa.map(s => ({ nisn: s.nisn, nilai: { _norm: null } }))
-                            }),
+                            body: JSON.stringify({ skemaPenilaian: nextSkema }),
                           });
-                          if (!res.ok) throw new Error("Gagal mereset normalisasi");
+                          if (!resSkema.ok) throw new Error("Gagal mereset konfigurasi normalisasi");
+
                           onClose();
                           fetchClassDetail();
                         } catch {
@@ -558,27 +748,61 @@ export default function NormalisasiModal({
                         const applyAction = async () => {
                           setIsSavingNorm(true);
                           try {
-                            const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+                            const updates = computedPreview
+                              .map(s => {
+                                const nextNorm = s.newDelta === 0 ? null : s.newDelta;
+                                const prevNorm = s.normLama === 0 ? null : s.normLama;
+                                const nilaiPatch = {};
+                                if (nextNorm !== prevNorm) {
+                                  nilaiPatch._norm = nextNorm;
+                                }
+                                if (resetExistingKatrol && s.katrolLama !== 0) {
+                                  nilaiPatch._katrol = null;
+                                }
+                                if (Object.keys(nilaiPatch).length === 0) return null;
+                                return {
+                                  nisn: s.nisn,
+                                  nilai: nilaiPatch
+                                };
+                              })
+                              .filter(Boolean);
+
+                            if (updates.length > 0) {
+                              const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ updates }),
+                              });
+                              if (!res.ok) {
+                                await alertAsync("Gagal menerapkan normalisasi.");
+                                return;
+                              }
+                            }
+
+                            const nextNormConfig = buildNormConfigPayload({
+                              method: normMethod,
+                              linearPoin: normLinearPoin,
+                              minTarget: normMinTarget,
+                              maxTarget: normMaxTarget,
+                              maxOnlyTarget: normMaxOnlyTarget,
+                              rescaleMin: normRescaleMin,
+                              rescaleMax: normRescaleMax,
+                              bonusMode,
+                            });
+                            const resSkema = await fetch(`/api/kelas/${classId}`, {
                               method: "PATCH",
                               headers: { "Content-Type": "application/json" },
                               body: JSON.stringify({
-                                updates: computedPreview.map(s => {
-                                  const nilaiPatch = {
-                                    _norm: s.newDelta === 0 ? null : s.newDelta
-                                  };
-                                  if (resetExistingKatrol) {
-                                    nilaiPatch._katrol = null;
-                                  }
-                                  return {
-                                    nisn: s.nisn,
-                                    nilai: nilaiPatch
-                                  };
-                                })
+                                skemaPenilaian: {
+                                  ...(kelas?.skemaPenilaian || {}),
+                                  normConfig: nextNormConfig,
+                                },
                               }),
                             });
-                            if (!res.ok) {
-                              await alertAsync("Gagal menerapkan normalisasi.");
+                            if (!resSkema.ok) {
+                              await alertAsync("Normalisasi nilai tersimpan, namun gagal menyimpan status aturan normalisasi.");
                             }
+
                             onClose();
                             fetchClassDetail();
                           } catch {

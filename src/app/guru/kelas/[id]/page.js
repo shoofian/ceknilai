@@ -4206,6 +4206,42 @@ function DetailKelasContent({ params: paramsPromise }) {
     }
   };
 
+  const handleUpdateAdvancedSkema = async (newSkema) => {
+    if (handleLockedAction()) return false;
+    const prevSkema = kelas?.skemaPenilaian || {};
+    const prevMaxCap = Number(prevSkema.maxCap ?? 100);
+    const updatedSkema = {
+      ...prevSkema,
+      ...newSkema
+    };
+    if (newSkema.maxCap !== undefined) {
+      setMaxCap(Number(newSkema.maxCap));
+      setInitialMaxCap(Number(newSkema.maxCap));
+    }
+    setKelas(prev => ({ ...prev, skemaPenilaian: updatedSkema }));
+    try {
+      const res = await fetch(`/api/kelas/${classId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ skemaPenilaian: updatedSkema })
+      });
+      if (!res.ok) throw new Error("Gagal menyimpan pengaturan");
+      if (newSkema.maxCap !== undefined && Number(newSkema.maxCap) !== prevMaxCap) {
+        promptRecalculateRemedialIfNeeded(updatedSkema, "MaxCap");
+      }
+      return true;
+    } catch (err) {
+      console.error("Gagal memperbarui fitur lanjutan:", err);
+      setKelas(prev => ({ ...prev, skemaPenilaian: prevSkema }));
+      if (newSkema.maxCap !== undefined) {
+        setMaxCap(prevMaxCap);
+        setInitialMaxCap(prevMaxCap);
+      }
+      triggerAlert("Gagal menyimpan perubahan pengaturan ke server.", null, { title: "Gagal Menyimpan", isDanger: true });
+      return false;
+    }
+  };
+
   const handleQuickStarDelta = async (student, delta) => {
     if (handleLockedAction()) return;
     if (!student) return;
@@ -8078,27 +8114,46 @@ function DetailKelasContent({ params: paramsPromise }) {
       <AdvancedToolsModal
         isOpen={advancedToolsModalOpen}
         onClose={() => setAdvancedToolsModalOpen(false)}
+        classId={classId}
         kelas={kelas}
         isLocked={isLocked}
+        fetchClassDetail={fetchClassDetail}
         onOpenNormModal={() => setNormModalOpen(true)}
-        onOpenRemedialModal={(col) => {
-          setSelectedRemedialKolom(col);
-          setRemedialModalOpen(true);
+        onOpenRemedialMode={() => {
+          setActiveTab("nilai");
+          setGradeTableMode("remedial");
         }}
+        onOpenRemedialRules={() => setRemedialRulesModalOpen(true)}
         onResetNormalisasi={() => {
           if (handleLockedAction()) return;
           triggerConfirm(
             "Nonaktifkan Normalisasi Nilai? Semua penyesuaian normalisasi di kelas ini akan direset ke 0 (nilai asli & katrol rahasia tetap dipertahankan).",
             async () => {
               try {
-                const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    updates: (kelas.siswa || []).map(s => ({ nisn: s.nisn, nilai: { _norm: null } }))
-                  }),
-                });
-                if (!res.ok) throw new Error("Gagal mereset normalisasi");
+                const normUpdates = (kelas.siswa || [])
+                  .filter(s => s.nilai?._norm !== undefined && s.nilai?._norm !== null && Number(s.nilai._norm) !== 0)
+                  .map(s => ({ nisn: s.nisn, nilai: { _norm: null } }));
+
+                if (normUpdates.length > 0) {
+                  const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ updates: normUpdates }),
+                  });
+                  if (!res.ok) throw new Error("Gagal mereset normalisasi");
+                }
+
+                const nextSkema = { ...(kelas?.skemaPenilaian || {}) };
+                if (nextSkema.normConfig !== undefined) {
+                  delete nextSkema.normConfig;
+                  const resSkema = await fetch(`/api/kelas/${classId}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ skemaPenilaian: nextSkema }),
+                  });
+                  if (!resSkema.ok) throw new Error("Gagal menghapus status normalisasi");
+                }
+
                 await fetchClassDetail();
               } catch {
                 triggerAlert("Gagal menonaktifkan normalisasi.", null, { title: "Gagal", isDanger: true });
@@ -8108,41 +8163,7 @@ function DetailKelasContent({ params: paramsPromise }) {
           );
         }}
         onToggleBonusStars={handleToggleEnableBonusStars}
-        onUpdateSkema={async (newSkema) => {
-          if (handleLockedAction()) return false;
-          const prevSkema = kelas?.skemaPenilaian || {};
-          const prevMaxCap = Number(prevSkema.maxCap ?? 100);
-          const updatedSkema = {
-            ...prevSkema,
-            ...newSkema
-          };
-          if (newSkema.maxCap !== undefined) {
-            setMaxCap(Number(newSkema.maxCap));
-            setInitialMaxCap(Number(newSkema.maxCap));
-          }
-          setKelas(prev => ({ ...prev, skemaPenilaian: updatedSkema }));
-          try {
-            const res = await fetch(`/api/kelas/${classId}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ skemaPenilaian: updatedSkema })
-            });
-            if (!res.ok) throw new Error("Gagal menyimpan pengaturan");
-            if (newSkema.maxCap !== undefined && Number(newSkema.maxCap) !== prevMaxCap) {
-              promptRecalculateRemedialIfNeeded(updatedSkema, "MaxCap");
-            }
-            return true;
-          } catch (err) {
-            console.error("Gagal memperbarui fitur lanjutan:", err);
-            setKelas(prev => ({ ...prev, skemaPenilaian: prevSkema }));
-            if (newSkema.maxCap !== undefined) {
-              setMaxCap(prevMaxCap);
-              setInitialMaxCap(prevMaxCap);
-            }
-            triggerAlert("Gagal menyimpan perubahan pengaturan ke server.", null, { title: "Gagal Menyimpan", isDanger: true });
-            return false;
-          }
-        }}
+        onUpdateSkema={handleUpdateAdvancedSkema}
       />
 
       </div>
@@ -11000,6 +11021,7 @@ function DetailKelasContent({ params: paramsPromise }) {
           triggerAlert={triggerAlert}
           alertAsync={alertAsync}
           fetchClassDetail={fetchClassDetail}
+          onUpdateSkema={handleUpdateAdvancedSkema}
           onClose={() => setNormModalOpen(false)}
         />
       )}

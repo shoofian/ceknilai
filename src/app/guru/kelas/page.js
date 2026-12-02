@@ -1,12 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import * as XLSX from "xlsx";
 import { ASPEK_PRESETS } from "@/lib/presets";
 import SyncPreviewUI from "@/components/SyncPreviewUI";
 import { useConfirm } from "@/components/ConfirmProvider";
+
+const QuickStudentCardModal = dynamic(() => import("@/components/QuickStudentCardModal"), { ssr: false });
 
 export default function KelolaKelas() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
@@ -40,6 +43,10 @@ export default function KelolaKelas() {
   const [useBankData, setUseBankData] = useState(true);
 
   const [activeDropdownId, setActiveDropdownId] = useState(null);
+  const [toolbarMenuOpen, setToolbarMenuOpen] = useState(false);
+  const [studentSearchQuery, setStudentSearchQuery] = useState("");
+  const [showAllSearchResults, setShowAllSearchResults] = useState(false);
+  const [quickStudentTarget, setQuickStudentTarget] = useState(null);
 
   // Dropdown Constants
   const TINGKATAN_OPTIONS = [...Array.from({ length: 12 }, (_, i) => i + 1), "Ekskul"];
@@ -320,10 +327,41 @@ export default function KelolaKelas() {
   }, []);
 
   useEffect(() => {
-    const handleCloseDropdowns = () => setActiveDropdownId(null);
+    const handleCloseDropdowns = () => {
+      setActiveDropdownId(null);
+      setToolbarMenuOpen(false);
+    };
     window.addEventListener("click", handleCloseDropdowns);
     return () => window.removeEventListener("click", handleCloseDropdowns);
   }, []);
+
+  const matchedStudents = useMemo(() => {
+    const q = studentSearchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const results = [];
+    kelas.forEach((k) => {
+      (k.siswa || []).forEach((s) => {
+        const namaLower = (s.nama || "").toLowerCase();
+        const nisnLower = String(s.nisn || "").toLowerCase();
+        if (namaLower.includes(q) || nisnLower.includes(q)) {
+          results.push({
+            kelasId: k.id,
+            kelasNama: k.nama,
+            mataPelajaran: k.mataPelajaran,
+            tingkatan: k.tingkatan,
+            nisn: s.nisn,
+            nama: s.nama,
+          });
+        }
+      });
+    });
+    results.sort((a, b) => {
+      const nameCmp = (a.nama || "").localeCompare(b.nama || "");
+      if (nameCmp !== 0) return nameCmp;
+      return (a.kelasNama || "").localeCompare(b.kelasNama || "");
+    });
+    return results;
+  }, [kelas, studentSearchQuery]);
 
   useEffect(() => {
     if (creationMethod === "bank" && !isEditing) {
@@ -1031,47 +1069,209 @@ export default function KelolaKelas() {
         </div>
       ) : kelas.length > 0 ? (
         <>
-          {/* Actions Toolbar */}
-          <div className="glass-card" style={{ display: "flex", justifyContent: "flex-end", gap: "12px", flexWrap: "wrap", padding: "12px 16px", alignItems: "center" }}>
+          {/* Actions & Quick Student Search Toolbar */}
+          <div
+            className="glass-card"
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              gap: "12px",
+              flexWrap: "wrap",
+              padding: "12px 16px",
+              alignItems: "center",
+              position: "relative",
+              zIndex: toolbarMenuOpen ? 40 : 5,
+            }}
+          >
+            {/* Student Quick Search Input */}
+            <div style={{ position: "relative", flex: "1 1 240px", maxWidth: "460px", minWidth: 0 }}>
+              <span style={{ position: "absolute", left: "11px", top: "50%", transform: "translateY(-50%)", fontSize: "0.85rem", opacity: 0.65, pointerEvents: "none" }}>
+                🔍
+              </span>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Cari siswa (nama atau NISN)..."
+                value={studentSearchQuery}
+                onChange={(e) => {
+                  setStudentSearchQuery(e.target.value);
+                  setShowAllSearchResults(false);
+                }}
+                aria-label="Cari siswa berdasarkan nama atau NISN"
+                style={{
+                  width: "100%",
+                  padding: "7px 30px 7px 32px",
+                  fontSize: "0.84rem",
+                  borderRadius: "8px",
+                  backgroundColor: studentSearchQuery ? "rgba(59,130,246,0.06)" : "var(--bg-primary)",
+                  border: studentSearchQuery ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
+                  boxSizing: "border-box",
+                }}
+              />
+              {studentSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStudentSearchQuery("");
+                    setShowAllSearchResults(false);
+                  }}
+                  style={{
+                    position: "absolute",
+                    right: "6px",
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                    fontSize: "0.9rem",
+                    color: "var(--text-muted)",
+                    padding: "2px 6px",
+                  }}
+                  title="Bersihkan pencarian"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            {/* Right Actions: Opsi Dropdown + Tambah Kelas */}
             <div style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0, flexWrap: "wrap" }}>
-              <Link 
-                href="/guru/remedial" 
-                className="btn btn-outline"
-                style={{ padding: "6px 10px", fontSize: "0.8rem", color: "#8b5cf6", borderColor: "rgba(139, 92, 246, 0.35)" }}
-                title="Input nilai perbaikan siswa dari berbagai kelas sekaligus"
-              >
-                ✨ <span className="hide-on-mobile">Posko Remedial</span>
-              </Link>
-              <Link 
-                href="/guru/arsip" 
-                className="btn btn-outline"
-                style={{ padding: "6px 10px", fontSize: "0.8rem", color: "var(--text-secondary)", borderColor: "var(--border-color)", borderStyle: "dashed" }}
-                title="Lihat Kelas yang Diarsipkan"
-              >
-                📁 <span className="hide-on-mobile">Arsip</span>
-              </Link>
-              <button 
-                onClick={() => setBulkSyncSelectionOpen(true)}
-                className="btn btn-secondary"
-                style={{ opacity: isLocked ? 0.6 : 1, cursor: isLocked ? "not-allowed" : "pointer", padding: "6px 10px", fontSize: "0.85rem", display: "flex", alignItems: "center", gap: "6px" }}
-                disabled={isLocked || kelas.length === 0}
-                title="Sinkronisasi Massal"
-              >
-                🔄 <span className="hide-on-mobile">Sinkronisasi Massal</span>
-              </button>
-              <button 
-                onClick={handleBackupAll} 
-                className="btn btn-secondary"
-                style={{ opacity: isBackingUpAll ? 0.6 : 1, cursor: isBackingUpAll ? "not-allowed" : "pointer", padding: "6px 10px", fontSize: "0.85rem", display: "flex", alignItems: "center", gap: "6px" }}
-                disabled={isBackingUpAll || kelas.length === 0}
-                title="Backup Semua Kelas"
-              >
-                {isBackingUpAll ? "🔄" : "💾"} <span className="hide-on-mobile">{isBackingUpAll ? "Memproses..." : "Backup Semua"}</span>
-              </button>
-              <button 
-                onClick={handleOpenAdd} 
+              <div style={{ position: "relative" }} onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  onClick={() => setToolbarMenuOpen((prev) => !prev)}
+                  className="btn btn-secondary"
+                  style={{
+                    padding: "7px 12px",
+                    fontSize: "0.84rem",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    border: toolbarMenuOpen ? "1px solid var(--primary)" : undefined,
+                  }}
+                  aria-expanded={toolbarMenuOpen}
+                  title="Menu opsi lainnya (Posko Remedial, Arsip, Sinkronisasi, Backup)"
+                >
+                  <span>⚙️</span>
+                  <span>Opsi</span>
+                  <span style={{ fontSize: "0.65rem", opacity: 0.75 }}>{toolbarMenuOpen ? "▲" : "▼"}</span>
+                </button>
+
+                {toolbarMenuOpen && (
+                  <div
+                    className="animate-fade-in"
+                    style={{
+                      position: "absolute",
+                      right: 0,
+                      top: "calc(100% + 6px)",
+                      minWidth: "220px",
+                      backgroundColor: "var(--bg-secondary)",
+                      border: "1px solid var(--border-color)",
+                      borderRadius: "10px",
+                      boxShadow: "0 14px 30px rgba(0,0,0,0.22)",
+                      zIndex: 60,
+                      overflow: "hidden",
+                      display: "flex",
+                      flexDirection: "column",
+                    }}
+                  >
+                    <Link
+                      href="/guru/remedial"
+                      onClick={() => setToolbarMenuOpen(false)}
+                      style={{
+                        padding: "10px 14px",
+                        fontSize: "0.84rem",
+                        fontWeight: "600",
+                        color: "#8b5cf6",
+                        textDecoration: "none",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "9px",
+                        borderBottom: "1px solid var(--border-color)",
+                      }}
+                    >
+                      <span>✨</span>
+                      <span>Posko Remedial</span>
+                    </Link>
+                    <Link
+                      href="/guru/arsip"
+                      onClick={() => setToolbarMenuOpen(false)}
+                      style={{
+                        padding: "10px 14px",
+                        fontSize: "0.84rem",
+                        fontWeight: "600",
+                        color: "var(--text-primary)",
+                        textDecoration: "none",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "9px",
+                        borderBottom: "1px solid var(--border-color)",
+                      }}
+                    >
+                      <span>📁</span>
+                      <span>Arsip Kelas</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolbarMenuOpen(false);
+                        setBulkSyncSelectionOpen(true);
+                      }}
+                      disabled={isLocked || kelas.length === 0}
+                      style={{
+                        padding: "10px 14px",
+                        background: "none",
+                        border: "none",
+                        borderBottom: "1px solid var(--border-color)",
+                        color: "var(--text-primary)",
+                        textAlign: "left",
+                        fontSize: "0.84rem",
+                        fontWeight: "600",
+                        cursor: isLocked ? "not-allowed" : "pointer",
+                        opacity: isLocked ? 0.5 : 1,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "9px",
+                        width: "100%",
+                      }}
+                    >
+                      <span>🔄</span>
+                      <span>Sinkronisasi Massal</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolbarMenuOpen(false);
+                        handleBackupAll();
+                      }}
+                      disabled={isBackingUpAll || kelas.length === 0}
+                      style={{
+                        padding: "10px 14px",
+                        background: "none",
+                        border: "none",
+                        color: "var(--text-primary)",
+                        textAlign: "left",
+                        fontSize: "0.84rem",
+                        fontWeight: "600",
+                        cursor: isBackingUpAll ? "not-allowed" : "pointer",
+                        opacity: isBackingUpAll ? 0.5 : 1,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "9px",
+                        width: "100%",
+                      }}
+                    >
+                      <span>{isBackingUpAll ? "🔄" : "💾"}</span>
+                      <span>{isBackingUpAll ? "Memproses Backup..." : "Backup Semua Kelas"}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <button
+                onClick={handleOpenAdd}
                 className="btn btn-primary"
-                style={{ opacity: isLocked ? 0.6 : 1, cursor: isLocked ? "not-allowed" : "pointer", padding: "6px 10px", fontSize: "0.85rem" }}
+                style={{ opacity: isLocked ? 0.6 : 1, cursor: isLocked ? "not-allowed" : "pointer", padding: "7px 12px", fontSize: "0.84rem" }}
                 disabled={isLocked}
                 title="Tambah Kelas"
               >
@@ -1079,6 +1279,104 @@ export default function KelolaKelas() {
               </button>
             </div>
           </div>
+
+          {/* Student Search Results Panel */}
+          {studentSearchQuery.trim() !== "" && (
+            <div className="glass-card animate-fade-in" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                <span style={{ fontSize: "0.84rem", fontWeight: "800", color: "var(--text-primary)" }}>
+                  👤 Hasil Pencarian Siswa ({matchedStudents.length})
+                </span>
+                <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+                  Klik siswa untuk membuka kartu nilai &amp; kehadirannya
+                </span>
+              </div>
+
+              {matchedStudents.length === 0 ? (
+                <div style={{ padding: "16px", textAlign: "center", fontSize: "0.84rem", color: "var(--text-muted)", backgroundColor: "var(--bg-secondary)", borderRadius: "8px", border: "1px dashed var(--border-color)" }}>
+                  Tidak ditemukan siswa dengan nama atau NISN &ldquo;{studentSearchQuery.trim()}&rdquo; di kelas aktif.
+                </div>
+              ) : (
+                <>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))", gap: "8px" }}>
+                    {(showAllSearchResults ? matchedStudents : matchedStudents.slice(0, 18)).map((item) => (
+                      <div
+                        key={`${item.kelasId}-${item.nisn}`}
+                        onClick={() => setQuickStudentTarget({ kelasId: item.kelasId, nisn: item.nisn })}
+                        style={{
+                          padding: "10px 12px",
+                          borderRadius: "10px",
+                          backgroundColor: "var(--bg-secondary)",
+                          border: "1px solid var(--border-color)",
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "10px",
+                          transition: "border-color 0.15s ease",
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontWeight: "700", fontSize: "0.88rem", color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {item.nama}
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "3px" }}>
+                            <span style={{ fontFamily: "monospace", fontSize: "0.7rem", padding: "1px 5px", borderRadius: "4px", backgroundColor: "var(--bg-primary)", border: "1px solid var(--border-color)", color: "var(--text-secondary)" }}>
+                              {item.nisn}
+                            </span>
+                            <span style={{ fontSize: "0.72rem", fontWeight: "700", color: "var(--primary)" }}>
+                              {item.kelasNama}
+                            </span>
+                            {item.mataPelajaran && (
+                              <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                                • {item.mataPelajaran}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div style={{ display: "flex", alignItems: "center", gap: "5px", flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setQuickStudentTarget({ kelasId: item.kelasId, nisn: item.nisn });
+                            }}
+                            className="btn btn-primary"
+                            style={{ padding: "5px 10px", fontSize: "0.73rem", fontWeight: "700" }}
+                            title="Buka kartu nilai & kehadiran siswa"
+                          >
+                            Kartu
+                          </button>
+                          <Link
+                            href={`/guru/kelas/${item.kelasId}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="btn btn-secondary"
+                            style={{ padding: "5px 8px", fontSize: "0.73rem" }}
+                            title={`Buka kelas ${item.kelasNama}`}
+                          >
+                            ↗
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {matchedStudents.length > 18 && !showAllSearchResults && (
+                    <div style={{ display: "flex", justifyContent: "center" }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowAllSearchResults(true)}
+                        className="btn btn-secondary"
+                        style={{ padding: "5px 14px", fontSize: "0.78rem" }}
+                      >
+                        Tampilkan semua ({matchedStudents.length} hasil)
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
           <div className="grid-kelas">
           {kelas.map((k) => (
@@ -2353,6 +2651,16 @@ export default function KelolaKelas() {
             </div>
           )}
         </div>
+      )}
+
+      {quickStudentTarget && (
+        <QuickStudentCardModal
+          key={`${quickStudentTarget.kelasId}-${quickStudentTarget.nisn}`}
+          kelasId={quickStudentTarget.kelasId}
+          initialNisn={quickStudentTarget.nisn}
+          isLocked={isLocked}
+          onClose={() => setQuickStudentTarget(null)}
+        />
       )}
 
       <style jsx global>{`

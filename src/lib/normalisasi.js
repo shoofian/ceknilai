@@ -1,0 +1,455 @@
+import { getBonusStarWeight, getStudentBonusFinalPoints } from "@/lib/bonusStars";
+import { recalculateAllRemedialUpdates } from "@/lib/remedial";
+
+export const NORM_METHOD_LABELS = {
+  linear: "Geser Linear",
+  minmax: "Skala Min-Max",
+  scalemax: "Skala ke Max",
+  rescale: "Pemetaan Skala",
+};
+
+const VALID_NORM_METHODS = new Set(["linear", "minmax", "scalemax", "rescale"]);
+
+export function isValidNormConfig(config) {
+  if (!config || !VALID_NORM_METHODS.has(config.method)) return false;
+
+  if (config.method === "linear") {
+    return (
+      config.linearPoin !== "" &&
+      config.linearPoin !== undefined &&
+      config.linearPoin !== null &&
+      !isNaN(Number(config.linearPoin))
+    );
+  }
+  if (config.method === "minmax") {
+    return (
+      config.minTarget !== "" &&
+      config.minTarget !== undefined &&
+      config.minTarget !== null &&
+      config.maxTarget !== "" &&
+      config.maxTarget !== undefined &&
+      config.maxTarget !== null &&
+      !isNaN(Number(config.minTarget)) &&
+      !isNaN(Number(config.maxTarget))
+    );
+  }
+  if (config.method === "scalemax") {
+    return (
+      config.maxOnlyTarget !== "" &&
+      config.maxOnlyTarget !== undefined &&
+      config.maxOnlyTarget !== null &&
+      !isNaN(Number(config.maxOnlyTarget)) &&
+      Number(config.maxOnlyTarget) > 0
+    );
+  }
+  if (config.method === "rescale") {
+    return (
+      config.rescaleMin !== "" &&
+      config.rescaleMin !== undefined &&
+      config.rescaleMin !== null &&
+      config.rescaleMax !== "" &&
+      config.rescaleMax !== undefined &&
+      config.rescaleMax !== null &&
+      !isNaN(Number(config.rescaleMin)) &&
+      !isNaN(Number(config.rescaleMax)) &&
+      Number(config.rescaleMin) >= 0 &&
+      Number(config.rescaleMax) <= 100 &&
+      Number(config.rescaleMax) > Number(config.rescaleMin)
+    );
+  }
+  return false;
+}
+
+export function buildNormConfigPayload(config) {
+  if (!isValidNormConfig(config)) return null;
+
+  const payload = {
+    method: config.method,
+    bonusMode: config.bonusMode === "after" ? "after" : "include",
+    updatedAt: config.updatedAt || new Date().toISOString(),
+  };
+
+  if (config.method === "linear") {
+    payload.linearPoin = Number(config.linearPoin);
+  } else if (config.method === "minmax") {
+    payload.minTarget = Number(config.minTarget);
+    payload.maxTarget = Number(config.maxTarget);
+  } else if (config.method === "scalemax") {
+    payload.maxOnlyTarget = Number(config.maxOnlyTarget);
+  } else if (config.method === "rescale") {
+    payload.rescaleMin = Number(config.rescaleMin);
+    payload.rescaleMax = Number(config.rescaleMax);
+  }
+
+  return payload;
+}
+
+export function formatNormConfigSummary(config) {
+  if (!isValidNormConfig(config)) return null;
+
+  if (config.method === "linear") {
+    const val = Number(config.linearPoin);
+    return `Geser Linear (${val >= 0 ? `+${val}` : val} poin)`;
+  }
+  if (config.method === "minmax") {
+    return `Min-Max (${config.minTarget}–${config.maxTarget})`;
+  }
+  if (config.method === "scalemax") {
+    return `Skala ke Max (${config.maxOnlyTarget})`;
+  }
+  if (config.method === "rescale") {
+    return `Pemetaan Skala (${config.rescaleMin}–${config.rescaleMax})`;
+  }
+  return null;
+}
+
+export function getColPureScore(student, col, skemaPenilaian = {}) {
+  if (col.isPresensi) {
+    const pertemuanList = skemaPenilaian?.pertemuan || [];
+    const totalP = pertemuanList.length;
+    if (totalP === 0) return { score: null, isFilled: false, isAllFilled: false };
+
+    const statusDianggapHadir = skemaPenilaian?.presensi?.statusHitung || ["H"];
+    let countHadir = 0;
+    let totalDiisi = 0;
+    pertemuanList.forEach((p) => {
+      const val = student.nilai?.[`_presensi_${p.id}`];
+      if (val) {
+        totalDiisi++;
+        if (statusDianggapHadir.includes(val)) countHadir++;
+      }
+    });
+    if (totalDiisi === 0) return { score: null, isFilled: false, isAllFilled: false };
+    return {
+      score: (countHadir / totalP) * 100,
+      isFilled: true,
+      isAllFilled: true,
+    };
+  }
+
+  if (col.isGroup && col.subKolom) {
+    let subTotal = 0;
+    let subFilledCount = 0;
+    let subFilledWeight = 0;
+
+    col.subKolom.forEach((sub) => {
+      const sc = student.nilai?.[sub.id];
+      if (sc !== undefined && sc !== null && sc !== "") {
+        const scNum = Number(sc);
+        if (col.hitungMetode === "persentase") {
+          const subBobot = sub.bobot !== undefined && sub.bobot !== null ? Number(sub.bobot) : 0;
+          subTotal += scNum * subBobot;
+          subFilledWeight += subBobot;
+        } else {
+          subTotal += scNum;
+        }
+        subFilledCount++;
+      }
+    });
+
+    if (subFilledCount === 0) return { score: null, isFilled: false, isAllFilled: false };
+
+    const score =
+      col.hitungMetode === "persentase"
+        ? subFilledWeight > 0
+          ? subTotal / subFilledWeight
+          : 0
+        : subTotal / subFilledCount;
+
+    return {
+      score,
+      isFilled: true,
+      isAllFilled: subFilledCount === col.subKolom.length,
+    };
+  }
+
+  const sc = student.nilai?.[col.id];
+  const isFilled = sc !== undefined && sc !== null && sc !== "";
+  return {
+    score: isFilled ? Number(sc) : null,
+    isFilled,
+    isAllFilled: isFilled,
+  };
+}
+
+export function computeNormalizationPreview(kelas, config, getColScoreFn = null) {
+  const siswaList = kelas?.siswa || [];
+  const kolomNilai = kelas?.kolomNilai || [];
+  const skema = kelas?.skemaPenilaian || {};
+
+  if (siswaList.length === 0) {
+    return {
+      previewList: [],
+      computedPreview: [],
+      minBase: 0,
+      maxBase: 0,
+      hasAnyBonusStars: false,
+      katrolStudentsCount: 0,
+      isParamReady: isValidNormConfig(config),
+      avgCurrent: "0.00",
+      avgPredictedFinal: "-",
+      clippedCount: 0,
+    };
+  }
+
+  const hasBonusPointsFeature = Boolean(skema.enableBonusStars && skema.bonusStarsAddToFinal !== false);
+  const effectiveBonusMode = hasBonusPointsFeature ? (config?.bonusMode === "after" ? "after" : "include") : "after";
+  const maxCap = Number(skema.maxCap) || 100;
+  const resetExistingKatrol = Boolean(config?.resetExistingKatrol);
+
+  const previewList = siswaList.map((student) => {
+    let totalMurni = 0;
+    kolomNilai.forEach((col) => {
+      const { score, isFilled } = getColScoreFn
+        ? getColScoreFn(student, col, null)
+        : getColPureScore(student, col, skema);
+      if (isFilled) {
+        totalMurni += score * (col.bobot / 100);
+      }
+    });
+
+    const totalPoinBonus = hasBonusPointsFeature ? getStudentBonusFinalPoints(student.nilai, skema) : 0;
+
+    totalMurni = parseFloat(totalMurni.toFixed(2));
+    const normBase =
+      effectiveBonusMode === "include"
+        ? parseFloat((totalMurni + totalPoinBonus).toFixed(2))
+        : totalMurni;
+    const katrolLama = Number(student.nilai?._katrol) || 0;
+    const effectiveKatrolAfter = resetExistingKatrol ? 0 : katrolLama;
+    const normLama = Number(student.nilai?._norm) || 0;
+    const finalCurrent = parseFloat(
+      Math.min(maxCap, Math.max(0, totalMurni + katrolLama + normLama + totalPoinBonus)).toFixed(2)
+    );
+
+    return {
+      nisn: student.nisn,
+      nama: student.nama,
+      totalMurni,
+      totalPoinBonus,
+      normBase,
+      katrolLama,
+      effectiveKatrolAfter,
+      normLama,
+      finalCurrent,
+    };
+  });
+
+  const allBase = previewList.map((s) => s.normBase);
+  const minBase = Math.min(...allBase);
+  const maxBase = Math.max(...allBase);
+  const hasAnyBonusStars = previewList.some((s) => s.totalPoinBonus > 0);
+  const katrolStudentsCount = previewList.filter((s) => s.katrolLama !== 0).length;
+  const isParamReady = isValidNormConfig(config);
+
+  const computedPreview = previewList.map((s) => {
+    if (!isParamReady) {
+      return {
+        ...s,
+        normalizedScore: null,
+        predictedFinal: null,
+        newDelta: null,
+        isClippedByCap: false,
+      };
+    }
+
+    let rawNormalized = s.normBase;
+    if (config.method === "linear") {
+      rawNormalized = s.normBase + (Number(config.linearPoin) || 0);
+    } else if (config.method === "minmax") {
+      const minT = Number(config.minTarget);
+      const maxT = Number(config.maxTarget);
+      if (maxBase === minBase) {
+        rawNormalized = minT;
+      } else {
+        rawNormalized = minT + ((s.normBase - minBase) / (maxBase - minBase)) * (maxT - minT);
+      }
+    } else if (config.method === "scalemax") {
+      const maxT = Number(config.maxOnlyTarget);
+      if (maxBase === 0) {
+        rawNormalized = 0;
+      } else {
+        rawNormalized = (s.normBase / maxBase) * maxT;
+      }
+    } else if (config.method === "rescale") {
+      const minB = Number(config.rescaleMin);
+      const maxB = Number(config.rescaleMax);
+      const cappedRatio = Math.min(100, Math.max(0, s.normBase)) / 100;
+      rawNormalized = Math.min(maxB, Math.round(minB + cappedRatio * (maxB - minB)));
+    }
+
+    const clampedNormalized = parseFloat(Math.min(maxCap, Math.max(0, rawNormalized)).toFixed(2));
+    const newDelta = parseFloat((clampedNormalized - s.normBase).toFixed(2));
+    const extraBonusAfter = effectiveBonusMode === "after" ? s.totalPoinBonus : 0;
+    const rawPredictedFinal = clampedNormalized + extraBonusAfter + s.effectiveKatrolAfter;
+    const isClippedByCap = rawPredictedFinal > maxCap || rawNormalized > maxCap;
+    const predictedFinal = parseFloat(Math.min(maxCap, Math.max(0, rawPredictedFinal)).toFixed(2));
+
+    return {
+      ...s,
+      normalizedScore: clampedNormalized,
+      predictedFinal,
+      newDelta,
+      isClippedByCap,
+    };
+  });
+
+  const avgCurrent = (
+    computedPreview.reduce((sum, s) => sum + s.finalCurrent, 0) / computedPreview.length
+  ).toFixed(2);
+  const avgPredictedFinal = isParamReady
+    ? (computedPreview.reduce((sum, s) => sum + (s.predictedFinal || 0), 0) / computedPreview.length).toFixed(2)
+    : "-";
+  const clippedCount = isParamReady ? computedPreview.filter((s) => s.isClippedByCap).length : 0;
+
+  return {
+    previewList,
+    computedPreview,
+    minBase,
+    maxBase,
+    hasAnyBonusStars,
+    katrolStudentsCount,
+    isParamReady,
+    avgCurrent,
+    avgPredictedFinal,
+    clippedCount,
+  };
+}
+
+export function extractAssessmentColIds(kolomNilai = []) {
+  const ids = [];
+  (kolomNilai || []).forEach((col) => {
+    if (col.isPresensi) return;
+    if (col.isGroup && Array.isArray(col.subKolom)) {
+      col.subKolom.forEach((sub) => {
+        if (!sub.isPresensi && sub.id) ids.push(sub.id);
+      });
+    } else if (col.id) {
+      ids.push(col.id);
+    }
+  });
+  return ids;
+}
+
+/**
+ * Applies selected advanced rules from sourceSkema onto a full target class object
+ * and persists skemaPenilaian + student _norm/remedial updates via API.
+ */
+export async function applyAdvancedRulesToTargetClass({
+  targetKelas,
+  sourceSkema = {},
+  rules = { remedial: true, bonus: true, normalisasi: true, maxCap: true },
+}) {
+  const targetSkema = targetKelas?.skemaPenilaian || {};
+  const nextSkema = { ...targetSkema };
+  const prevMaxCap = Number(targetSkema.maxCap ?? 100);
+  const prevPolicy = targetSkema.remedialPolicy || "max_kkm";
+
+  if (rules.remedial) {
+    nextSkema.enableRemedial = sourceSkema.enableRemedial !== false;
+    nextSkema.remedialPolicy = sourceSkema.remedialPolicy || "max_kkm";
+  }
+
+  if (rules.bonus) {
+    nextSkema.enableBonusStars = Boolean(sourceSkema.enableBonusStars);
+    nextSkema.bonusStarsAddToFinal = sourceSkema.bonusStarsAddToFinal !== false;
+    nextSkema.bonusStarWeight = getBonusStarWeight(sourceSkema);
+  }
+
+  if (rules.maxCap) {
+    const rawCap = sourceSkema.maxCap !== undefined && sourceSkema.maxCap !== "" ? Number(sourceSkema.maxCap) : 100;
+    nextSkema.maxCap = !isNaN(rawCap) && rawCap >= 50 && rawCap <= 100 ? rawCap : 100;
+  }
+
+  const srcNormConfig = isValidNormConfig(sourceSkema.normConfig) ? sourceSkema.normConfig : null;
+  if (rules.normalisasi) {
+    if (srcNormConfig) {
+      nextSkema.normConfig = buildNormConfigPayload({
+        ...srcNormConfig,
+        updatedAt: new Date().toISOString(),
+      });
+    } else {
+      delete nextSkema.normConfig;
+    }
+  }
+
+  // 1. Update target class skemaPenilaian
+  const resSkema = await fetch(`/api/kelas/${targetKelas.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ skemaPenilaian: nextSkema }),
+  });
+  if (!resSkema.ok) {
+    throw new Error(`Gagal menyimpan aturan ke kelas ${targetKelas.nama}`);
+  }
+
+  // 2. Collect per-student bulk-nilai updates (remedial recalculation & normalization)
+  const mergedUpdatesMap = new Map();
+  const addPatch = (nisn, patch) => {
+    const prev = mergedUpdatesMap.get(nisn) || {};
+    mergedUpdatesMap.set(nisn, { ...prev, ...patch });
+  };
+
+  let remedialRecalculated = 0;
+  const nextMaxCap = Number(nextSkema.maxCap ?? 100);
+  const nextPolicy = nextSkema.remedialPolicy || "max_kkm";
+  let workingSiswaList = targetKelas?.siswa || [];
+
+  if ((rules.remedial || rules.maxCap) && (nextPolicy !== prevPolicy || nextMaxCap !== prevMaxCap)) {
+    const assessmentColIds = extractAssessmentColIds(targetKelas?.kolomNilai);
+    const { updates: remUpdates, updatedSiswaList, changedCount } = recalculateAllRemedialUpdates({
+      siswaList: workingSiswaList,
+      assessmentColIds,
+      skemaPenilaian: nextSkema,
+    });
+    remedialRecalculated = changedCount;
+    workingSiswaList = updatedSiswaList;
+    remUpdates.forEach((u) => addPatch(u.nisn, u.nilai));
+  }
+
+  let normAppliedCount = 0;
+  if (rules.normalisasi) {
+    if (srcNormConfig && workingSiswaList.length > 0 && (targetKelas?.kolomNilai || []).length > 0) {
+      const { computedPreview } = computeNormalizationPreview(
+        {
+          ...targetKelas,
+          siswa: workingSiswaList,
+          skemaPenilaian: nextSkema,
+        },
+        srcNormConfig
+      );
+      computedPreview.forEach((s) => {
+        const nextNorm = s.newDelta === 0 ? null : s.newDelta;
+        const prevNorm = s.normLama === 0 ? null : s.normLama;
+        if (nextNorm !== prevNorm) {
+          addPatch(s.nisn, { _norm: nextNorm });
+        }
+        if (nextNorm !== null) normAppliedCount++;
+      });
+    } else if (!srcNormConfig && workingSiswaList.length > 0) {
+      workingSiswaList.forEach((s) => {
+        if (s.nilai?._norm !== undefined && s.nilai?._norm !== null && Number(s.nilai._norm) !== 0) {
+          addPatch(s.nisn, { _norm: null });
+        }
+      });
+    }
+  }
+
+  const bulkUpdates = Array.from(mergedUpdatesMap.entries()).map(([nisn, nilai]) => ({ nisn, nilai }));
+  if (bulkUpdates.length > 0) {
+    const resBulk = await fetch(`/api/kelas/${targetKelas.id}/siswa/bulk-nilai`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ updates: bulkUpdates }),
+    });
+    if (!resBulk.ok) {
+      throw new Error(`Aturan tersimpan, tetapi gagal memperbarui nilai siswa pada kelas ${targetKelas.nama}`);
+    }
+  }
+
+  return {
+    remedialRecalculated,
+    normAppliedCount,
+    nextSkema,
+  };
+}
