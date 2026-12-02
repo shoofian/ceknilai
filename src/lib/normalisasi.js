@@ -453,3 +453,156 @@ export async function applyAdvancedRulesToTargetClass({
     nextSkema,
   };
 }
+
+export function shouldRecalcNormFromNilaiPatch(nilaiPatch) {
+  if (!nilaiPatch || typeof nilaiPatch !== "object") return false;
+  return Object.keys(nilaiPatch).some(
+    (k) => k !== "_norm" && k !== "_katrol" && !k.endsWith("_catatan")
+  );
+}
+
+export function computeNormRecalcForKelas(kelas) {
+  const siswaList = kelas?.siswa || [];
+  const normConfig = kelas?.skemaPenilaian?.normConfig;
+  if (!isValidNormConfig(normConfig) || siswaList.length === 0) {
+    return {
+      active: false,
+      changedCount: 0,
+      normUpdates: {},
+      changedStudents: [],
+      updatedSiswaList: siswaList,
+    };
+  }
+
+  const { computedPreview } = computeNormalizationPreview(kelas, normConfig);
+  const nextNormByNisn = new Map();
+  const normUpdates = {};
+
+  computedPreview.forEach((s) => {
+    const nextNorm = s.newDelta === 0 ? null : s.newDelta;
+    const prevNorm = s.normLama === 0 ? null : s.normLama;
+    nextNormByNisn.set(String(s.nisn), nextNorm);
+    if (nextNorm !== prevNorm) {
+      normUpdates[String(s.nisn)] = nextNorm;
+    }
+  });
+
+  const changedStudents = [];
+  const updatedSiswaList = siswaList.map((student) => {
+    const key = String(student.nisn);
+    if (!nextNormByNisn.has(key)) return student;
+    const nextNorm = nextNormByNisn.get(key);
+    const prevRaw = student.nilai?._norm;
+    const prevNorm =
+      prevRaw !== undefined && prevRaw !== null && Number(prevRaw) !== 0
+        ? Number(prevRaw)
+        : null;
+
+    if (nextNorm === prevNorm) return student;
+
+    const nextNilai = { ...(student.nilai || {}) };
+    if (nextNorm === null) {
+      delete nextNilai._norm;
+    } else {
+      nextNilai._norm = nextNorm;
+    }
+    const updatedStudent = { ...student, nilai: nextNilai };
+    changedStudents.push(updatedStudent);
+    return updatedStudent;
+  });
+
+  return {
+    active: true,
+    changedCount: changedStudents.length,
+    normUpdates,
+    changedStudents,
+    updatedSiswaList,
+  };
+}
+
+export function applyNormUpdatesMapToSiswaList(siswaList = [], normUpdates = null) {
+  if (!normUpdates || typeof normUpdates !== "object") return siswaList;
+  const keys = Object.keys(normUpdates);
+  if (keys.length === 0) return siswaList;
+
+  return (siswaList || []).map((student) => {
+    const key = String(student.nisn);
+    if (!Object.prototype.hasOwnProperty.call(normUpdates, key)) return student;
+    const nextNorm = normUpdates[key];
+    const nextNilai = { ...(student.nilai || {}) };
+    if (nextNorm === null || nextNorm === undefined || Number(nextNorm) === 0) {
+      delete nextNilai._norm;
+    } else {
+      nextNilai._norm = Number(nextNorm);
+    }
+    return { ...student, nilai: nextNilai };
+  });
+}
+
+export function computePendingAdvancedRecalc(kelas) {
+  const siswaList = kelas?.siswa || [];
+  const kolomNilai = kelas?.kolomNilai || [];
+  const skemaPenilaian = kelas?.skemaPenilaian || {};
+
+  if (!kelas || siswaList.length === 0) {
+    return {
+      hasPending: false,
+      normChangedCount: 0,
+      remedialChangedCount: 0,
+      affectedNisnCount: 0,
+      affectedNisns: [],
+      updates: [],
+      updatedSiswaList: siswaList,
+      reasons: [],
+    };
+  }
+
+  const assessmentColIds = extractAssessmentColIds(kolomNilai);
+  const remedialRecalc = recalculateAllRemedialUpdates({
+    siswaList,
+    assessmentColIds,
+    skemaPenilaian,
+  });
+
+  const normRecalc = computeNormRecalcForKelas({
+    ...kelas,
+    siswa: remedialRecalc.updatedSiswaList,
+  });
+
+  const finalSiswaList = normRecalc.active
+    ? normRecalc.updatedSiswaList
+    : remedialRecalc.updatedSiswaList;
+
+  const updatesByNisn = new Map();
+  (remedialRecalc.updates || []).forEach((item) => {
+    const key = String(item.nisn);
+    const existing = updatesByNisn.get(key) || { nisn: item.nisn, nilai: {} };
+    existing.nilai = { ...existing.nilai, ...(item.nilai || {}) };
+    updatesByNisn.set(key, existing);
+  });
+
+  if (normRecalc.active && normRecalc.normUpdates) {
+    Object.keys(normRecalc.normUpdates).forEach((nisnKey) => {
+      const existing = updatesByNisn.get(nisnKey) || { nisn: nisnKey, nilai: {} };
+      existing.nilai = { ...existing.nilai, _norm: normRecalc.normUpdates[nisnKey] };
+      updatesByNisn.set(nisnKey, existing);
+    });
+  }
+
+  const updates = Array.from(updatesByNisn.values());
+  const affectedNisns = updates.map((u) => String(u.nisn));
+  const reasons = [];
+  if (remedialRecalc.changedCount > 0) reasons.push("Remedial");
+  if (normRecalc.changedCount > 0) reasons.push("Normalisasi");
+
+  return {
+    hasPending: updates.length > 0,
+    normChangedCount: normRecalc.changedCount,
+    remedialChangedCount: remedialRecalc.changedCount,
+    affectedNisnCount: updates.length,
+    affectedNisns,
+    updates,
+    updatedSiswaList: finalSiswaList,
+    reasons,
+  };
+}

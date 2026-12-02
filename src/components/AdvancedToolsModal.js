@@ -588,6 +588,7 @@ export default function AdvancedToolsModal({
     const val = Number(valToSave !== undefined ? valToSave : maxCapInput);
     if (!isNaN(val) && val >= 50 && val <= 100) {
       setMaxCapDraft(null);
+      if (val === currentMaxCap) return;
       onUpdateSkema({ maxCap: val });
     }
   };

@@ -44,6 +44,7 @@ export default function FocusStudentModal({
   triggerConfirm,
   triggerAlert,
   handleApplyPresensi,
+  handleApplyBulkPresensi = null,
 }) {
   if (!focusStudent || !currentFocusStudent) return null;
 
@@ -878,9 +879,12 @@ export default function FocusStudentModal({
                             triggerConfirm(
                               `Terapkan status Hadir (H) untuk semua pertemuan (${kelas.skemaPenilaian.pertemuan.length} pertemuan) pada siswa ${currentFocusStudent.nama}?`,
                               () => {
-                                kelas.skemaPenilaian.pertemuan.forEach(p => {
-                                  handleApplyPresensi(currentFocusStudent.nisn, p.id, "H");
-                                });
+                                const ids = kelas.skemaPenilaian.pertemuan.map(p => p.id);
+                                if (handleApplyBulkPresensi) {
+                                  handleApplyBulkPresensi(currentFocusStudent.nisn, ids, "H");
+                                } else {
+                                  ids.forEach(pId => handleApplyPresensi(currentFocusStudent.nisn, pId, "H"));
+                                }
                               },
                               { title: "Set Semua Hadir", confirmText: "Ya, Terapkan" }
                             );
@@ -902,9 +906,12 @@ export default function FocusStudentModal({
                             triggerConfirm(
                               `Isi ${emptyMeetings.length} pertemuan yang masih kosong dengan Hadir (H) untuk ${currentFocusStudent.nama}?`,
                               () => {
-                                emptyMeetings.forEach(p => {
-                                  handleApplyPresensi(currentFocusStudent.nisn, p.id, "H");
-                                });
+                                const ids = emptyMeetings.map(p => p.id);
+                                if (handleApplyBulkPresensi) {
+                                  handleApplyBulkPresensi(currentFocusStudent.nisn, ids, "H");
+                                } else {
+                                  ids.forEach(pId => handleApplyPresensi(currentFocusStudent.nisn, pId, "H"));
+                                }
                               },
                               { title: "Isi Yang Kosong", confirmText: "Ya, Terapkan" }
                             );

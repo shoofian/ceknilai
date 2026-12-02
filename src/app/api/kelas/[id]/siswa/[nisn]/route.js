@@ -61,40 +61,42 @@ export async function PATCH(request, { params }) {
       }
     }
 
-    // Lakukan merge untuk nilai agar tidak menimpa nilai yang lain
-    let mergedNilai = { ...siswaLama.nilai };
-    if (updates.nilai) {
-      Object.keys(updates.nilai).forEach((k) => {
-        if ((updates.nilai[k] === null || updates.nilai[k] === "") && (k.endsWith('_remedial') || k.endsWith('_catatan') || k.endsWith('_bonus') || k === '_katrol' || k === '_norm')) {
-          delete mergedNilai[k];
-        } else {
-          mergedNilai[k] = updates.nilai[k];
-        }
-      });
-      // Jika nilai kolom reguler diubah langsung (bukan lewat modal remedial), bersihkan riwayat remedial jika tidak lagi cocok
-      Object.keys(updates.nilai).forEach((k) => {
-        if (!k.startsWith('_') && !k.endsWith('_catatan') && !k.endsWith('_remedial') && !k.endsWith('_bonus')) {
-          const remKey = `${k}_remedial`;
-          if (updates.nilai[remKey] === undefined && mergedNilai[remKey]) {
-            const newVal = updates.nilai[k];
-            if (newVal === null || newVal === "" || Number(mergedNilai[remKey].nilaiAkhir) !== Number(newVal)) {
-              delete mergedNilai[remKey];
+    const buildSiswaUpdatePayload = (baseSiswa) => {
+      const mergedNilai = { ...(baseSiswa.nilai || {}) };
+      if (updates.nilai) {
+        Object.keys(updates.nilai).forEach((k) => {
+          if ((updates.nilai[k] === null || updates.nilai[k] === "") && (k.endsWith('_remedial') || k.endsWith('_catatan') || k.endsWith('_bonus') || k === '_katrol' || k === '_norm')) {
+            delete mergedNilai[k];
+          } else {
+            mergedNilai[k] = updates.nilai[k];
+          }
+        });
+        // Jika nilai kolom reguler diubah langsung (bukan lewat modal remedial), bersihkan riwayat remedial jika tidak lagi cocok
+        Object.keys(updates.nilai).forEach((k) => {
+          if (!k.startsWith('_') && !k.endsWith('_catatan') && !k.endsWith('_remedial') && !k.endsWith('_bonus')) {
+            const remKey = `${k}_remedial`;
+            if (updates.nilai[remKey] === undefined && mergedNilai[remKey]) {
+              const newVal = updates.nilai[k];
+              if (newVal === null || newVal === "" || Number(mergedNilai[remKey].nilaiAkhir) !== Number(newVal)) {
+                delete mergedNilai[remKey];
+              }
             }
           }
-        }
-      });
-    }
+        });
+      }
 
-    const siswaUpdate = {
-      kelasIdBaru: updates.kelasIdBaru || undefined,
-      nisn: targetNisn,
-      nama: updates.nama !== undefined ? updates.nama.trim() : siswaLama.nama,
-      tanggalLahir: updates.tanggalLahir !== undefined ? updates.tanggalLahir : siswaLama.tanggalLahir,
-      nilai: mergedNilai,
-      catatan: updates.catatan !== undefined ? updates.catatan.trim() : (siswaLama.catatan || "")
+      return {
+        kelasIdBaru: updates.kelasIdBaru || undefined,
+        nisn: targetNisn,
+        nama: updates.nama !== undefined ? updates.nama.trim() : baseSiswa.nama,
+        tanggalLahir: updates.tanggalLahir !== undefined ? updates.tanggalLahir : baseSiswa.tanggalLahir,
+        nilai: mergedNilai,
+        catatan: updates.catatan !== undefined ? updates.catatan.trim() : (baseSiswa.catatan || "")
+      };
     };
 
-    const updated = await updateSiswaInKelas(id, nisn, siswaUpdate, username);
+    const updated = await updateSiswaInKelas(id, nisn, buildSiswaUpdatePayload(siswaLama), username);
+
     if (!updated) {
       return NextResponse.json({ error: 'Gagal memperbarui siswa' }, { status: 400 });
     }

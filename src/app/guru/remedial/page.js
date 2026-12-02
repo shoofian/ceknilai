@@ -334,20 +334,21 @@ export default function PoskoRemedialLintasKelas() {
       setClasses((prev) =>
         prev.map((c) => {
           if (c.id !== cls.id) return c;
+          const nextSiswa = (c.siswa || []).map((s) => {
+            if (s.nisn !== student.nisn) return s;
+            const nextNilai = { ...(s.nilai || {}) };
+            Object.keys(nilaiPatch).forEach((k) => {
+              if (nilaiPatch[k] === null) {
+                delete nextNilai[k];
+              } else {
+                nextNilai[k] = nilaiPatch[k];
+              }
+            });
+            return { ...s, nilai: nextNilai };
+          });
           return {
             ...c,
-            siswa: (c.siswa || []).map((s) => {
-              if (s.nisn !== student.nisn) return s;
-              const nextNilai = { ...(s.nilai || {}) };
-              Object.keys(nilaiPatch).forEach((k) => {
-                if (nilaiPatch[k] === null) {
-                  delete nextNilai[k];
-                } else {
-                  nextNilai[k] = nilaiPatch[k];
-                }
-              });
-              return { ...s, nilai: nextNilai };
-            }),
+            siswa: nextSiswa,
           };
         })
       );

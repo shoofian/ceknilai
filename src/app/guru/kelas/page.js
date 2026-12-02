@@ -1052,6 +1052,9 @@ export default function KelolaKelas() {
         .btn-dots:hover {
           background-color: var(--bg-tertiary);
         }
+        .no-hover-lift:hover {
+          transform: none !important;
+        }
       `}} />
       <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
       
@@ -1071,7 +1074,7 @@ export default function KelolaKelas() {
         <>
           {/* Actions & Quick Student Search Toolbar */}
           <div
-            className="glass-card"
+            className="glass-card no-hover-lift"
             style={{
               display: "flex",
               justifyContent: "space-between",
@@ -1163,7 +1166,7 @@ export default function KelolaKelas() {
                     style={{
                       position: "absolute",
                       right: 0,
-                      top: "calc(100% + 6px)",
+                      top: "calc(100% + 2px)",
                       minWidth: "220px",
                       backgroundColor: "var(--bg-secondary)",
                       border: "1px solid var(--border-color)",
@@ -1282,7 +1285,7 @@ export default function KelolaKelas() {
 
           {/* Student Search Results Panel */}
           {studentSearchQuery.trim() !== "" && (
-            <div className="glass-card animate-fade-in" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div className="glass-card no-hover-lift animate-fade-in" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: "10px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                 <span style={{ fontSize: "0.84rem", fontWeight: "800", color: "var(--text-primary)" }}>
                   👤 Hasil Pencarian Siswa ({matchedStudents.length})

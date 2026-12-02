@@ -190,9 +190,12 @@ export default function NormalisasiModal({
                       {" "}• ⭐ {savedConfig.bonusMode === "after" ? "Ditambah setelah normalisasi" : "Disertakan dalam normalisasi"}
                     </>
                   )}
+                  <div style={{ marginTop: "2px", fontSize: "0.71rem", color: "#8b5cf6", fontWeight: "600" }}>
+                    ↻ Jika ada perubahan nilai komponen, remedial, atau aturan kelas nanti, tombol Penyesuaian Ulang akan muncul di tabel nilai.
+                  </div>
                   {savedDriftDetected && (
                     <div style={{ marginTop: "3px", color: "#f59e0b", fontWeight: "700" }}>
-                      ⚠️ Ada perubahan nilai siswa sejak normalisasi terakhir. Klik &ldquo;Terapkan Normalisasi&rdquo; untuk menyinkronkan ulang.
+                      ⚠️ Ada selisih perhitungan dari versi sebelumnya. Klik &ldquo;Terapkan Normalisasi&rdquo; untuk menyelaraskan ulang.
                     </div>
                   )}
                 </div>
@@ -232,8 +235,7 @@ export default function NormalisasiModal({
                 </div>
                 <p style={{ margin: 0, fontSize: "0.74rem", color: "var(--text-secondary)", lineHeight: "1.45" }}>
                   Ada <strong>{incompleteStudents.length} dari {kelas.siswa.length} siswa</strong> yang belum memiliki nilai di seluruh komponen.
-                  Jika normalisasi diterapkan sekarang, <em>pengisian nilai baru di masa mendatang akan menumpuk di atas nilai hasil normalisasi ini</em>.
-                  Disarankan untuk <strong>melengkapi seluruh komponen nilai terlebih dahulu</strong> sebelum normalisasi.
+                  Normalisasi tetap bisa diterapkan sekarang; bila nilai mereka dilengkapi nanti, klik <em>Penyesuaian Ulang</em> di tabel nilai.
                 </p>
               </div>
             );
@@ -814,9 +816,9 @@ export default function NormalisasiModal({
 
                         if (incompleteCount > 0) {
                           triggerConfirm(
-                            `⚠️ Ada ${incompleteCount} siswa yang nilai komponennya belum lengkap. Jika Anda melanjutkan, pengisian nilai baru nantinya akan bertambah di atas nilai katrol/normalisasi ini. Tetap terapkan?`,
+                            `Ada ${incompleteCount} siswa yang nilai komponennya belum lengkap. Normalisasi tetap bisa diterapkan sekarang, lalu Anda bisa klik "Penyesuaian Ulang" di tabel saat nilai mereka dilengkapi nanti. Lanjutkan?`,
                             applyAction,
-                            { confirmText: "Tetap Terapkan", isDanger: true }
+                            { confirmText: "Ya, Terapkan", isDanger: false }
                           );
                         } else {
                           applyAction();

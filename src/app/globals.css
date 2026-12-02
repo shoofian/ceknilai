@@ -449,6 +449,135 @@ a:hover {
   box-shadow: 0 0 0 3px var(--primary-glow);
 }
 
+/* Active Gradebook Cell Highlight */
+.grade-cell-input:focus:not([readonly]):not(:disabled) {
+  border-color: var(--primary) !important;
+  background-color: var(--bg-secondary) !important;
+  box-shadow: 0 0 0 3.5px rgba(59, 130, 246, 0.28), 0 4px 12px rgba(59, 130, 246, 0.16) !important;
+  transform: scale(1.03);
+  position: relative;
+  z-index: 6;
+}
+
+.grade-cell-input.grade-cell-remedial:focus:not([readonly]):not(:disabled) {
+  border-color: #8b5cf6 !important;
+  background-color: var(--bg-secondary) !important;
+  box-shadow: 0 0 0 3.5px rgba(139, 92, 246, 0.28), 0 4px 12px rgba(139, 92, 246, 0.16) !important;
+}
+
+/* Gradebook Density Mode: Small */
+.premium-table.table-density-small {
+  min-width: 480px !important;
+}
+
+.premium-table.table-density-small th {
+  padding: 6px 5px !important;
+  font-size: 0.68rem !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.01em !important;
+}
+
+.premium-table.table-density-small td {
+  padding: 4px 5px !important;
+  font-size: 0.76rem !important;
+  line-height: 1.25 !important;
+}
+
+.premium-table.table-density-small .grade-col-header {
+  min-width: 72px !important;
+}
+
+.premium-table.table-density-small .grade-subcol-header {
+  min-width: 64px !important;
+  font-size: 0.65rem !important;
+  padding: 4px 5px !important;
+}
+
+.premium-table.table-density-small .grade-input-wrap {
+  width: 58px !important;
+}
+
+.premium-table.table-density-small .form-input,
+.premium-table.table-density-small .grade-cell-input {
+  min-width: 0 !important;
+  min-height: 28px !important;
+  padding: 3px 4px !important;
+  font-size: 0.78rem !important;
+}
+
+.premium-table.table-density-small .col-no {
+  width: 32px !important;
+  min-width: 32px !important;
+}
+
+.premium-table.table-density-small .sticky-nama {
+  left: 32px !important;
+  max-width: 120px !important;
+  min-width: 120px !important;
+  width: 120px !important;
+  font-size: 0.76rem !important;
+  padding: 4px 6px !important;
+}
+
+.premium-table.table-density-small .sticky-nama.expanded-active {
+  max-width: 190px !important;
+  min-width: 190px !important;
+  width: 190px !important;
+}
+
+.premium-table.table-density-small .col-add {
+  min-width: 34px !important;
+}
+
+.premium-table.table-density-small .col-bonus {
+  width: 74px !important;
+  min-width: 74px !important;
+}
+
+.premium-table.table-density-small .col-final {
+  width: 96px !important;
+  min-width: 96px !important;
+  padding: 4px 6px !important;
+  font-size: 0.78rem !important;
+}
+
+.premium-table.table-density-small .col-aksi {
+  width: 64px !important;
+  min-width: 64px !important;
+}
+
+@media (max-width: 768px) {
+  .premium-table.table-density-small .col-no {
+    position: static !important;
+    left: auto !important;
+    width: 28px !important;
+    min-width: 28px !important;
+  }
+
+  .premium-table.table-density-small .sticky-nama,
+  .buku-nilai-focus-card .premium-table.table-density-small .sticky-nama,
+  .buku-nilai-focus-card .premium-table.table-density-small th.sticky-nama {
+    left: 0 !important;
+    max-width: 76px !important;
+    min-width: 76px !important;
+    width: 76px !important;
+    font-size: 0.68rem !important;
+    padding: 4px 5px !important;
+  }
+
+  .premium-table.table-density-small .sticky-nama.expanded-active,
+  .buku-nilai-focus-card .premium-table.table-density-small .sticky-nama.expanded-active {
+    max-width: 130px !important;
+    min-width: 130px !important;
+    width: 130px !important;
+  }
+
+  .premium-table.table-density-small .col-add button {
+    min-height: 32px !important;
+    font-size: 1rem !important;
+  }
+}
+
 .form-input::placeholder {
   color: var(--text-muted);
 }
@@ -668,9 +797,13 @@ input[type="date"].form-input {
 
 
 /* The active cell itself gets slightly darker highlight */
-.premium-table.crosshair-highlight tbody td:hover::after,
-.premium-table.crosshair-highlight tbody td:focus-within::after {
+.premium-table.crosshair-highlight tbody td:hover::after {
   background-color: rgba(59, 130, 246, 0.15);
+}
+
+.premium-table.crosshair-highlight tbody td:focus-within::after {
+  background-color: rgba(59, 130, 246, 0.18);
+  box-shadow: inset 0 0 0 1.5px rgba(59, 130, 246, 0.35);
 }
 
 /* Freeze Panes Enhanced Visuals */

@@ -37,6 +37,7 @@ import {
   normalizeStudentName,
   parseBulkStudentNamesText,
 } from '@/lib/studentIdentity';
+import { computePendingAdvancedRecalc } from '@/lib/normalisasi';
 
 const RaporIntegrationModal = dynamic(() => import("@/components/RaporIntegrationModal"), { ssr: false });
 const RemedialModal = dynamic(() => import("@/components/RemedialModal"), { ssr: false });
@@ -252,6 +253,71 @@ function DetailKelasContent({ params: paramsPromise }) {
     }
   };
   const [latestBackupDate, setLatestBackupDate] = useState("");
+  const [isApplyingAdvancedRecalc, setIsApplyingAdvancedRecalc] = useState(false);
+
+  const kelasSiswaForRecalc = kelas?.siswa;
+  const kelasKolomForRecalc = kelas?.kolomNilai;
+  const kelasSkemaForRecalc = kelas?.skemaPenilaian;
+
+  const pendingAdvancedRecalc = useMemo(() => {
+    if (!kelasSiswaForRecalc || !kelasKolomForRecalc) {
+      return {
+        hasPending: false,
+        normChangedCount: 0,
+        remedialChangedCount: 0,
+        affectedNisnCount: 0,
+        affectedNisns: [],
+        updates: [],
+        updatedSiswaList: [],
+        reasons: [],
+      };
+    }
+    return computePendingAdvancedRecalc({
+      siswa: kelasSiswaForRecalc,
+      kolomNilai: kelasKolomForRecalc,
+      skemaPenilaian: kelasSkemaForRecalc,
+    });
+  }, [kelasSiswaForRecalc, kelasKolomForRecalc, kelasSkemaForRecalc]);
+
+  const handleApplyPendingAdvancedRecalc = async () => {
+    if (handleLockedAction()) return;
+    if (!pendingAdvancedRecalc.hasPending || isApplyingAdvancedRecalc) return;
+
+    setIsApplyingAdvancedRecalc(true);
+    try {
+      const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ updates: pendingAdvancedRecalc.updates }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || "Gagal menyesuaikan ulang nilai lanjutan.");
+      }
+
+      const prevReasons = pendingAdvancedRecalc.reasons.join(" & ") || "Lanjutan";
+      const count = pendingAdvancedRecalc.affectedNisnCount;
+
+      setKelas((prev) =>
+        prev ? { ...prev, siswa: pendingAdvancedRecalc.updatedSiswaList } : prev
+      );
+
+      triggerAlert(
+        `✅ Penyesuaian ulang (${prevReasons}) selesai untuk ${count} siswa.`,
+        null,
+        { title: "Penyesuaian Ulang Berhasil" }
+      );
+    } catch (err) {
+      console.error("Gagal penyesuaian ulang:", err);
+      triggerAlert(
+        err.message || "Terjadi kesalahan saat menyimpan penyesuaian ulang.",
+        null,
+        { title: "Gagal Menyesuaikan", isDanger: true }
+      );
+    } finally {
+      setIsApplyingAdvancedRecalc(false);
+    }
+  };
 
   const fetchLatestBackupDate = async () => {
     try {
@@ -649,6 +715,26 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [catatanSiswaTerpilih, setCatatanSiswaTerpilih] = useState(null); // Siswa yang sedang diedit catatannya di modal
   const [isNamaColumnExpanded, setIsNamaColumnExpanded] = useState(false);
   const [compactInputMode, setCompactInputMode] = useState(false);
+  const [tableDensity, setTableDensity] = useState("normal"); // "small" | "normal"
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem("ceknilai_grade_table_density");
+        if (saved === "small" || saved === "normal") {
+          setTableDensity(saved);
+        }
+      } catch {}
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  const handleChangeTableDensity = (nextDensity) => {
+    setTableDensity(nextDensity);
+    try {
+      window.localStorage.setItem("ceknilai_grade_table_density", nextDensity);
+    } catch {}
+  };
   const [filterMissingDobOnly, setFilterMissingDobOnly] = useState(false);
   const [catatanDraft, setCatatanDraft] = useState({}); // { [nisn]: string }
   const [savingCatatan, setSavingCatatan] = useState({}); // { [nisn]: boolean }
@@ -1899,34 +1985,27 @@ function DetailKelasContent({ params: paramsPromise }) {
       }));
 
       try {
-        // Save to backend: class update + parallel student updates if defaultStatus is not null
-        const classPromise = fetch(`/api/kelas/${kelas.id}`, { 
-          method: 'PATCH', 
-          headers: { 'Content-Type': 'application/json' }, 
-          body: JSON.stringify({ skemaPenilaian: updatedSkema }) 
+        // Save to backend: class update first, then single bulk-nilai if defaultStatus is not null
+        const classRes = await fetch(`/api/kelas/${kelas.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ skemaPenilaian: updatedSkema })
         });
 
-        const studentPromises = [];
-        if (defaultStatus !== null && kelas.siswa && kelas.siswa.length > 0) {
-          studentPromises.push(
-            ...kelas.siswa.map(s => 
-              fetch(`/api/kelas/${classId}/siswa/${s.nisn}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  nilai: {
-                    [`_presensi_${newPertemuanId}`]: defaultStatus
-                  }
-                })
-              })
-            )
-          );
-        }
-
-        const responses = await Promise.all([classPromise, ...studentPromises]);
-        const classRes = responses[0];
-        
         if (classRes.ok) {
+          if (defaultStatus !== null && kelas.siswa && kelas.siswa.length > 0) {
+            await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                updates: kelas.siswa.map(s => ({
+                  nisn: s.nisn,
+                  nilai: { [`_presensi_${newPertemuanId}`]: defaultStatus }
+                }))
+              })
+            });
+          }
+
           setKelas({ ...kelas, siswa: updatedSiswa, skemaPenilaian: updatedSkema });
           // Otomatis buka kunci pertemuan baru agar guru bisa langsung mengisi
           setUnlockedPertemuanIds([newPertemuanId]);
@@ -2180,20 +2259,22 @@ function DetailKelasContent({ params: paramsPromise }) {
     setKelas({ ...kelas, siswa: updatedSiswa });
     setPertemuanModalOpen(false);
 
-    // 2. Simpan paralel ke backend Supabase
+    // 2. Simpan dalam satu bulk-nilai ke backend Supabase
     try {
-      const savePromises = kelas.siswa.map(s => 
-        fetch(`/api/kelas/${classId}/siswa/${s.nisn}`, {
+      const bulkUpdates = kelas.siswa.map(s => ({
+        nisn: s.nisn,
+        nilai: {
+          [`_presensi_${pertemuanId}`]: status === "" ? null : status
+        }
+      }));
+      if (bulkUpdates.length > 0) {
+        const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            nilai: {
-              [`_presensi_${pertemuanId}`]: status === "" ? null : status
-            }
-          })
-        })
-      );
-      await Promise.all(savePromises);
+          body: JSON.stringify({ updates: bulkUpdates })
+        });
+        if (!res.ok) throw new Error("Bulk presensi failed");
+      }
     } catch (err) {
       console.error("Bulk presensi failed", err);
       await alertAsync("Beberapa data presensi gagal disimpan ke server. Silakan muat ulang halaman.");
@@ -2222,6 +2303,45 @@ function DetailKelasContent({ params: paramsPromise }) {
     handleSaveScore(studentNisn, `_presensi_${pertemuanId}`, nextStatus);
     setPresensiRadial(null);
     setRadialHoverStatus(null);
+  };
+
+  const handleApplyBulkPresensi = async (studentNisn, pertemuanIds = [], nextStatus = "H") => {
+    if (!pertemuanIds || pertemuanIds.length === 0) return;
+    const nilaiPatch = {};
+    pertemuanIds.forEach(pId => {
+      nilaiPatch[`_presensi_${pId}`] = nextStatus === "" ? null : nextStatus;
+    });
+
+    setKelas(prev => {
+      if (!prev || !prev.siswa) return prev;
+      return {
+        ...prev,
+        siswa: prev.siswa.map(s => {
+          if (s.nisn === studentNisn) {
+            return {
+              ...s,
+              nilai: {
+                ...s.nilai,
+                ...nilaiPatch
+              }
+            };
+          }
+          return s;
+        })
+      };
+    });
+
+    try {
+      const res = await fetch(`/api/kelas/${classId}/siswa/${studentNisn}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nilai: nilaiPatch }),
+      });
+      if (!res.ok) throw new Error("Bulk student presensi failed");
+    } catch (err) {
+      console.error("Bulk student presensi save failed", err);
+      triggerAlert("Gagal menyimpan pembaruan presensi massal siswa.", null, { title: "Gagal", isDanger: true });
+    }
   };
 
   const openRadialMenu = (targetEl, studentNisn, studentNama, pertemuanId, currentVal) => {
@@ -4413,7 +4533,7 @@ function DetailKelasContent({ params: paramsPromise }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ updates: bulkUpdates })
     })
-      .then(res => {
+      .then(async res => {
         if (!res.ok) throw new Error("Bulk save failed");
         setSaveStatus(prev => ({ ...prev, ...statusSaved }));
         if (isRemedial) {
@@ -6327,7 +6447,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                               setKelas({ ...kelas, skemaPenilaian: updatedSkema });
                               try {
                                  await fetch(`/api/kelas/${kelas.id}`, { method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ skemaPenilaian: updatedSkema }) });
-                              } catch(err) {}
+                              } catch {}
                             },
                             {
                               title: "Hapus Pertemuan",
@@ -6884,6 +7004,52 @@ function DetailKelasContent({ params: paramsPromise }) {
                   {compactInputMode ? "👁️ Tampilkan NISN" : "⚡ Mode Ringkas"}
                 </button>
 
+                {/* Ukuran Tampilan Tabel: Small vs Normal */}
+                <div
+                  role="group"
+                  aria-label="Ukuran tampilan tabel nilai"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    padding: "2px",
+                    borderRadius: "8px",
+                    backgroundColor: "var(--bg-tertiary)",
+                    border: "1px solid var(--border-color)",
+                    gap: "2px",
+                    maxWidth: "100%",
+                    boxSizing: "border-box",
+                  }}
+                >
+                  {[
+                    { id: "small", label: "Small", hint: "Tampilan ringkas (muat lebih banyak kolom & baris)" },
+                    { id: "normal", label: "Normal", hint: "Tampilan standar" },
+                  ].map((opt) => {
+                    const active = tableDensity === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleChangeTableDensity(opt.id)}
+                        title={opt.hint}
+                        style={{
+                          padding: "5px 9px",
+                          borderRadius: "6px",
+                          border: "none",
+                          fontSize: "0.72rem",
+                          fontWeight: "700",
+                          cursor: "pointer",
+                          backgroundColor: active ? "var(--primary)" : "transparent",
+                          color: active ? "#ffffff" : "var(--text-secondary)",
+                          transition: "all 0.15s ease",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
                 {/* Segmented Mode Switcher: Reguler vs Remedial/Pengayaan */}
                 {isRemedialEnabled && (
                   <div
@@ -7060,6 +7226,55 @@ function DetailKelasContent({ params: paramsPromise }) {
           </div>
         )}
 
+        {/* Deteksi Perubahan untuk Penyesuaian Ulang Aturan Lanjutan */}
+        {pendingAdvancedRecalc.hasPending && !kelas.archived && !isLocked && (
+          <div
+            className="animate-fade-in"
+            style={{
+              margin: "0 16px 10px 16px",
+              padding: "8px 12px",
+              borderRadius: "10px",
+              backgroundColor: "rgba(245, 158, 11, 0.1)",
+              border: "1px solid rgba(245, 158, 11, 0.35)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: "8px",
+              flexShrink: 0,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "0.76rem", color: "var(--text-primary)", minWidth: 0 }}>
+              <span style={{ fontWeight: "800", color: "#d97706", whiteSpace: "nowrap" }}>
+                ⚡ Perubahan Terdeteksi ({pendingAdvancedRecalc.affectedNisnCount} siswa)
+              </span>
+              <span style={{ color: "var(--text-secondary)", lineHeight: "1.35" }}>
+                Nilai/aturan berubah & memengaruhi perhitungan {pendingAdvancedRecalc.reasons.join(" & ") || "lanjutan"}.
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={isApplyingAdvancedRecalc}
+              onClick={handleApplyPendingAdvancedRecalc}
+              style={{
+                padding: "5px 12px",
+                borderRadius: "8px",
+                border: "none",
+                backgroundColor: "#d97706",
+                color: "#ffffff",
+                fontSize: "0.75rem",
+                fontWeight: "800",
+                cursor: isApplyingAdvancedRecalc ? "wait" : "pointer",
+                whiteSpace: "nowrap",
+                boxShadow: "0 2px 6px rgba(217, 119, 6, 0.28)",
+                opacity: isApplyingAdvancedRecalc ? 0.7 : 1,
+              }}
+            >
+              {isApplyingAdvancedRecalc ? "Menyesuaikan..." : "↻ Penyesuaian Ulang"}
+            </button>
+          </div>
+        )}
+
         {/* Indikator ringkas komponen yang disembunyikan dari siswa */}
         {(() => {
           const hiddenIds = Array.isArray(kelas.skemaPenilaian?.hiddenAspek) ? kelas.skemaPenilaian.hiddenAspek : [];
@@ -7221,7 +7436,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                   }
                 });
               return (
-                <table className="premium-table crosshair-highlight " style={{ width: "100%", minWidth: compactInputMode ? "600px" : "800px" }}>
+                <table className={`premium-table crosshair-highlight ${tableDensity === "small" ? "table-density-small" : ""}`} style={{ width: "100%", minWidth: compactInputMode ? "600px" : "800px" }}>
                   <thead style={{ position: "sticky", top: 0, zIndex: 20 }}>
                     <tr>
                       <th rowSpan={hasGroups ? 2 : 1} style={{ width: "50px", minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", position: "sticky", top: 0, zIndex: 20 }}>
@@ -7232,7 +7447,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                           style={{ cursor: "pointer", width: "16px", height: "16px" }}
                         />
                       </th>
-                      <th data-col="no" rowSpan={hasGroups ? 2 : 1} style={{ width: "40px", minWidth: "40px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", position: "sticky", left: 0, top: 0, zIndex: 35 }}>
+                      <th data-col="no" className="col-no" rowSpan={hasGroups ? 2 : 1} style={{ width: "40px", minWidth: "40px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", position: "sticky", left: 0, top: 0, zIndex: 35 }}>
                         No
                       </th>
                       <th className="sticky-nama" rowSpan={hasGroups ? 2 : 1} style={{ position: "sticky", left: "40px", top: 0, zIndex: 35, backgroundColor: "var(--bg-tertiary)", boxShadow: "4px 0 8px rgba(0,0,0,0.05)", cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('nama')}>
@@ -7290,6 +7505,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                         return (
                           <th 
                             key={col.id} 
+                            className="grade-col-header"
                             rowSpan={hasGroups ? 2 : 1} 
                             onClick={() => { setFocusColumn({ type: 'nilai', id: col.id, nama: col.nama, maxVal: 100 }); }}
                             style={{
@@ -7334,7 +7550,7 @@ function DetailKelasContent({ params: paramsPromise }) {
 
                       {/* Shortcut Quick Add Column */}
                       {true && (
-                        <th rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", minWidth: "45px", backgroundColor: "var(--bg-tertiary)", padding: 0, border: "1px dashed var(--border-color)" }}>
+                        <th className="col-add" rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", minWidth: "45px", backgroundColor: "var(--bg-tertiary)", padding: 0, border: "1px dashed var(--border-color)" }}>
                           <button 
                             onClick={() => {
                               if (handleLockedAction()) return;
@@ -7353,14 +7569,14 @@ function DetailKelasContent({ params: paramsPromise }) {
  
                       {/* Optional Dedicated Column for Star Bonus */}
                       {kelas.skemaPenilaian?.enableBonusStars && (
-                        <th rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "95px", minWidth: "95px", backgroundColor: "var(--bg-tertiary)" }}>
+                        <th className="col-bonus" rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "95px", minWidth: "95px", backgroundColor: "var(--bg-tertiary)" }}>
                           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
                             <span style={{ fontWeight: "700", color: "#d97706" }}>⭐ Bonus</span>
                           </div>
                         </th>
                       )}
  
-                      <th rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "140px", backgroundColor: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('finalScore')}>
+                      <th className="col-final" rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "140px", backgroundColor: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('finalScore')}>
                         <div style={{ display: "flex", flexDirection: "column", gap: "6px", alignItems: "center" }}>
                           <span>N. AKHIR {sortConfig.key === 'finalScore' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
                           <button 
@@ -7383,7 +7599,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                           </button>
                         </div>
                       </th>
-                      <th rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "180px", minWidth: "180px", backgroundColor: "var(--bg-tertiary)" }}>Aksi</th>
+                      <th className="col-aksi" rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "180px", minWidth: "180px", backgroundColor: "var(--bg-tertiary)" }}>Aksi</th>
                     </tr>
                     {hasGroups && (
                       <tr>
@@ -7394,6 +7610,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                             return col.subKolom.map((sub, subIdx) => (
                               <th 
                                 key={sub.id} 
+                                className="grade-subcol-header"
                                 onClick={() => { setFocusColumn({ type: 'nilai', id: sub.id, nama: `${col.nama} - ${sub.nama}`, maxVal: 100 }); }}
                                 style={{
                                   position: "relative",
@@ -7449,7 +7666,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                             style={{ cursor: "pointer", width: "16px", height: "16px" }}
                           />
                         </td>
-                        <td data-col="no" data-label="No" style={{ width: "40px", minWidth: "40px", textAlign: "center", color: "var(--text-secondary)", fontWeight: "bold", position: "sticky", left: 0, zIndex: 5, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
+                        <td data-col="no" className="col-no" data-label="No" style={{ width: "40px", minWidth: "40px", textAlign: "center", color: "var(--text-secondary)", fontWeight: "bold", position: "sticky", left: 0, zIndex: 5, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
                           {student.absenNo || (idx + 1)}
                         </td>
                         <td 
@@ -7532,7 +7749,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                   backgroundColor: isColHidden ? "rgba(239, 68, 68, 0.025)" : undefined
                                 }}
                               >
-                                <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", position: "relative", width: "80px", gap: isRemedialTableMode && !sub.isPresensi ? "2px" : 0 }}>
+                                <div className="grade-input-wrap" style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", position: "relative", width: "80px", gap: isRemedialTableMode && !sub.isPresensi ? "2px" : 0 }}>
                                   {sub.isPresensi ? (
                                     <div 
                                       className="form-input" 
@@ -7620,7 +7837,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                         }}
                                         readOnly={kelas.archived || isLocked || isBlank}
                                         onClick={() => handleLockedAction()}
-                                        className="form-input"
+                                        className="form-input grade-cell-input grade-cell-remedial"
                                         title={
                                           isBlank
                                             ? "Nilai murni masih kosong — isi di Mode Reguler terlebih dahulu"
@@ -7702,7 +7919,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                       }}
                                       readOnly={kelas.archived || isLocked}
                                       onClick={() => handleLockedAction()}
-                                      className="form-input"
+                                      className="form-input grade-cell-input"
                                       title={student.nilai[`${sub.id}_catatan`] ? `Catatan: ${student.nilai[`${sub.id}_catatan`]} (Klik kanan/dobel-klik untuk edit)` : "Klik kanan atau dobel-klik untuk tambah catatan nilai"}
                                       style={{
                                         padding: "8px 8px",
@@ -7856,6 +8073,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                         {/* Weighted Final Score (always visible to teacher; labeled Privat if unpublished to students) */}
                         <td 
                           data-label="Nilai Akhir"
+                          className="col-final"
                           onClick={() => {
                             if (!kelas.archived && !isLocked) {
                               setKatrolSiswa(student);
@@ -7958,7 +8176,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                         </td>
 
                         {/* Row actions */}
-                        <td data-label="Aksi" style={{ textAlign: "center" }}>
+                        <td data-label="Aksi" className="col-aksi" style={{ textAlign: "center" }}>
                           <div style={{ position: "relative", display: "inline-flex", justifyContent: "center" }}>
                             <button 
                               onClick={(e) => { 
@@ -11591,7 +11809,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                         skemaPenilaian: kelas.skemaPenilaian 
                       })
                     });
-                  } catch(err) {
+                  } catch {
                     await alertAsync("Terjadi kesalahan saat menyimpan data ke server.");
                   }
                 }}
@@ -11753,7 +11971,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                         skemaPenilaian: kelas.skemaPenilaian 
                       })
                     });
-                  } catch(err) {
+                  } catch {
                     await alertAsync("Terjadi kesalahan saat menyimpan data ke server.");
                   }
                 }}
@@ -12008,7 +12226,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 }}
                                 id={`focus-grade-${idx}`}
                                 readOnly={kelas.archived || isLocked}
-                                className="form-input"
+                                className="form-input grade-cell-input"
                                 title={student.nilai[`${focusColumn.id}_catatan`] ? `Catatan: ${student.nilai[`${focusColumn.id}_catatan`]}` : "Klik ikon 💬 untuk tambah catatan"}
                                 style={{
                                   padding: "6px 8px",
@@ -12229,6 +12447,7 @@ function DetailKelasContent({ params: paramsPromise }) {
           triggerConfirm={triggerConfirm}
           triggerAlert={triggerAlert}
           handleApplyPresensi={handleApplyPresensi}
+          handleApplyBulkPresensi={handleApplyBulkPresensi}
         />
       )}
 

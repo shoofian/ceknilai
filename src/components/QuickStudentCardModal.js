@@ -1,65 +1,62 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import FocusStudentModal from "@/components/FocusStudentModal";
-import GradeNoteModal from "@/components/GradeNoteModal";
-import { useConfirm } from "@/components/ConfirmProvider";
-import { getColPureScore } from "@/lib/normalisasi";
+import { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
+import { getColPureScore, computePendingAdvancedRecalc } from "@/lib/normalisasi";
 import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from "@/lib/bonusStars";
-import { getCellOriginalGrade, buildRemedialCellPayload } from "@/lib/remedial";
+import { getCellOriginalGrade } from "@/lib/remedial";
 
-function computeColScoreWithTemp(student, col, skemaPenilaian, tempScores) {
-  if (!tempScores || col.isPresensi) {
-    return getColPureScore(student, col, skemaPenilaian);
-  }
-  const patchedNilai = { ...(student.nilai || {}) };
-  if (col.isGroup && Array.isArray(col.subKolom)) {
-    col.subKolom.forEach((sub) => {
-      const k = `${student.nisn}-${sub.id}`;
-      if (tempScores[k] !== undefined) {
-        patchedNilai[sub.id] = tempScores[k] === "" ? null : Number(tempScores[k]);
-      }
+const PRESENSI_META = {
+  H: { label: "Hadir", short: "H", color: "#10b981", bg: "rgba(16, 185, 129, 0.12)" },
+  I: { label: "Izin", short: "I", color: "#3b82f6", bg: "rgba(59, 130, 246, 0.12)" },
+  S: { label: "Sakit", short: "S", color: "#f59e0b", bg: "rgba(245, 158, 11, 0.12)" },
+  A: { label: "Alpha", short: "A", color: "#ef4444", bg: "rgba(239, 68, 68, 0.12)" },
+  D: { label: "Dispensasi", short: "D", color: "#8b5cf6", bg: "rgba(139, 92, 246, 0.12)" },
+};
+
+function getInitials(name = "") {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getPredikat(score, skema = {}) {
+  const s = Number(score);
+  const aMin = Number(skema.A ?? 90);
+  const bMin = Number(skema.B ?? 80);
+  const cMin = Number(skema.C ?? 70);
+  if (s >= aMin) return { letter: "A", text: skema.statusA || "Sangat Baik", color: "#10b981" };
+  if (s >= bMin) return { letter: "B", text: skema.statusB || "Baik", color: "#3b82f6" };
+  if (s >= cMin) return { letter: "C", text: skema.statusC || "Cukup", color: "#f59e0b" };
+  return { letter: "D", text: skema.statusD || "Kurang", color: "#ef4444" };
+}
+
+function formatTanggal(tgl) {
+  if (!tgl) return "";
+  try {
+    return new Date(tgl).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
     });
-  } else {
-    const k = `${student.nisn}-${col.id}`;
-    if (tempScores[k] !== undefined) {
-      patchedNilai[col.id] = tempScores[k] === "" ? null : Number(tempScores[k]);
-    }
+  } catch {
+    return String(tgl);
   }
-  return getColPureScore({ ...student, nilai: patchedNilai }, col, skemaPenilaian);
 }
 
 export default function QuickStudentCardModal({
   kelasId,
   initialNisn,
-  isLocked = false,
   onClose,
 }) {
-  const { triggerConfirm, triggerAlert, alertAsync } = useConfirm();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [kelas, setKelas] = useState(null);
-  const [focusNisn, setFocusNisn] = useState(initialNisn);
-  const [focusStudentTab, setFocusStudentTab] = useState("nilai");
-  const [temporaryScores, setTemporaryScores] = useState({});
-  const [temporaryRemedialScores, setTemporaryRemedialScores] = useState({});
-  const [saveStatus, setSaveStatus] = useState({});
-  const [gradeNoteState, setGradeNoteState] = useState({
-    isOpen: false,
-    student: null,
-    col: null,
-    initialNote: "",
-  });
-
-  const debounceTimers = useRef({});
-  const pendingRequests = useRef({});
-  const saveSeqRef = useRef({});
+  const [activeTab, setActiveTab] = useState("nilai");
 
   useEffect(() => {
     let active = true;
-    const timers = debounceTimers.current;
-    const reqs = pendingRequests.current;
-
     fetch(`/api/kelas/${kelasId}`)
       .then(async (res) => {
         if (!res.ok) throw new Error("Gagal memuat data kelas.");
@@ -67,10 +64,10 @@ export default function QuickStudentCardModal({
       })
       .then((data) => {
         if (!active) return;
-        const normalizedSiswa = (data.siswa || [])
-          .map((s) => ({ ...s, nilai: s.nilai || {} }))
-          .sort((a, b) => (a.nama || "").localeCompare(b.nama || ""));
-        setKelas({ ...data, siswa: normalizedSiswa });
+        setKelas({
+          ...data,
+          siswa: (data.siswa || []).map((s) => ({ ...s, nilai: s.nilai || {} })),
+        });
         setLoading(false);
       })
       .catch((err) => {
@@ -81,528 +78,766 @@ export default function QuickStudentCardModal({
 
     return () => {
       active = false;
-      Object.values(timers).forEach((t) => clearTimeout(t));
-      Object.values(reqs).forEach((c) => c.abort());
     };
   }, [kelasId]);
 
-  const sortedStudents = useMemo(() => {
-    if (!kelas?.siswa) return [];
+  const student = useMemo(() => {
+    if (!kelas?.siswa) return null;
+    return kelas.siswa.find((s) => String(s.nisn) === String(initialNisn)) || null;
+  }, [kelas, initialNisn]);
+
+  const kelasSiswa = kelas?.siswa;
+  const kelasKolom = kelas?.kolomNilai;
+  const kelasSkema = kelas?.skemaPenilaian;
+
+  const hasPendingRecalcForStudent = useMemo(() => {
+    if (!student || !kelasSiswa || !kelasKolom) return false;
+    const recalc = computePendingAdvancedRecalc({
+      siswa: kelasSiswa,
+      kolomNilai: kelasKolom,
+      skemaPenilaian: kelasSkema,
+    });
+    return recalc.affectedNisns.includes(String(student.nisn));
+  }, [student, kelasSiswa, kelasKolom, kelasSkema]);
+
+  const studentSummary = useMemo(() => {
+    if (!student || !kelas) return null;
     const skema = kelas.skemaPenilaian || {};
     const maxCap = Number(skema.maxCap) || 100;
+    const kkm = Number(skema.kkm ?? 75);
 
-    return kelas.siswa.map((student) => {
-      let totalNilaiTerisi = 0;
-      (kelas.kolomNilai || []).forEach((col) => {
-        const { score, isFilled } = computeColScoreWithTemp(student, col, skema, temporaryScores);
-        if (isFilled) {
-          totalNilaiTerisi += score * (col.bobot / 100);
-        }
-      });
-      const totalPoinBonus = getStudentBonusFinalPoints(student.nilai, skema);
-      const rawFinal =
-        totalNilaiTerisi +
-        (Number(student.nilai?._katrol) || 0) +
-        (Number(student.nilai?._norm) || 0) +
-        totalPoinBonus;
-      const finalScore = Math.min(maxCap, Math.max(0, rawFinal));
-      return { ...student, finalScore };
-    });
-  }, [kelas, temporaryScores]);
-
-  const currentFocusStudentIndex = useMemo(() => {
-    if (sortedStudents.length === 0) return -1;
-    const idx = sortedStudents.findIndex((s) => String(s.nisn) === String(focusNisn));
-    return idx >= 0 ? idx : 0;
-  }, [sortedStudents, focusNisn]);
-
-  const currentFocusStudent =
-    currentFocusStudentIndex >= 0 ? sortedStudents[currentFocusStudentIndex] : null;
-
-  const kolomNilai = kelas?.kolomNilai;
-  const skemaPenilaian = kelas?.skemaPenilaian;
-
-  const flatGradeComponents = useMemo(() => {
-    if (!kolomNilai) return [];
-    const list = [];
-    kolomNilai.forEach((col) => {
-      if (col.isGroup && col.subKolom?.length > 0) {
-        col.subKolom.forEach((sub) => {
-          list.push({
-            ...sub,
-            parentGroup: col,
-            isSub: true,
-            groupName: col.nama,
-            fullName: `${col.nama} - ${sub.nama}`,
-          });
-        });
-      } else {
-        list.push({
-          ...col,
-          parentGroup: null,
-          isSub: false,
-          fullName: col.nama,
-        });
+    let totalNilaiTerisi = 0;
+    (kelas.kolomNilai || []).forEach((col) => {
+      const { score, isFilled } = getColPureScore(student, col, skema);
+      if (isFilled) {
+        totalNilaiTerisi += score * ((Number(col.bobot) || 0) / 100);
       }
     });
-    return list;
-  }, [kolomNilai]);
 
-  const analyticsData = useMemo(
-    () => ({ kkmVal: Number(skemaPenilaian?.kkm) || 75 }),
-    [skemaPenilaian]
-  );
+    const katrol = Number(student.nilai?._katrol) || 0;
+    const norm = Number(student.nilai?._norm) || 0;
+    const totalStars = getStudentTotalStarsCount(student.nilai);
+    const totalBonusPts = getStudentBonusFinalPoints(student.nilai, skema);
+    const rawFinal = totalNilaiTerisi + katrol + norm + totalBonusPts;
+    const finalScore = Math.min(maxCap, Math.max(0, rawFinal));
+    const predikat = getPredikat(finalScore, skema);
 
-  const focusPresensiStats = useMemo(() => {
-    const pList = skemaPenilaian?.pertemuan || [];
-    const stats = { H: 0, I: 0, S: 0, A: 0, D: 0, totalPertemuan: pList.length, pct: 0 };
-    if (!currentFocusStudent || pList.length === 0) return stats;
-    const statusHitung = skemaPenilaian?.presensi?.statusHitung || ["H"];
-    let counted = 0;
-    pList.forEach((p) => {
-      const val = currentFocusStudent.nilai?.[`_presensi_${p.id}`];
-      if (val && stats[val] !== undefined) stats[val]++;
-      if (val && statusHitung.includes(val)) counted++;
+    const pertemuan = Array.isArray(skema.pertemuan) ? skema.pertemuan : [];
+    const counts = { H: 0, I: 0, S: 0, A: 0, D: 0 };
+    let filledCount = 0;
+    pertemuan.forEach((p) => {
+      const st = student.nilai?.[`_presensi_${p.id}`];
+      if (st && Object.prototype.hasOwnProperty.call(counts, st)) {
+        counts[st] += 1;
+        filledCount += 1;
+      }
     });
-    stats.pct = Math.round((counted / pList.length) * 100);
-    return stats;
-  }, [skemaPenilaian, currentFocusStudent]);
+    const pct =
+      filledCount > 0 ? Math.round(((counts.H + counts.D) / filledCount) * 100) : 100;
 
-  const handlePrevFocusStudent = useCallback(() => {
-    if (currentFocusStudentIndex > 0) {
-      setFocusNisn(sortedStudents[currentFocusStudentIndex - 1].nisn);
-    }
-  }, [currentFocusStudentIndex, sortedStudents]);
-
-  const handleNextFocusStudent = useCallback(() => {
-    if (currentFocusStudentIndex >= 0 && currentFocusStudentIndex < sortedStudents.length - 1) {
-      setFocusNisn(sortedStudents[currentFocusStudentIndex + 1].nisn);
-    }
-  }, [currentFocusStudentIndex, sortedStudents]);
-
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if (gradeNoteState.isOpen) return;
-      if (e.key === "Escape") {
-        onClose();
-        return;
-      }
-      const tag = e.target?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") return;
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        handlePrevFocusStudent();
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        handleNextFocusStudent();
-      }
+    return {
+      skema,
+      kkm,
+      maxCap,
+      finalScore,
+      predikat,
+      isTuntas: finalScore >= kkm,
+      katrol,
+      norm,
+      totalStars,
+      totalBonusPts,
+      pertemuan,
+      counts,
+      filledCount,
+      pct,
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [gradeNoteState.isOpen, onClose, handlePrevFocusStudent, handleNextFocusStudent]);
+  }, [student, kelas]);
 
-  const applyLocalNilaiPatch = (nisn, patch) => {
-    setKelas((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        siswa: prev.siswa.map((s) => {
-          if (String(s.nisn) !== String(nisn)) return s;
-          const nextNilai = { ...(s.nilai || {}) };
-          Object.keys(patch).forEach((k) => {
-            if (
-              (patch[k] === null || patch[k] === "") &&
-              (k.endsWith("_remedial") ||
-                k.endsWith("_catatan") ||
-                k.endsWith("_bonus") ||
-                k === "_katrol" ||
-                k === "_norm")
-            ) {
-              delete nextNilai[k];
-            } else {
-              nextNilai[k] = patch[k];
-            }
-          });
-          return { ...s, nilai: nextNilai };
-        }),
-      };
-    });
+  const handleBackdropClick = (e) => {
+    if (e.target === e.currentTarget) onClose?.();
   };
 
-  const handleGradeBlur = async (studentNisn, colId, value) => {
-    const key = `${studentNisn}-${colId}`;
-    if (debounceTimers.current[key]) {
-      clearTimeout(debounceTimers.current[key]);
-      delete debounceTimers.current[key];
-    }
-
-    const student = kelas?.siswa?.find((s) => String(s.nisn) === String(studentNisn));
-    if (!student) return;
-    const originalValue = student.nilai?.[colId] ?? null;
-    const parsedValue = value === "" ? null : Number(value);
-
-    if (parsedValue === originalValue) {
-      setTemporaryScores((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
-      return;
-    }
-
-    if (parsedValue !== null && (isNaN(parsedValue) || parsedValue < 0 || parsedValue > 100)) {
-      await alertAsync("Nilai harus berupa angka di antara 0 sampai 100!");
-      return;
-    }
-
-    if (pendingRequests.current[key]) pendingRequests.current[key].abort();
-    const controller = new AbortController();
-    pendingRequests.current[key] = controller;
-    const seq = (saveSeqRef.current[key] || 0) + 1;
-    saveSeqRef.current[key] = seq;
-
-    setSaveStatus((prev) => ({ ...prev, [key]: "saving" }));
-    const payloadNilai = { [colId]: parsedValue };
-    if (student.nilai?.[`${colId}_remedial`]) {
-      payloadNilai[`${colId}_remedial`] = null;
-    }
-
-    try {
-      const res = await fetch(`/api/kelas/${kelasId}/siswa/${studentNisn}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nilai: payloadNilai }),
-        signal: controller.signal,
-      });
-      if (saveSeqRef.current[key] !== seq) return;
-      if (!res.ok) throw new Error("Gagal menyimpan nilai");
-      applyLocalNilaiPatch(studentNisn, payloadNilai);
-      setTemporaryScores((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
-      setSaveStatus((prev) => ({ ...prev, [key]: "saved" }));
-      setTimeout(() => {
-        setSaveStatus((prev) => {
-          if (prev[key] !== "saved") return prev;
-          const next = { ...prev };
-          delete next[key];
-          return next;
-        });
-      }, 1500);
-    } catch (err) {
-      if (err?.name === "AbortError") return;
-      setSaveStatus((prev) => ({ ...prev, [key]: "failed" }));
-    }
-  };
-
-  const handleGradeChange = (studentNisn, colId, rawVal) => {
-    let val = rawVal;
-    if (val !== "") {
-      val = val.replace(/[^0-9]/g, "");
-      if (val !== "") {
-        const num = parseInt(val, 10);
-        val = num > 100 ? val.slice(0, 2) : num.toString();
-      }
-    }
-    const key = `${studentNisn}-${colId}`;
-    setTemporaryScores((prev) => ({ ...prev, [key]: val }));
-    if (debounceTimers.current[key]) clearTimeout(debounceTimers.current[key]);
-    debounceTimers.current[key] = setTimeout(() => {
-      delete debounceTimers.current[key];
-      handleGradeBlur(studentNisn, colId, val);
-    }, 5000);
-  };
-
-  const handleRemedialGradeBlur = async (studentNisn, colId, value) => {
-    const cellKey = `${studentNisn}-${colId}`;
-    const remKey = `rem-${cellKey}`;
-    if (debounceTimers.current[remKey]) {
-      clearTimeout(debounceTimers.current[remKey]);
-      delete debounceTimers.current[remKey];
-    }
-
-    const student = kelas?.siswa?.find((s) => String(s.nisn) === String(studentNisn));
-    if (!student) return;
-
-    const { activeRemedial } = getCellOriginalGrade(student, colId);
-    const existingTes = activeRemedial?.nilaiTes !== undefined ? String(activeRemedial.nilaiTes) : "";
-    const normalizedInput = value === null || value === undefined ? "" : String(value).trim();
-
-    if (normalizedInput === existingTes) {
-      setTemporaryRemedialScores((prev) => {
-        const next = { ...prev };
-        delete next[cellKey];
-        return next;
-      });
-      return;
-    }
-
-    if (normalizedInput !== "") {
-      const numVal = Number(normalizedInput);
-      if (isNaN(numVal) || numVal < 0 || numVal > 100) {
-        await alertAsync("Nilai tes remedial/pengayaan harus antara 0 sampai 100!");
-        return;
-      }
-    }
-
-    const payloadNilai = buildRemedialCellPayload({
-      student,
-      colId,
-      tesInput: normalizedInput,
-      skemaPenilaian: kelas?.skemaPenilaian || {},
-    });
-    if (!payloadNilai) {
-      setTemporaryRemedialScores((prev) => {
-        const next = { ...prev };
-        delete next[cellKey];
-        return next;
-      });
-      return;
-    }
-
-    if (pendingRequests.current[remKey]) pendingRequests.current[remKey].abort();
-    const controller = new AbortController();
-    pendingRequests.current[remKey] = controller;
-    const seq = (saveSeqRef.current[remKey] || 0) + 1;
-    saveSeqRef.current[remKey] = seq;
-
-    setSaveStatus((prev) => ({ ...prev, [remKey]: "saving" }));
-    try {
-      const res = await fetch(`/api/kelas/${kelasId}/siswa/${studentNisn}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nilai: payloadNilai }),
-        signal: controller.signal,
-      });
-      if (saveSeqRef.current[remKey] !== seq) return;
-      if (!res.ok) throw new Error("Gagal menyimpan nilai remedial");
-      applyLocalNilaiPatch(studentNisn, payloadNilai);
-      setTemporaryRemedialScores((prev) => {
-        const next = { ...prev };
-        delete next[cellKey];
-        return next;
-      });
-      setSaveStatus((prev) => ({ ...prev, [remKey]: "saved" }));
-      setTimeout(() => {
-        setSaveStatus((prev) => {
-          if (prev[remKey] !== "saved") return prev;
-          const next = { ...prev };
-          delete next[remKey];
-          return next;
-        });
-      }, 1500);
-    } catch (err) {
-      if (err?.name === "AbortError") return;
-      setSaveStatus((prev) => ({ ...prev, [remKey]: "failed" }));
-    }
-  };
-
-  const handleRemedialGradeChange = (studentNisn, colId, rawVal) => {
-    let val = rawVal;
-    if (val !== "") {
-      val = val.replace(/[^0-9]/g, "");
-      if (val !== "") {
-        const num = parseInt(val, 10);
-        val = num > 100 ? val.slice(0, 2) : num.toString();
-      }
-    }
-    const cellKey = `${studentNisn}-${colId}`;
-    const remKey = `rem-${cellKey}`;
-    setTemporaryRemedialScores((prev) => ({ ...prev, [cellKey]: val }));
-    if (debounceTimers.current[remKey]) clearTimeout(debounceTimers.current[remKey]);
-    debounceTimers.current[remKey] = setTimeout(() => {
-      delete debounceTimers.current[remKey];
-      handleRemedialGradeBlur(studentNisn, colId, val);
-    }, 5000);
-  };
-
-  const handleApplyPresensi = async (studentNisn, pertemuanId, nextStatus) => {
-    if (isLocked || kelas?.archived) return;
-    const key = `_presensi_${pertemuanId}`;
-    const patch = { [key]: nextStatus === "" ? null : nextStatus };
-    applyLocalNilaiPatch(studentNisn, patch);
-    try {
-      const res = await fetch(`/api/kelas/${kelasId}/siswa/${studentNisn}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nilai: patch }),
-      });
-      if (!res.ok) throw new Error("Gagal menyimpan presensi");
-    } catch {
-      triggerAlert("Gagal menyimpan presensi siswa.", null, { title: "Gagal", isDanger: true });
-    }
-  };
-
-  const handleQuickStarDelta = async (student, delta) => {
-    if (isLocked || kelas?.archived || !student) return;
-    const currentTotal = getStudentTotalStarsCount(student.nilai);
-    const newPoin = Math.max(0, currentTotal + delta);
-    if (newPoin === currentTotal) return;
-
-    const bonusPayload = {
-      poin: newPoin,
-      catatan: delta > 0 ? "Apresiasi Bonus Keaktifan Kelas ⭐" : "Penyesuaian Bonus Keaktifan Kelas ⭐",
-      tanggal: new Date().toISOString().split("T")[0],
-    };
-    const patchNilai = { _kelas_bonus: bonusPayload };
-    Object.keys(student.nilai || {}).forEach((k) => {
-      if (k.endsWith("_bonus") && k !== "_kelas_bonus") {
-        patchNilai[k] = null;
-      }
-    });
-    applyLocalNilaiPatch(student.nisn, patchNilai);
-
-    try {
-      const res = await fetch(`/api/kelas/${kelasId}/siswa/${student.nisn}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nilai: patchNilai }),
-      });
-      if (!res.ok) throw new Error("Gagal menyimpan bintang keaktifan");
-    } catch {
-      triggerAlert("Gagal memperbarui bintang keaktifan.", null, { title: "Gagal", isDanger: true });
-    }
-  };
-
-  const handleGradePaste = (e, studentNisn, colId) => {
-    const pasted = e.clipboardData?.getData("text")?.trim();
-    if (!pasted) return;
-    if (/^\d{1,3}$/.test(pasted) && Number(pasted) <= 100) {
-      e.preventDefault();
-      handleGradeChange(studentNisn, colId, pasted);
-    }
-  };
-
-  const handleSaveGradeNote = async (noteText) => {
-    const { student, col } = gradeNoteState;
-    if (!student || !col) return;
-    const key = `${col.id}_catatan`;
-    const patch = { [key]: noteText.trim() ? noteText.trim() : null };
-    const res = await fetch(`/api/kelas/${kelasId}/siswa/${student.nisn}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nilai: patch }),
-    });
-    if (!res.ok) throw new Error("Gagal menyimpan catatan");
-    applyLocalNilaiPatch(student.nisn, patch);
-  };
-
-  if (loading || loadError) {
-    return (
+  return (
+    <div
+      onClick={handleBackdropClick}
+      style={{
+        position: "fixed",
+        inset: 0,
+        backgroundColor: "rgba(15, 23, 42, 0.72)",
+        backdropFilter: "blur(6px)",
+        WebkitBackdropFilter: "blur(6px)",
+        zIndex: 10000,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "12px",
+      }}
+    >
       <div
-        onClick={onClose}
+        className="animate-fade-in"
         style={{
-          position: "fixed",
-          inset: 0,
-          backgroundColor: "rgba(0,0,0,0.65)",
-          backdropFilter: "blur(6px)",
+          width: "100%",
+          maxWidth: "500px",
+          maxHeight: "88vh",
+          overflowY: "auto",
+          backgroundColor: "var(--bg-secondary)",
+          borderRadius: "18px",
+          border: "1px solid var(--border-color)",
+          boxShadow: "0 20px 45px rgba(0, 0, 0, 0.35)",
           display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          zIndex: 99999,
-          padding: "16px",
+          flexDirection: "column",
         }}
       >
-        <div
-          className="glass-card"
-          onClick={(e) => e.stopPropagation()}
-          style={{ width: "100%", maxWidth: "400px", padding: "28px", textAlign: "center" }}
-        >
-          {loading ? (
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
-              <span
-                className="spinner"
+        {loading ? (
+          <div style={{ padding: "48px 24px", textAlign: "center", color: "var(--text-secondary)" }}>
+            <div style={{ fontSize: "1.6rem", marginBottom: "8px" }}>⏳</div>
+            <div style={{ fontSize: "0.9rem", fontWeight: "700" }}>Memuat kartu siswa...</div>
+          </div>
+        ) : loadError || !kelas || !student || !studentSummary ? (
+          <div style={{ padding: "32px 20px", textAlign: "center" }}>
+            <div style={{ fontSize: "1.6rem", marginBottom: "8px" }}>⚠️</div>
+            <p style={{ margin: "0 0 16px 0", color: "var(--danger)", fontSize: "0.9rem", fontWeight: "700" }}>
+              {loadError || "Data siswa tidak ditemukan."}
+            </p>
+            <button type="button" onClick={onClose} className="btn btn-secondary">
+              Tutup
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Header */}
+            <div
+              style={{
+                padding: "14px 16px 12px 16px",
+                borderBottom: "1px solid var(--border-color)",
+                display: "flex",
+                alignItems: "flex-start",
+                justifyContent: "space-between",
+                gap: "10px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "11px", minWidth: 0, flex: 1 }}>
+                <div
+                  style={{
+                    width: "40px",
+                    height: "40px",
+                    borderRadius: "12px",
+                    background: "linear-gradient(135deg, var(--primary), #6366f1)",
+                    color: "#ffffff",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontWeight: "800",
+                    fontSize: "0.88rem",
+                    flexShrink: 0,
+                  }}
+                >
+                  {getInitials(student.nama)}
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <h3
+                    style={{
+                      margin: 0,
+                      fontSize: "0.98rem",
+                      fontWeight: "800",
+                      color: "var(--text-primary)",
+                      lineHeight: "1.28",
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {student.nama}
+                  </h3>
+                  <div
+                    style={{
+                      marginTop: "4px",
+                      display: "flex",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "6px",
+                      fontSize: "0.72rem",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: "monospace",
+                        fontWeight: "700",
+                        padding: "1px 6px",
+                        borderRadius: "6px",
+                        backgroundColor: "var(--bg-tertiary)",
+                        border: "1px solid var(--border-color)",
+                      }}
+                    >
+                      {student.nisn}
+                    </span>
+                    <span style={{ fontWeight: "700", color: "var(--primary)" }}>
+                      {kelas.nama}
+                      {kelas.mataPelajaran ? ` • ${kelas.mataPelajaran}` : ""}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Tutup"
                 style={{
                   width: "30px",
                   height: "30px",
-                  border: "3px solid var(--primary)",
-                  borderTopColor: "transparent",
-                  borderRadius: "50%",
-                  display: "inline-block",
-                  animation: "spin 0.8s linear infinite",
+                  borderRadius: "8px",
+                  border: "1px solid var(--border-color)",
+                  backgroundColor: "var(--bg-primary)",
+                  color: "var(--text-secondary)",
+                  fontSize: "0.9rem",
+                  fontWeight: "700",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
                 }}
-              />
-              <span style={{ fontSize: "0.88rem", fontWeight: "600", color: "var(--text-secondary)" }}>
-                Memuat kartu nilai &amp; kehadiran siswa...
-              </span>
+              >
+                ✕
+              </button>
             </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-              <span style={{ fontSize: "0.9rem", color: "var(--danger)", fontWeight: "700" }}>{loadError}</span>
-              <button type="button" onClick={onClose} className="btn btn-secondary">
+
+            {/* Body */}
+            <div style={{ padding: "12px 16px 14px 16px", display: "flex", flexDirection: "column", gap: "12px" }}>
+              {/* Summary Strip */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: studentSummary.skema.enableBonusStars
+                    ? "repeat(3, minmax(0, 1fr))"
+                    : "repeat(2, minmax(0, 1fr))",
+                  gap: "8px",
+                }}
+              >
+                <div
+                  style={{
+                    padding: "10px 11px",
+                    borderRadius: "12px",
+                    backgroundColor: "var(--bg-primary)",
+                    border: "1px solid var(--border-color)",
+                  }}
+                >
+                  <div style={{ fontSize: "0.68rem", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase" }}>
+                    Nilai Akhir
+                  </div>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: "6px", marginTop: "3px", flexWrap: "wrap" }}>
+                    <span
+                      style={{
+                        fontSize: "1.22rem",
+                        fontWeight: "900",
+                        color: studentSummary.isTuntas ? "var(--text-primary)" : "#ef4444",
+                        lineHeight: 1.1,
+                      }}
+                    >
+                      {studentSummary.finalScore.toFixed(1)}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: "0.68rem",
+                        fontWeight: "800",
+                        padding: "1px 6px",
+                        borderRadius: "999px",
+                        backgroundColor: studentSummary.isTuntas ? "rgba(16, 185, 129, 0.14)" : "rgba(239, 68, 68, 0.14)",
+                        color: studentSummary.isTuntas ? "#10b981" : "#ef4444",
+                      }}
+                    >
+                      {studentSummary.predikat.letter} • {studentSummary.isTuntas ? "Tuntas" : "< KKM"}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: "10px 11px",
+                    borderRadius: "12px",
+                    backgroundColor: "var(--bg-primary)",
+                    border: "1px solid var(--border-color)",
+                  }}
+                >
+                  <div style={{ fontSize: "0.68rem", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase" }}>
+                    Kehadiran
+                  </div>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: "6px", marginTop: "3px", flexWrap: "wrap" }}>
+                    <span style={{ fontSize: "1.22rem", fontWeight: "900", color: "#10b981", lineHeight: 1.1 }}>
+                      {studentSummary.pct}%
+                    </span>
+                    <span style={{ fontSize: "0.7rem", fontWeight: "600", color: "var(--text-secondary)" }}>
+                      ({studentSummary.counts.H + studentSummary.counts.D}/{studentSummary.filledCount || 0})
+                    </span>
+                  </div>
+                </div>
+
+                {studentSummary.skema.enableBonusStars && (
+                  <div
+                    style={{
+                      padding: "10px 11px",
+                      borderRadius: "12px",
+                      backgroundColor: "var(--bg-primary)",
+                      border: "1px solid var(--border-color)",
+                    }}
+                  >
+                    <div style={{ fontSize: "0.68rem", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase" }}>
+                      Keaktifan
+                    </div>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: "4px", marginTop: "3px", flexWrap: "wrap" }}>
+                      <span style={{ fontSize: "1.15rem", fontWeight: "900", color: "#f59e0b", lineHeight: 1.1 }}>
+                        ⭐ {studentSummary.totalStars}
+                      </span>
+                      {studentSummary.totalBonusPts > 0 && (
+                        <span style={{ fontSize: "0.68rem", fontWeight: "700", color: "#d97706" }}>
+                          (+{studentSummary.totalBonusPts})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {hasPendingRecalcForStudent && (
+                <div
+                  style={{
+                    padding: "7px 10px",
+                    borderRadius: "9px",
+                    backgroundColor: "rgba(245, 158, 11, 0.1)",
+                    border: "1px solid rgba(245, 158, 11, 0.3)",
+                    fontSize: "0.72rem",
+                    fontWeight: "700",
+                    color: "#d97706",
+                    lineHeight: "1.35",
+                  }}
+                >
+                  ⚡ Nilai siswa ini terpengaruh perubahan di kelas. Klik &ldquo;Penyesuaian Ulang&rdquo; di halaman kelas untuk menyelaraskan.
+                </div>
+              )}
+
+              {/* Segmented Tabs */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "4px",
+                  padding: "3px",
+                  borderRadius: "10px",
+                  backgroundColor: "var(--bg-primary)",
+                  border: "1px solid var(--border-color)",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("nilai")}
+                  style={{
+                    padding: "7px 10px",
+                    borderRadius: "8px",
+                    border: "none",
+                    fontSize: "0.78rem",
+                    fontWeight: "700",
+                    cursor: "pointer",
+                    backgroundColor: activeTab === "nilai" ? "var(--primary)" : "transparent",
+                    color: activeTab === "nilai" ? "#ffffff" : "var(--text-secondary)",
+                    transition: "all 0.15s ease",
+                  }}
+                >
+                  📝 Nilai ({(kelas.kolomNilai || []).length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("kehadiran")}
+                  style={{
+                    padding: "7px 10px",
+                    borderRadius: "8px",
+                    border: "none",
+                    fontSize: "0.78rem",
+                    fontWeight: "700",
+                    cursor: "pointer",
+                    backgroundColor: activeTab === "kehadiran" ? "var(--primary)" : "transparent",
+                    color: activeTab === "kehadiran" ? "#ffffff" : "var(--text-secondary)",
+                    transition: "all 0.15s ease",
+                  }}
+                >
+                  📅 Kehadiran ({studentSummary.pertemuan.length})
+                </button>
+              </div>
+
+              {/* Tab Content */}
+              {activeTab === "nilai" ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {(kelas.kolomNilai || []).length === 0 ? (
+                    <div
+                      style={{
+                        padding: "20px",
+                        textAlign: "center",
+                        borderRadius: "12px",
+                        backgroundColor: "var(--bg-primary)",
+                        color: "var(--text-muted)",
+                        fontSize: "0.82rem",
+                      }}
+                    >
+                      Belum ada komponen nilai di kelas ini.
+                    </div>
+                  ) : (
+                    (kelas.kolomNilai || []).map((col) => {
+                      const colRes = getColPureScore(student, col, studentSummary.skema);
+                      const groupScoreDisplay =
+                        colRes.isFilled && colRes.score !== null
+                          ? Number.isInteger(colRes.score)
+                            ? colRes.score
+                            : colRes.score.toFixed(1)
+                          : "—";
+
+                      if (col.isGroup && Array.isArray(col.subKolom)) {
+                        return (
+                          <div
+                            key={col.id}
+                            style={{
+                              borderRadius: "12px",
+                              backgroundColor: "var(--bg-primary)",
+                              border: "1px solid var(--border-color)",
+                              overflow: "hidden",
+                            }}
+                          >
+                            <div
+                              style={{
+                                padding: "9px 12px",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: "8px",
+                                backgroundColor: "var(--bg-tertiary)",
+                                borderBottom: "1px solid var(--border-color)",
+                              }}
+                            >
+                              <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+                                <span style={{ fontSize: "0.8rem", fontWeight: "800", color: "var(--text-primary)" }}>
+                                  {col.nama}
+                                </span>
+                                <span style={{ fontSize: "0.68rem", fontWeight: "700", color: "var(--text-muted)" }}>
+                                  ({col.bobot}%)
+                                </span>
+                              </div>
+                              <span
+                                style={{
+                                  fontSize: "0.84rem",
+                                  fontWeight: "800",
+                                  color: colRes.isFilled ? "var(--primary)" : "var(--text-muted)",
+                                }}
+                              >
+                                {groupScoreDisplay}
+                              </span>
+                            </div>
+
+                            <div style={{ display: "flex", flexDirection: "column" }}>
+                              {col.subKolom.map((sub, idx) => {
+                                const rawVal = student.nilai?.[sub.id];
+                                const isFilled = rawVal !== undefined && rawVal !== null && rawVal !== "";
+                                const numVal = isFilled ? Number(rawVal) : null;
+                                const { activeRemedial } = getCellOriginalGrade(student, sub.id);
+                                const note = student.nilai?.[`${sub.id}_catatan`];
+                                const belowKkm = isFilled && numVal < studentSummary.kkm;
+
+                                return (
+                                  <div
+                                    key={sub.id}
+                                    style={{
+                                      padding: "8px 12px",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "space-between",
+                                      gap: "10px",
+                                      borderTop: idx > 0 ? "1px solid var(--border-color)" : "none",
+                                    }}
+                                  >
+                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                      <div style={{ fontSize: "0.78rem", fontWeight: "600", color: "var(--text-primary)" }}>
+                                        {sub.nama}
+                                      </div>
+                                      {activeRemedial && (
+                                        <div style={{ fontSize: "0.68rem", color: "#8b5cf6", fontWeight: "700", marginTop: "2px" }}>
+                                          ✨ Remedial: {activeRemedial.nilaiAwal} → {activeRemedial.nilaiAkhir}
+                                        </div>
+                                      )}
+                                      {note && (
+                                        <div style={{ fontSize: "0.69rem", color: "var(--text-muted)", marginTop: "2px", fontStyle: "italic" }}>
+                                          💬 {note}
+                                        </div>
+                                      )}
+                                    </div>
+                                    <span
+                                      style={{
+                                        minWidth: "42px",
+                                        textAlign: "center",
+                                        padding: "3px 8px",
+                                        borderRadius: "8px",
+                                        fontSize: "0.8rem",
+                                        fontWeight: "800",
+                                        backgroundColor: !isFilled
+                                          ? "var(--bg-tertiary)"
+                                          : belowKkm
+                                          ? "rgba(239, 68, 68, 0.12)"
+                                          : "rgba(16, 185, 129, 0.12)",
+                                        color: !isFilled
+                                          ? "var(--text-muted)"
+                                          : belowKkm
+                                          ? "#ef4444"
+                                          : "#10b981",
+                                      }}
+                                    >
+                                      {isFilled ? numVal : "—"}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      const { activeRemedial } = col.isPresensi ? { activeRemedial: null } : getCellOriginalGrade(student, col.id);
+                      const note = student.nilai?.[`${col.id}_catatan`];
+                      const belowKkm = !col.isPresensi && colRes.isFilled && colRes.score < studentSummary.kkm;
+
+                      return (
+                        <div
+                          key={col.id}
+                          style={{
+                            padding: "9px 12px",
+                            borderRadius: "12px",
+                            backgroundColor: "var(--bg-primary)",
+                            border: "1px solid var(--border-color)",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "10px",
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                              <span style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-primary)" }}>
+                                {col.nama}
+                              </span>
+                              <span style={{ fontSize: "0.68rem", fontWeight: "700", color: "var(--text-muted)" }}>
+                                ({col.bobot}%{col.isPresensi ? " • Presensi" : ""})
+                              </span>
+                            </div>
+                            {activeRemedial && (
+                              <div style={{ fontSize: "0.68rem", color: "#8b5cf6", fontWeight: "700", marginTop: "2px" }}>
+                                ✨ Remedial: {activeRemedial.nilaiAwal} → {activeRemedial.nilaiAkhir}
+                              </div>
+                            )}
+                            {note && (
+                              <div style={{ fontSize: "0.69rem", color: "var(--text-muted)", marginTop: "2px", fontStyle: "italic" }}>
+                                💬 {note}
+                              </div>
+                            )}
+                          </div>
+                          <span
+                            style={{
+                              minWidth: "42px",
+                              textAlign: "center",
+                              padding: "3px 8px",
+                              borderRadius: "8px",
+                              fontSize: "0.82rem",
+                              fontWeight: "800",
+                              backgroundColor: !colRes.isFilled
+                                ? "var(--bg-tertiary)"
+                                : belowKkm
+                                ? "rgba(239, 68, 68, 0.12)"
+                                : "rgba(16, 185, 129, 0.12)",
+                              color: !colRes.isFilled
+                                ? "var(--text-muted)"
+                                : belowKkm
+                                ? "#ef4444"
+                                : "#10b981",
+                            }}
+                          >
+                            {groupScoreDisplay}
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+
+                  {(studentSummary.katrol !== 0 || studentSummary.norm !== 0 || studentSummary.totalBonusPts > 0 || student.catatan) && (
+                    <div
+                      style={{
+                        padding: "9px 12px",
+                        borderRadius: "12px",
+                        backgroundColor: "var(--bg-primary)",
+                        border: "1px dashed var(--border-color)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "5px",
+                        fontSize: "0.73rem",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      {(studentSummary.katrol !== 0 || studentSummary.norm !== 0 || studentSummary.totalBonusPts > 0) && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+                          <span style={{ fontWeight: "700", color: "var(--text-primary)" }}>Penyesuaian:</span>
+                          {studentSummary.norm !== 0 && (
+                            <span style={{ fontWeight: "700", color: "#3b82f6" }}>
+                              📐 Normalisasi {studentSummary.norm > 0 ? `+${studentSummary.norm}` : studentSummary.norm}
+                            </span>
+                          )}
+                          {studentSummary.katrol !== 0 && (
+                            <span style={{ fontWeight: "700", color: "#8b5cf6" }}>
+                              🎚️ Katrol {studentSummary.katrol > 0 ? `+${studentSummary.katrol}` : studentSummary.katrol}
+                            </span>
+                          )}
+                          {studentSummary.totalBonusPts > 0 && (
+                            <span style={{ fontWeight: "700", color: "#f59e0b" }}>
+                              ⭐ Bonus +{studentSummary.totalBonusPts}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {student.catatan && (
+                        <div style={{ lineHeight: "1.4" }}>
+                          <strong style={{ color: "var(--text-primary)" }}>Catatan:</strong> {student.catatan}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {/* Attendance Count Pills */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+                      gap: "6px",
+                    }}
+                  >
+                    {["H", "I", "S", "A", "D"].map((code) => {
+                      const m = PRESENSI_META[code];
+                      return (
+                        <div
+                          key={code}
+                          style={{
+                            padding: "6px 4px",
+                            borderRadius: "10px",
+                            backgroundColor: m.bg,
+                            textAlign: "center",
+                          }}
+                        >
+                          <div style={{ fontSize: "0.66rem", fontWeight: "700", color: m.color }}>
+                            {m.label}
+                          </div>
+                          <div style={{ fontSize: "0.92rem", fontWeight: "900", color: m.color }}>
+                            {studentSummary.counts[code]}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {studentSummary.pertemuan.length === 0 ? (
+                    <div
+                      style={{
+                        padding: "20px",
+                        textAlign: "center",
+                        borderRadius: "12px",
+                        backgroundColor: "var(--bg-primary)",
+                        color: "var(--text-muted)",
+                        fontSize: "0.82rem",
+                      }}
+                    >
+                      Belum ada pertemuan yang dicatat di kelas ini.
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                      {studentSummary.pertemuan.map((p, idx) => {
+                        const statusCode = student.nilai?.[`_presensi_${p.id}`];
+                        const meta = statusCode ? PRESENSI_META[statusCode] : null;
+                        return (
+                          <div
+                            key={p.id}
+                            style={{
+                              padding: "8px 12px",
+                              borderRadius: "11px",
+                              backgroundColor: "var(--bg-primary)",
+                              border: "1px solid var(--border-color)",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "10px",
+                            }}
+                          >
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-primary)" }}>
+                                {p.nama || `Pertemuan ${idx + 1}`}
+                              </div>
+                              {p.tanggal && (
+                                <div style={{ fontSize: "0.69rem", color: "var(--text-muted)", marginTop: "1px" }}>
+                                  {formatTanggal(p.tanggal)}
+                                </div>
+                              )}
+                            </div>
+                            <span
+                              style={{
+                                padding: "3px 10px",
+                                borderRadius: "999px",
+                                fontSize: "0.72rem",
+                                fontWeight: "800",
+                                backgroundColor: meta ? meta.bg : "var(--bg-tertiary)",
+                                color: meta ? meta.color : "var(--text-muted)",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {meta ? meta.label : "Kosong"}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div
+              style={{
+                padding: "11px 16px 14px 16px",
+                borderTop: "1px solid var(--border-color)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "10px",
+              }}
+            >
+              <Link
+                href={`/guru/kelas/${kelas.id}`}
+                style={{
+                  padding: "7px 13px",
+                  borderRadius: "9px",
+                  backgroundColor: "rgba(59, 130, 246, 0.1)",
+                  border: "1px solid rgba(59, 130, 246, 0.25)",
+                  color: "var(--primary)",
+                  fontSize: "0.78rem",
+                  fontWeight: "800",
+                  textDecoration: "none",
+                }}
+              >
+                Buka Kelas ↗
+              </Link>
+              <button
+                type="button"
+                onClick={onClose}
+                className="btn btn-secondary"
+                style={{ padding: "7px 16px", fontSize: "0.78rem", borderRadius: "9px" }}
+              >
                 Tutup
               </button>
             </div>
-          )}
-        </div>
+          </>
+        )}
       </div>
-    );
-  }
-
-  return (
-    <>
-      <FocusStudentModal
-        focusStudent={currentFocusStudent}
-        currentFocusStudent={currentFocusStudent}
-        currentFocusStudentIndex={currentFocusStudentIndex}
-        sortedStudents={sortedStudents}
-        returnToColumn={null}
-        setReturnToColumn={() => {}}
-        setFocusStudent={(s) => {
-          if (!s) onClose();
-          else setFocusNisn(s.nisn);
-        }}
-        setFocusColumn={() => {}}
-        handlePrevFocusStudent={handlePrevFocusStudent}
-        handleNextFocusStudent={handleNextFocusStudent}
-        kelas={kelas}
-        classInfo={{ id: kelas.id, nama: kelas.nama, mataPelajaran: kelas.mataPelajaran }}
-        analyticsData={analyticsData}
-        focusPresensiStats={focusPresensiStats}
-        getStudentTotalStars={(s) => getStudentTotalStarsCount(s?.nilai)}
-        getColScore={(student, col, temp) =>
-          computeColScoreWithTemp(student, col, kelas?.skemaPenilaian || {}, temp)
-        }
-        focusStudentTab={focusStudentTab}
-        setFocusStudentTab={setFocusStudentTab}
-        flatGradeComponents={flatGradeComponents}
-        temporaryScores={temporaryScores}
-        temporaryRemedialScores={temporaryRemedialScores}
-        saveStatus={saveStatus}
-        isLocked={isLocked}
-        handleGradeChange={handleGradeChange}
-        handleGradeBlur={handleGradeBlur}
-        handleRemedialGradeChange={handleRemedialGradeChange}
-        handleRemedialGradeBlur={handleRemedialGradeBlur}
-        handleGradePaste={handleGradePaste}
-        openGradeNoteModal={(student, col) =>
-          setGradeNoteState({
-            isOpen: true,
-            student,
-            col,
-            initialNote: student?.nilai?.[`${col.id}_catatan`] || "",
-          })
-        }
-        handleQuickRemoveStar={(s) => handleQuickStarDelta(s, -1)}
-        handleQuickAddStar={(s) => handleQuickStarDelta(s, 1)}
-        triggerConfirm={triggerConfirm}
-        triggerAlert={triggerAlert}
-        handleApplyPresensi={handleApplyPresensi}
-      />
-
-      {gradeNoteState.isOpen && (
-        <GradeNoteModal
-          key={`${gradeNoteState.student?.nisn}-${gradeNoteState.col?.id}`}
-          isOpen={gradeNoteState.isOpen}
-          onClose={() => setGradeNoteState({ isOpen: false, student: null, col: null, initialNote: "" })}
-          student={gradeNoteState.student}
-          col={gradeNoteState.col}
-          initialNote={gradeNoteState.initialNote}
-          onSave={handleSaveGradeNote}
-        />
-      )}
-    </>
+    </div>
   );
 }
