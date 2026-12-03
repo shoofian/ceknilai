@@ -7906,7 +7906,10 @@ function DetailKelasContent({ params: paramsPromise }) {
                                       readOnly={kelas.archived || isLocked}
                                       onClick={() => handleLockedAction()}
                                       className="form-input grade-cell-input"
-                                      title={student.nilai[`${sub.id}_catatan`] ? `Catatan: ${student.nilai[`${sub.id}_catatan`]} (Klik kanan/dobel-klik untuk edit)` : "Klik kanan atau dobel-klik untuk tambah catatan nilai"}
+                                      title={[
+                                        activeRemedial ? `${activeRemedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Murni ${activeRemedial.nilaiAwal} → Perbaikan ${activeRemedial.nilaiTes}` : null,
+                                        student.nilai[`${sub.id}_catatan`] ? `Catatan: ${student.nilai[`${sub.id}_catatan`]} (Klik kanan/dobel-klik untuk edit)` : "Klik kanan atau dobel-klik untuk tambah catatan nilai",
+                                      ].filter(Boolean).join(" • ")}
                                       style={{
                                         padding: "8px 8px",
                                         fontSize: "0.9rem",
@@ -7936,15 +7939,26 @@ function DetailKelasContent({ params: paramsPromise }) {
                                   {!isRemedialTableMode && !sub.isPresensi && activeRemedial && (
                                     <span
                                       style={{
-                                        fontSize: "0.6rem",
-                                        fontWeight: "700",
-                                        color: activeRemedial.status === "PENGAYAAN" ? "#10b981" : "#8b5cf6",
-                                        lineHeight: 1.1,
-                                        marginTop: "2px",
+                                        position: "absolute",
+                                        bottom: "-7px",
+                                        left: "50%",
+                                        transform: "translateX(-50%)",
+                                        fontSize: "0.56rem",
+                                        fontWeight: "800",
+                                        color: activeRemedial.status === "PENGAYAAN" ? "#10b981" : "#7c3aed",
+                                        backgroundColor: "var(--bg-secondary)",
+                                        border: activeRemedial.status === "PENGAYAAN" ? "1px solid rgba(16, 185, 129, 0.35)" : "1px solid rgba(139, 92, 246, 0.35)",
+                                        padding: "0 4px",
+                                        borderRadius: "999px",
+                                        lineHeight: 1.25,
+                                        whiteSpace: "nowrap",
+                                        pointerEvents: "none",
+                                        zIndex: 2,
+                                        boxShadow: "0 1px 2px rgba(0,0,0,0.06)",
                                       }}
                                       title={`${activeRemedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Murni ${activeRemedial.nilaiAwal} → Perbaikan ${activeRemedial.nilaiTes}`}
                                     >
-                                      {activeRemedial.status === "PENGAYAAN" ? "P" : "R"}: {activeRemedial.nilaiAwal}→{activeRemedial.nilaiAkhir}
+                                      {activeRemedial.status === "PENGAYAAN" ? "P" : "R"}:{activeRemedial.nilaiAwal}→{activeRemedial.nilaiAkhir}
                                     </span>
                                   )}
 
