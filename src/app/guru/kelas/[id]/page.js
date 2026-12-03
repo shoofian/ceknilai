@@ -1071,16 +1071,13 @@ function DetailKelasContent({ params: paramsPromise }) {
     setSelectedKendalaKomponenIds([]);
   };
 
-  const getVisibleProblematicStudents = (mode = laporanKendalaMode) => {
+  const getVisibleProblematicStudents = () => {
     return (analyticsData?.problematicStudents || [])
       .map(s => {
         const filteredIssues = s.issues.filter(issue => activeKendalaKomponenIds.includes(issue.id));
         return { ...s, filteredIssues };
       })
       .filter(s => {
-        if (mode === "ringkas") {
-          return s.filteredIssues.length > 0;
-        }
         if (showStatusNilaiAkhir && s.finalScore < (analyticsData?.kkmVal || 0)) return true;
         return s.filteredIssues.length > 0;
       });
@@ -5825,10 +5822,15 @@ function DetailKelasContent({ params: paramsPromise }) {
                 ))}
               </div>
 
-              {laporanKendalaMode === "detail" && (
+              {laporanKendalaMode === "detail" ? (
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", marginRight: "4px" }}>
                   <input type="checkbox" id="showKehadiranToggle" checked={showKehadiran} onChange={(e) => setShowKehadiran(e.target.checked)} style={{ cursor: "pointer", width: "16px", height: "16px", accentColor: "var(--primary)" }} />
                   <label htmlFor="showKehadiranToggle" style={{ fontSize: "0.85rem", color: "var(--text-secondary)", cursor: "pointer", fontWeight: "600" }}>Kehadiran</label>
+                </div>
+              ) : (
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginRight: "4px" }}>
+                  <input type="checkbox" id="showRingkasStatusToggle" checked={showStatusNilaiAkhir} onChange={(e) => setShowStatusNilaiAkhir(e.target.checked)} style={{ cursor: "pointer", width: "16px", height: "16px", accentColor: "var(--primary)" }} />
+                  <label htmlFor="showRingkasStatusToggle" style={{ fontSize: "0.85rem", color: "var(--text-secondary)", cursor: "pointer", fontWeight: "600", whiteSpace: "nowrap" }}>Status Nilai Akhir</label>
                 </div>
               )}
 
@@ -5865,7 +5867,12 @@ function DetailKelasContent({ params: paramsPromise }) {
                   ? "Semua siswa telah tuntas dan melampaui KKM untuk komponen yang dipilih. 🎉"
                   : laporanKendalaMode === "ringkas"
                     ? visibleStudentsForWa
-                        .map((s, idx) => `${idx + 1}. *${s.nama}* — ${s.filteredIssues.length} nilai bermasalah`)
+                        .map((s, idx) => {
+                          const finalStatusText = showStatusNilaiAkhir
+                            ? ` • _${totalBobot !== 100 ? "Nilai Akhir: Belum Lengkap (Bobot < 100%) ⚠️" : (s.finalScore >= analyticsData?.kkmVal ? "Nilai Akhir: Tuntas KKM ✅" : "Nilai Akhir: Belum Tuntas ❌")}_`
+                            : "";
+                          return `${idx + 1}. *${s.nama}* — ${s.filteredIssues.length} nilai belum tuntas${finalStatusText}`;
+                        })
                         .join('\n')
                     : visibleStudentsForWa.map((s, idx) => {
                         let str = `*${idx + 1}. ${s.nama}*`;
@@ -5961,7 +5968,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                   <p style={{ margin: 0, fontSize: "0.85rem", color: colors.textMuted }}>Guru Pengampu: <strong style={{ color: colors.subTitleGuru }}>{guruProfile?.nama || "-"}</strong> • KKM: <strong style={{ color: colors.subTitleGuru }}>{analyticsData?.kkmVal}</strong></p>
                   {laporanKendalaMode === "ringkas" && (
                     <p style={{ margin: "6px 0 0 0", fontSize: "0.76rem", color: colors.textMuted, fontStyle: "italic" }}>
-                      Format Ringkas: Nama &amp; jumlah nilai bermasalah (kosong, 0, atau di bawah KKM)
+                      Format Ringkas: Nama &amp; jumlah nilai belum tuntas (kosong, 0, atau di bawah KKM)
                     </p>
                   )}
                 </div>
@@ -5989,39 +5996,87 @@ function DetailKelasContent({ params: paramsPromise }) {
                       }}
                     >
                       <span>Nama Siswa ({visibleProblematicStudents.length})</span>
-                      <span>Nilai Bermasalah</span>
+                      <span>{showStatusNilaiAkhir ? "Status & Nilai Belum Tuntas" : "Nilai Belum Tuntas"}</span>
                     </div>
-                    {visibleProblematicStudents.map((s, i) => (
-                      <div
-                        key={s.nisn}
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: "12px",
-                          padding: "11px 16px",
-                          borderBottom: i < visibleProblematicStudents.length - 1 ? `1px solid ${colors.listBorder}` : "none",
-                        }}
-                      >
-                        <span style={{ fontSize: "0.95rem", fontWeight: "700", color: colors.textPrimary }}>
-                          {i + 1}. {s.nama}
-                        </span>
-                        <span
+                    {visibleProblematicStudents.map((s, i) => {
+                      const isIncompleteWeight = totalBobot !== 100;
+                      const isTuntasFinal = s.finalScore >= (analyticsData?.kkmVal || 0);
+                      return (
+                        <div
+                          key={s.nisn}
                           style={{
-                            fontSize: "0.8rem",
-                            fontWeight: "800",
-                            padding: "4px 10px",
-                            borderRadius: "999px",
-                            backgroundColor: colors.kurangBg,
-                            border: `1px solid ${colors.kurangBorder}`,
-                            color: colors.kurangText,
-                            whiteSpace: "nowrap",
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            flexWrap: "wrap",
+                            gap: "8px 12px",
+                            padding: "11px 16px",
+                            borderBottom: i < visibleProblematicStudents.length - 1 ? `1px solid ${colors.listBorder}` : "none",
                           }}
                         >
-                          {s.filteredIssues.length} nilai bermasalah
-                        </span>
-                      </div>
-                    ))}
+                          <span style={{ fontSize: "0.95rem", fontWeight: "700", color: colors.textPrimary }}>
+                            {i + 1}. {s.nama}
+                          </span>
+                          <div style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
+                            {showStatusNilaiAkhir && (
+                              <span
+                                style={{
+                                  fontSize: "0.74rem",
+                                  fontWeight: "800",
+                                  padding: "3px 9px",
+                                  borderRadius: "999px",
+                                  backgroundColor: isIncompleteWeight
+                                    ? colors.kosongBg
+                                    : isTuntasFinal
+                                    ? colors.tuntasBg
+                                    : colors.belumTuntasBg,
+                                  border: `1px solid ${
+                                    isIncompleteWeight
+                                      ? colors.kosongBorder
+                                      : isTuntasFinal
+                                      ? colors.tuntasBorder
+                                      : colors.belumTuntasBorder
+                                  }`,
+                                  color: isIncompleteWeight
+                                    ? colors.kosongText
+                                    : isTuntasFinal
+                                    ? colors.tuntasText
+                                    : colors.belumTuntasText,
+                                  whiteSpace: "nowrap",
+                                }}
+                                title={
+                                  isIncompleteWeight
+                                    ? "Bobot komponen belum 100%"
+                                    : isTuntasFinal
+                                    ? "Status Nilai Akhir: Tuntas KKM"
+                                    : "Status Nilai Akhir: Belum Tuntas KKM"
+                                }
+                              >
+                                {isIncompleteWeight
+                                  ? "⚠️ Bobot < 100%"
+                                  : isTuntasFinal
+                                  ? "✅ Akhir Tuntas"
+                                  : "❌ Akhir < KKM"}
+                              </span>
+                            )}
+                            <span
+                              style={{
+                                fontSize: "0.8rem",
+                                fontWeight: "800",
+                                padding: "4px 10px",
+                                borderRadius: "999px",
+                                backgroundColor: s.filteredIssues.length === 0 ? colors.tuntasBg : colors.kurangBg,
+                                border: `1px solid ${s.filteredIssues.length === 0 ? colors.tuntasBorder : colors.kurangBorder}`,
+                                color: s.filteredIssues.length === 0 ? colors.tuntasText : colors.kurangText,
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {s.filteredIssues.length} nilai belum tuntas
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
