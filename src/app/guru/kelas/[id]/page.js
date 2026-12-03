@@ -5888,14 +5888,17 @@ function DetailKelasContent({ params: paramsPromise }) {
                         return str;
                       }).join('\n\n');
 
+                const introPortalNotice =
+                  `💡 _Siswa dapat mengecek rincian nilainya secara mandiri dan privat di ceknilaimu.vercel.app. Mohon bantuan Bapak/Ibu Wali Kelas untuk mendorong siswa berikut mengecek nilainya secara mandiri._\n✅ _Siswa yang namanya tidak tercantum di bawah ini berarti nilai komponen/tugas dan nilai akhirnya sudah memenuhi KKM._\n\n`;
+
                 const headerText = laporanKendalaMode === "ringkas"
-                  ? `*Laporan Ringkas Kendala Akademik*\nMata Pelajaran: ${kelas.mataPelajaran}\nKelas: ${kelas.nama}\nGuru Pengampu: ${guruProfile?.nama || "-"}\nKKM: ${analyticsData?.kkmVal}\n_(Hitungan mencakup nilai kosong, 0, atau di bawah KKM)_\n\n`
-                  : `*Laporan Kendala Akademik (Otomatis)*\nMata Pelajaran: ${kelas.mataPelajaran}\nKelas: ${kelas.nama}\nGuru Pengampu: ${guruProfile?.nama || "-"}\nKKM: ${analyticsData?.kkmVal}\n\n`;
+                  ? `*Laporan Ringkas Kendala Akademik*\nMata Pelajaran: ${kelas.mataPelajaran}\nKelas: ${kelas.nama}\nGuru Pengampu: ${guruProfile?.nama || "-"}\nKKM: ${analyticsData?.kkmVal}\n_(Hitungan mencakup nilai kosong, 0, atau di bawah KKM)_\n\n${introPortalNotice}`
+                  : `*Laporan Kendala Akademik (Otomatis)*\nMata Pelajaran: ${kelas.mataPelajaran}\nKelas: ${kelas.nama}\nGuru Pengampu: ${guruProfile?.nama || "-"}\nKKM: ${analyticsData?.kkmVal}\n\n${introPortalNotice}`;
 
                 const text =
                   headerText +
                   bodyText +
-                  `\n\n_Mohon bantuan Bapak/Ibu Wali Kelas untuk mengingatkan siswa yang bersangkutan. Terima kasih._\n\n*Siswa dapat mengecek detail nilai masing-masing secara privat melalui: ceknilaimu.vercel.app*`;
+                  `\n\n_Terima kasih atas perhatian dan kerja sama Bapak/Ibu Wali Kelas._`;
                 navigator.clipboard.writeText(text);
                 await alertAsync("Teks laporan berhasil disalin! Silakan paste di WhatsApp Wali Kelas.");
               }} className="btn btn-outline" style={{ fontSize: "0.85rem", padding: "8px 16px" }}>
@@ -5972,6 +5975,31 @@ function DetailKelasContent({ params: paramsPromise }) {
                     </p>
                   )}
                 </div>
+
+                {visibleProblematicStudents.length > 0 && (
+                  <div
+                    style={{
+                      marginBottom: "16px",
+                      padding: "10px 14px",
+                      borderRadius: "8px",
+                      backgroundColor: isDark ? "rgba(56, 189, 248, 0.08)" : "rgba(2, 132, 199, 0.06)",
+                      border: `1px solid ${isDark ? "rgba(56, 189, 248, 0.25)" : "rgba(2, 132, 199, 0.2)"}`,
+                      fontSize: "0.82rem",
+                      color: colors.textSecondary,
+                      lineHeight: 1.45,
+                      textAlign: "center",
+                    }}
+                  >
+                    <div>
+                      💡 Siswa dapat mengecek rincian nilainya secara <strong>mandiri &amp; privat</strong> melalui{" "}
+                      <strong style={{ color: colors.headerTitle }}>ceknilaimu.vercel.app</strong>. Mohon bantuan
+                      Bapak/Ibu Wali Kelas mendorong siswa di bawah ini untuk mengecek nilainya secara mandiri.
+                    </div>
+                    <div style={{ marginTop: "6px", fontSize: "0.78rem", color: colors.tuntasText, fontWeight: "700" }}>
+                      ✅ Siswa yang namanya tidak tercantum di daftar ini berarti nilai komponen/tugas dan nilai akhirnya sudah memenuhi KKM.
+                    </div>
+                  </div>
+                )}
 
                 {visibleProblematicStudents.length === 0 ? (
                   <div style={{ textAlign: "center", padding: "40px 20px" }}>
@@ -6154,8 +6182,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                   </div>
                 )}
                 
-                <div style={{ marginTop: "24px", paddingTop: "16px", borderTop: `1px dashed ${colors.borderDash}`, textAlign: "center", fontSize: "0.75rem", color: colors.textMuted }}>
-                  <p style={{ margin: "0 0 8px 0", color: colors.textSecondary, fontSize: "0.85rem" }}>Siswa dapat mengecek detail nilai masing-masing secara privat melalui: <strong style={{ color: colors.headerTitle }}>ceknilaimu.vercel.app</strong></p>
+                <div style={{ marginTop: "24px", paddingTop: "14px", borderTop: `1px dashed ${colors.borderDash}`, textAlign: "center", fontSize: "0.75rem", color: colors.textMuted }}>
                   Dihasilkan otomatis oleh CekNilai App • {new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                 </div>
               </div>
