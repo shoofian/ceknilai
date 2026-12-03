@@ -465,6 +465,16 @@ a:hover {
   box-shadow: 0 0 0 3.5px rgba(139, 92, 246, 0.28), 0 4px 12px rgba(139, 92, 246, 0.16) !important;
 }
 
+.final-score-cell .hover-lock {
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.final-score-cell:hover .hover-lock {
+  opacity: 0.75;
+  color: var(--primary);
+}
+
 /* Gradebook Density Mode: Small */
 .premium-table.table-density-small {
   min-width: 480px !important;

@@ -7551,9 +7551,19 @@ function DetailKelasContent({ params: paramsPromise }) {
                         </th>
                       )}
  
-                      <th className="col-final" rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "140px", backgroundColor: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('finalScore')}>
-                        <div style={{ display: "flex", flexDirection: "column", gap: "6px", alignItems: "center" }}>
-                          <span>N. AKHIR {sortConfig.key === 'finalScore' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                      <th className="col-final" rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "120px", minWidth: "110px", paddingTop: "8px", paddingBottom: "8px", backgroundColor: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('finalScore')}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "center" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", lineHeight: 1.2 }}>
+                            N. AKHIR {sortConfig.key === 'finalScore' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}
+                            {!kelas.isNilaiAkhirGenerated && (
+                              <span
+                                style={{ fontSize: "0.62rem", opacity: 0.75 }}
+                                title="Nilai akhir masih disembunyikan dari siswa (Privat)"
+                              >
+                                🔒
+                              </span>
+                            )}
+                          </span>
                           <button 
                             onClick={(e) => {
                               e.stopPropagation();
@@ -7562,15 +7572,16 @@ function DetailKelasContent({ params: paramsPromise }) {
                             }}
                             className={`btn ${kelas.isNilaiAkhirGenerated ? "btn-secondary" : "btn-primary"}`}
                             style={{ 
-                              padding: "4px 8px", 
-                              fontSize: "0.65rem",
+                              padding: "3px 8px", 
+                              fontSize: "0.64rem",
                               borderColor: kelas.isNilaiAkhirGenerated ? "var(--border-color)" : "transparent",
                               color: kelas.isNilaiAkhirGenerated ? "var(--text-primary)" : "#fff",
                               width: "100%",
                               whiteSpace: "nowrap"
                             }}
+                            title={kelas.isNilaiAkhirGenerated ? "Klik untuk menyembunyikan Nilai Akhir dari portal siswa" : "Klik untuk menampilkan Nilai Akhir ke portal siswa"}
                           >
-                            {kelas.isNilaiAkhirGenerated ? "🔒 Batalkan" : "🚀 Tampilkan"}
+                            {kelas.isNilaiAkhirGenerated ? "🔒 Sembunyikan" : "🚀 Tampilkan"}
                           </button>
                         </div>
                       </th>
@@ -8045,7 +8056,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                           </td>
                         )}
 
-                        {/* Weighted Final Score (always visible to teacher; labeled Privat if unpublished to students) */}
+                        {/* Weighted Final Score (always visible to teacher; status privat ditandai di header) */}
                         <td 
                           data-label="Nilai Akhir"
                           className="col-final"
@@ -8058,93 +8069,69 @@ function DetailKelasContent({ params: paramsPromise }) {
                           style={{ 
                             textAlign: "center", 
                             fontWeight: "800", 
-                            color: kelas.isNilaiAkhirGenerated ? "var(--primary)" : "var(--text-secondary)", 
+                            color: kelas.isNilaiAkhirGenerated ? "var(--primary)" : "var(--text-primary)", 
                             backgroundColor: "rgba(59,130,246,0.02)", 
-                            padding: "10px 12px",
+                            padding: "6px 8px",
                             cursor: (!kelas.archived && !isLocked) ? "pointer" : "default",
                             position: "relative"
                           }}
                           title={(!kelas.archived && !isLocked) ? "Klik untuk penyesuaian nilai akhir (Katrol Rahasia)" : ""}
                         >
-                          <style>{`
-                            .final-score-cell:hover .hover-lock {
-                              opacity: 0.75 !important;
-                              color: var(--primary) !important;
-                            }
-                          `}</style>
-                          <div>
-                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }} className="final-score-cell">
-                              <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                                {finalScore.toFixed(2)}
-                                {!student.nilai?._katrol && (
-                                  <span style={{ fontSize: "0.68rem", opacity: 0.2, transition: "opacity 0.2s" }} className="hover-lock">🔒</span>
-                                )}
-                              </span>
-                              {!kelas.isNilaiAkhirGenerated && (
-                                <span
-                                  style={{
-                                    fontSize: "0.6rem",
-                                    fontWeight: "700",
-                                    padding: "1px 6px",
-                                    borderRadius: "999px",
-                                    backgroundColor: "rgba(100, 116, 139, 0.14)",
-                                    color: "var(--text-muted)",
-                                    border: "1px solid var(--border-color)",
-                                    whiteSpace: "nowrap"
-                                  }}
-                                  title="Nilai akhir masih disembunyikan dari portal siswa (hanya terlihat oleh guru)"
-                                >
-                                  🔒 Privat
-                                </span>
+                          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }} className="final-score-cell">
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "3px", lineHeight: 1.15 }}>
+                              {finalScore.toFixed(2)}
+                              {!student.nilai?._katrol && !kelas.archived && !isLocked && (
+                                <span style={{ fontSize: "0.64rem" }} className="hover-lock">🔒</span>
                               )}
-                              {(student.nilai?._katrol || student.nilai?._norm) ? (
-                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px" }}>
-                                  {student.nilai?._norm ? (
-                                    <span style={{ 
-                                      fontSize: "0.62rem", 
-                                      backgroundColor: "rgba(139, 92, 246, 0.15)", 
-                                      color: "#a78bfa", 
-                                      border: "1px solid rgba(139, 92, 246, 0.3)", 
-                                      padding: "0 4px", 
-                                      borderRadius: "3px",
-                                      fontWeight: "700" 
-                                    }} title="Penyesuaian Normalisasi Kelas Aktif">
-                                      📐 {Number(student.nilai._norm) > 0 ? `+${student.nilai._norm}` : student.nilai._norm}
-                                    </span>
-                                  ) : null}
-                                  {student.nilai?._katrol ? (
-                                    <span style={{ 
-                                      fontSize: "0.62rem", 
-                                      backgroundColor: "rgba(16, 185, 129, 0.15)", 
-                                      color: "#34d399", 
-                                      border: "1px solid rgba(16, 185, 129, 0.25)", 
-                                      padding: "0 4px", 
-                                      borderRadius: "3px",
-                                      fontWeight: "700" 
-                                    }} title="Nilai Katrol Rahasia Aktif">
-                                      🔒 {Number(student.nilai._katrol) > 0 ? `+${student.nilai._katrol}` : student.nilai._katrol}
-                                    </span>
-                                  ) : null}
-                                  {!isSelesai && (
-                                    <span style={{ 
-                                      fontSize: "0.58rem", 
-                                      color: "#f59e0b", 
-                                      backgroundColor: "rgba(245, 158, 11, 0.12)", 
-                                      border: "1px solid rgba(245, 158, 11, 0.3)", 
-                                      padding: "0 4px", 
-                                      borderRadius: "3px", 
-                                      fontWeight: "700",
-                                      whiteSpace: "nowrap"
-                                    }} title="Perhatian: Komponen nilai belum lengkap, tetapi penyesuaian nilai akhir sudah aktif. Nilai baru yang diisi akan menambah nilai akhir di atas penyesuaian ini.">
-                                      ⚠️ Komponen Belum Lengkap
-                                    </span>
-                                  )}
-                                </div>
-                              ) : null}
-                            </div>
-                            {!isSelesai && kelas.kolomNilai.length > 0 && (
-                              <div style={{ fontSize: "0.62rem", color: "var(--text-secondary)", fontWeight: "600", marginTop: "2px", opacity: 0.8 }} title="Nilai kumulatif terisi">
-                                Aktual ({jumlahAspekTerisi}/{kelas.kolomNilai.length})
+                            </span>
+
+                            {(student.nilai?._norm || student.nilai?._katrol || (!isSelesai && kelas.kolomNilai.length > 0)) && (
+                              <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: "3px" }}>
+                                {student.nilai?._norm ? (
+                                  <span style={{ 
+                                    fontSize: "0.6rem", 
+                                    backgroundColor: "rgba(139, 92, 246, 0.14)", 
+                                    color: "#7c3aed", 
+                                    border: "1px solid rgba(139, 92, 246, 0.28)", 
+                                    padding: "0 4px", 
+                                    borderRadius: "4px",
+                                    fontWeight: "700",
+                                    whiteSpace: "nowrap"
+                                  }} title="Penyesuaian Normalisasi Kelas Aktif">
+                                    📐{Number(student.nilai._norm) > 0 ? `+${student.nilai._norm}` : student.nilai._norm}
+                                  </span>
+                                ) : null}
+                                {student.nilai?._katrol ? (
+                                  <span style={{ 
+                                    fontSize: "0.6rem", 
+                                    backgroundColor: "rgba(16, 185, 129, 0.14)", 
+                                    color: "#059669", 
+                                    border: "1px solid rgba(16, 185, 129, 0.28)", 
+                                    padding: "0 4px", 
+                                    borderRadius: "4px",
+                                    fontWeight: "700",
+                                    whiteSpace: "nowrap"
+                                  }} title="Nilai Katrol Rahasia Aktif">
+                                    🔒{Number(student.nilai._katrol) > 0 ? `+${student.nilai._katrol}` : student.nilai._katrol}
+                                  </span>
+                                ) : null}
+                                {!isSelesai && kelas.kolomNilai.length > 0 && (
+                                  <span style={{ 
+                                    fontSize: "0.59rem", 
+                                    color: (student.nilai?._katrol || student.nilai?._norm) ? "#d97706" : "var(--text-muted)", 
+                                    backgroundColor: (student.nilai?._katrol || student.nilai?._norm) ? "rgba(245, 158, 11, 0.12)" : "transparent", 
+                                    border: (student.nilai?._katrol || student.nilai?._norm) ? "1px solid rgba(245, 158, 11, 0.28)" : "none", 
+                                    padding: (student.nilai?._katrol || student.nilai?._norm) ? "0 4px" : "0 2px", 
+                                    borderRadius: "4px", 
+                                    fontWeight: "700",
+                                    whiteSpace: "nowrap"
+                                  }} title={(student.nilai?._katrol || student.nilai?._norm)
+                                    ? `Komponen baru terisi ${jumlahAspekTerisi} dari ${kelas.kolomNilai.length}. Nilai baru yang diisi nanti akan menambah di atas penyesuaian ini.`
+                                    : `Nilai kumulatif terisi: ${jumlahAspekTerisi} dari ${kelas.kolomNilai.length} komponen`
+                                  }>
+                                    {(student.nilai?._katrol || student.nilai?._norm) ? `⚠️ ${jumlahAspekTerisi}/${kelas.kolomNilai.length}` : `${jumlahAspekTerisi}/${kelas.kolomNilai.length}`}
+                                  </span>
+                                )}
                               </div>
                             )}
                           </div>
