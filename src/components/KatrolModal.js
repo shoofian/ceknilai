@@ -25,16 +25,16 @@ export default function KatrolModal({
 
   return (
     <div style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: "12px" }}>
-      <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "480px", display: "flex", flexDirection: "column", padding: 0, maxHeight: "90vh", overflow: "hidden" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid var(--border-color)", padding: "20px 24px" }}>
-          <div>
-            <h3 style={{ fontSize: "1.2rem", fontWeight: "800", margin: 0 }}>🔒 Katrol / Penyesuaian Nilai</h3>
-            <p style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: "4px" }}>Set nilai tambahan khusus secara rahasia.</p>
+      <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "480px", display: "flex", flexDirection: "column", padding: 0, maxHeight: "90dvh", overflow: "hidden" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", borderBottom: "1px solid var(--border-color)", padding: "clamp(12px, 3vw, 18px) clamp(14px, 4vw, 22px)", flexShrink: 0 }}>
+          <div style={{ minWidth: 0 }}>
+            <h3 style={{ fontSize: "clamp(1rem, 3.6vw, 1.18rem)", fontWeight: "800", margin: 0 }}>🔒 Katrol / Penyesuaian Nilai</h3>
+            <p style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginTop: "4px", marginBottom: 0 }}>Set nilai tambahan khusus secara rahasia.</p>
           </div>
-          <button onClick={onClose} style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "1.2rem", cursor: "pointer", lineHeight: 1, padding: "4px" }}>✕</button>
+          <button onClick={onClose} aria-label="Tutup" style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "8px", width: "32px", height: "32px", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: "1rem", cursor: "pointer", flexShrink: 0 }}>✕</button>
         </div>
 
-        <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px", overflowY: "auto" }}>
+        <div style={{ flex: 1, minHeight: 0, padding: "clamp(12px, 3.2vw, 18px) clamp(14px, 4vw, 22px)", display: "flex", flexDirection: "column", gap: "14px", overflowY: "auto" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: "4px", backgroundColor: "var(--bg-secondary)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border-color)" }}>
             <span style={{ fontSize: "0.85rem", fontWeight: "700" }}>{katrolSiswa.nama}</span>
             <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>NISN: {katrolSiswa.nisn}</span>
@@ -130,7 +130,7 @@ export default function KatrolModal({
             )}
           </div>
 
-          <div style={{ display: "flex", gap: "8px", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--border-color)", paddingTop: "12px", marginTop: "4px" }}>
+          <div style={{ display: "flex", gap: "8px", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", borderTop: "1px solid var(--border-color)", paddingTop: "12px", marginTop: "4px" }}>
             <div>
               {(katrolSiswa.nilai?._katrol !== undefined && katrolSiswa.nilai?._katrol !== null && katrolSiswa.nilai?._katrol !== "" && Number(katrolSiswa.nilai?._katrol) !== 0) && (
                 <button

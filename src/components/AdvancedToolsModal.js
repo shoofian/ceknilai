@@ -1542,7 +1542,7 @@ const backdropStyle = {
 const containerStyle = {
   width: "100%",
   maxWidth: "680px",
-  maxHeight: "90vh",
+  maxHeight: "90dvh",
   display: "flex",
   flexDirection: "column",
   padding: 0,
@@ -1554,7 +1554,7 @@ const containerStyle = {
 };
 
 const headerStyle = {
-  padding: "16px 22px",
+  padding: "clamp(12px, 3vw, 16px) clamp(14px, 3.5vw, 22px)",
   borderBottom: "1px solid var(--border-color, #e2e8f0)",
   display: "flex",
   justifyContent: "space-between",
@@ -1580,8 +1580,9 @@ const closeBtnStyle = {
 
 const bodyStyle = {
   flex: 1,
+  minHeight: 0,
   overflowY: "auto",
-  padding: "16px 22px",
+  padding: "clamp(12px, 3vw, 16px) clamp(14px, 3.5vw, 22px)",
   backgroundColor: "var(--bg-primary, #f8fafc)",
 };
 

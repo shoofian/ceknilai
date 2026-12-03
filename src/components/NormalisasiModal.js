@@ -138,10 +138,10 @@ export default function NormalisasiModal({
 
   return (
     <div style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: "12px" }}>
-      <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "620px", display: "flex", flexDirection: "column", padding: 0, maxHeight: "90vh", overflow: "hidden" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid var(--border-color)", padding: "20px 24px" }}>
-          <div>
-            <h3 style={{ fontSize: "1.2rem", fontWeight: "800", margin: 0, display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+      <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "620px", display: "flex", flexDirection: "column", padding: 0, maxHeight: "90dvh", overflow: "hidden" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", borderBottom: "1px solid var(--border-color)", padding: "clamp(12px, 3vw, 18px) clamp(14px, 4vw, 22px)", flexShrink: 0 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h3 style={{ fontSize: "clamp(1rem, 3.6vw, 1.18rem)", fontWeight: "800", margin: 0, display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
               <span>📐 Normalisasi Nilai Akhir</span>
               {classMaxCap < 100 ? (
                 <span style={{ fontSize: "0.7rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(59,130,246,0.12)", color: "#3b82f6", border: "1px solid rgba(59,130,246,0.25)" }}>
@@ -153,14 +153,14 @@ export default function NormalisasiModal({
                 </span>
               )}
             </h3>
-            <p style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: "4px" }}>
-              Sesuaikan rentang dan distribusi nilai siswa tanpa mengubah nilai komponen fisik. Hasil akhir mengikuti batas kelas maksimal {classMaxCap}.
+            <p style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginTop: "4px", marginBottom: 0, lineHeight: 1.4 }}>
+              Sesuaikan rentang dan distribusi nilai siswa tanpa mengubah nilai komponen fisik (batas maksimal {classMaxCap}).
             </p>
           </div>
-          <button onClick={onClose} style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "1.2rem", cursor: "pointer", lineHeight: 1, padding: "4px" }}>✕</button>
+          <button onClick={onClose} aria-label="Tutup" style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "8px", width: "32px", height: "32px", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: "1rem", cursor: "pointer", flexShrink: 0 }}>✕</button>
         </div>
 
-        <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px", overflowY: "auto" }}>
+        <div style={{ flex: 1, minHeight: 0, padding: "clamp(12px, 3.2vw, 18px) clamp(14px, 4vw, 22px)", display: "flex", flexDirection: "column", gap: "14px", overflowY: "auto" }}>
           {/* Active Normalization Status Banner */}
           {isNormCurrentlyActive && (
             <div
@@ -242,19 +242,59 @@ export default function NormalisasiModal({
           })()}
 
           {/* Method Selector */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             <label style={{ fontSize: "0.82rem", fontWeight: "700" }}>Pilih Metode Normalisasi:</label>
-            <select
-              className="form-input"
-              value={normMethod}
-              onChange={(e) => setNormMethod(e.target.value)}
-              style={{ padding: "8px 12px", fontSize: "0.85rem" }}
+            <div
+              className="norm-method-grid"
+              role="radiogroup"
+              aria-label="Metode Normalisasi"
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                gap: "8px",
+              }}
             >
-              <option value="linear">➕ Geser Linear (Tambah/Kurang Poin Tetap ke Semua Siswa)</option>
-              <option value="minmax">📊 Skala Min-Max (Seragamkan ke Rentang Target, misal 60–100)</option>
-              <option value="scalemax">🎯 Skala ke Max (Siswa Tertinggi Menjadi Target, misal 100)</option>
-              <option value="rescale">🔄 Pemetaan Skala Baru (Konversi 0–100 ke Rentang Kustom, misal 25–95)</option>
-            </select>
+              {[
+                { id: "linear", icon: "➕", title: "Geser Linear", desc: "Tambah/kurang poin tetap ke semua siswa" },
+                { id: "minmax", icon: "📊", title: "Skala Min-Max", desc: "Seragamkan sebaran ke rentang target" },
+                { id: "scalemax", icon: "🎯", title: "Skala ke Max", desc: "Nilai tertinggi kelas jadi target" },
+                { id: "rescale", icon: "🔄", title: "Pemetaan 0–100", desc: "Konversi skala 0–100 ke rentang baru" },
+              ].map((m) => {
+                const active = normMethod === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setNormMethod(m.id)}
+                    style={{
+                      textAlign: "left",
+                      padding: "9px 11px",
+                      borderRadius: "10px",
+                      border: active ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
+                      backgroundColor: active ? "rgba(59, 130, 246, 0.09)" : "var(--bg-secondary)",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: "8px",
+                      transition: "all 0.15s ease",
+                      minWidth: 0,
+                    }}
+                  >
+                    <span style={{ fontSize: "1rem", lineHeight: 1.2, flexShrink: 0 }}>{m.icon}</span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: "0.8rem", fontWeight: "800", color: active ? "var(--primary)" : "var(--text-primary)", lineHeight: 1.25 }}>
+                        {m.title}
+                      </div>
+                      <div style={{ fontSize: "0.69rem", color: "var(--text-secondary)", marginTop: "2px", lineHeight: 1.3 }}>
+                        {m.desc}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Method Parameters */}
@@ -617,8 +657,8 @@ export default function NormalisasiModal({
                   </div>
                 )}
 
-                <div style={{ maxHeight: "220px", overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "8px" }}>
-                  <table style={{ width: "100%", fontSize: "0.78rem", borderCollapse: "collapse" }}>
+                <div style={{ maxHeight: "220px", overflowY: "auto", overflowX: "auto", border: "1px solid var(--border-color)", borderRadius: "8px" }}>
+                  <table style={{ width: "100%", fontSize: "0.76rem", borderCollapse: "collapse", minWidth: "420px" }}>
                     <thead>
                       <tr style={{ backgroundColor: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)", textAlign: "left" }}>
                         <th style={{ padding: "8px 10px" }}>Siswa</th>
@@ -680,7 +720,7 @@ export default function NormalisasiModal({
                 </div>
 
                 {/* Action buttons */}
-                <div style={{ display: "flex", gap: "8px", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--border-color)", paddingTop: "12px", marginTop: "6px" }}>
+                <div style={{ display: "flex", gap: "8px", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", borderTop: "1px solid var(--border-color)", paddingTop: "12px", marginTop: "6px" }}>
                   <button
                     onClick={async () => {
                       if (handleLockedAction()) return;
@@ -725,7 +765,7 @@ export default function NormalisasiModal({
                     🗑️ Reset Normalisasi
                   </button>
 
-                  <div style={{ display: "flex", gap: "8px" }}>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginLeft: "auto" }}>
                     <button
                       onClick={onClose}
                       className="btn btn-secondary"

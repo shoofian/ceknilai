@@ -406,7 +406,7 @@ const containerStyle = {
   borderRadius: "16px",
   width: "100%",
   maxWidth: "920px",
-  maxHeight: "90vh",
+  maxHeight: "90dvh",
   display: "flex",
   flexDirection: "column",
   boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
@@ -415,41 +415,55 @@ const containerStyle = {
 };
 
 const headerStyle = {
-  padding: "18px 24px",
+  padding: "clamp(12px, 3vw, 18px) clamp(14px, 4vw, 24px)",
   borderBottom: "1px solid var(--border-color, #e2e8f0)",
   display: "flex",
   justifyContent: "space-between",
-  alignItems: "center"
+  alignItems: "center",
+  gap: "10px",
+  flexShrink: 0
 };
 
 const closeBtnStyle = {
-  background: "none",
-  border: "none",
-  fontSize: "1.4rem",
+  background: "var(--bg-tertiary, #f1f5f9)",
+  border: "1px solid var(--border-color, #e2e8f0)",
+  borderRadius: "8px",
+  width: "32px",
+  height: "32px",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  fontSize: "1rem",
   cursor: "pointer",
-  color: "var(--text-secondary)"
+  color: "var(--text-secondary)",
+  flexShrink: 0
 };
 
 const controlsBarStyle = {
-  padding: "12px 24px",
+  padding: "10px clamp(14px, 4vw, 24px)",
   backgroundColor: "var(--bg-secondary, #f8fafc)",
   borderBottom: "1px solid var(--border-color, #e2e8f0)",
   display: "flex",
-  gap: "20px",
+  gap: "10px 20px",
   flexWrap: "wrap",
-  alignItems: "center"
+  alignItems: "center",
+  flexShrink: 0
 };
 
 const controlItemStyle = {
   display: "flex",
   alignItems: "center",
-  gap: "8px"
+  flexWrap: "wrap",
+  gap: "6px 8px",
+  maxWidth: "100%",
+  flex: "1 1 260px"
 };
 
 const labelStyle = {
   fontSize: "0.82rem",
   fontWeight: "600",
-  color: "var(--text-primary)"
+  color: "var(--text-primary)",
+  whiteSpace: "nowrap"
 };
 
 const selectStyle = {
@@ -458,24 +472,30 @@ const selectStyle = {
   border: "1px solid var(--border-color, #cbd5e1)",
   backgroundColor: "var(--bg-primary, #fff)",
   color: "var(--text-primary)",
-  fontSize: "0.85rem"
+  fontSize: "0.82rem",
+  maxWidth: "100%",
+  minWidth: 0,
+  flex: "1 1 180px"
 };
 
 const tabContainerStyle = {
   display: "flex",
   borderBottom: "1px solid var(--border-color, #e2e8f0)",
-  padding: "0 24px",
-  backgroundColor: "var(--bg-primary)"
+  padding: "0 clamp(10px, 3vw, 24px)",
+  backgroundColor: "var(--bg-primary)",
+  overflowX: "auto",
+  flexShrink: 0
 };
 
 const tabButtonStyle = (active, color) => ({
-  padding: "12px 18px",
+  padding: "10px 12px",
   border: "none",
   background: "none",
   borderBottom: active ? `3px solid ${color}` : "3px solid transparent",
   color: active ? color : "var(--text-secondary)",
   fontWeight: active ? "700" : "500",
-  fontSize: "0.9rem",
+  fontSize: "0.82rem",
+  whiteSpace: "nowrap",
   cursor: "pointer",
   transition: "all 0.2s"
 });

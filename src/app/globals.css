@@ -359,6 +359,13 @@ a:hover {
   transform: translateY(-2px);
 }
 
+div[style*="position: fixed"] > .glass-card:hover,
+.modal-backdrop > .glass-card:hover,
+.modal-overlay > .glass-card:hover {
+  transform: none;
+  box-shadow: var(--shadow-lg);
+}
+
 /* Premium Main Layout */
 .app-container {
   display: flex;
@@ -2353,6 +2360,7 @@ html.dark[data-theme="bw"] .btn-theme-gradient {
 @media (max-width: 768px) {
   /* Overlay containers */
   .modal-overlay,
+  .modal-backdrop,
   div[style*="position: fixed"][style*="background-color: rgba(0, 0, 0, 0"],
   div[style*="position: fixed"][style*="background-color: rgba(15, 23, 42"] {
     align-items: flex-end !important;
@@ -2362,20 +2370,44 @@ html.dark[data-theme="bw"] .btn-theme-gradient {
   /* The Modal Content */
   .modal-overlay > .glass-card,
   .modal-overlay > div,
+  .modal-backdrop > .glass-card,
   div[style*="position: fixed"][style*="background-color: rgba"] > .glass-card,
   div[style*="position: fixed"][style*="background-color: rgba"] > div[style*="max-width"],
   div[style*="position: fixed"][style*="background-color: rgba"] > div[style*="width: 100%"] {
     width: 100% !important;
     max-width: 100% !important;
-    max-height: 85vh !important;
+    max-height: 90dvh !important;
     border-radius: 20px 20px 0 0 !important;
     border-bottom: none !important;
     border-left: none !important;
     border-right: none !important;
     margin: 0 !important;
-    animation: slideUpBottomSheet 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+    animation: slideUpBottomSheet 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
     overflow-y: auto !important;
-    padding-bottom: calc(40px + env(safe-area-inset-bottom, 16px)) !important;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* Flex-column modals that pin header/footer and scroll inner body cleanly */
+  .modal-backdrop > .glass-card,
+  div[style*="position: fixed"][style*="background-color: rgba"] > .glass-card[style*="overflow: hidden"],
+  div[style*="position: fixed"][style*="background-color: rgba"] > div[style*="overflow: hidden"][style*="flex-direction: column"] {
+    overflow: hidden !important;
+    overflow-y: hidden !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+  }
+
+  div[style*="position: fixed"][style*="background-color: rgba"] > div[style*="overflow: hidden"] > div[style*="overflow-y: auto"] {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .norm-method-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .modal-backdrop select,
+  div[style*="position: fixed"][style*="background-color: rgba"] select {
+    max-width: 100%;
+    text-overflow: ellipsis;
   }
   
   /* Exclude things that are not bottom sheets */
