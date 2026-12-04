@@ -48,6 +48,7 @@ export default function NormalisasiModal({
   const [resetExistingKatrol, setResetExistingKatrol] = useState(false);
   const [isSavingNorm, setIsSavingNorm] = useState(false);
   const [isUpdatingMaxCap, setIsUpdatingMaxCap] = useState(false);
+  const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
 
   const classMaxCap = Number(kelas?.skemaPenilaian?.maxCap) || 100;
 
@@ -136,9 +137,20 @@ export default function NormalisasiModal({
     }
   };
 
+  const draftNormConfig = buildNormConfigPayload({
+    method: normMethod,
+    linearPoin: normLinearPoin,
+    minTarget: normMinTarget,
+    maxTarget: normMaxTarget,
+    maxOnlyTarget: normMaxOnlyTarget,
+    rescaleMin: normRescaleMin,
+    rescaleMax: normRescaleMax,
+    bonusMode,
+  });
+
   return (
     <div style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: "12px" }}>
-      <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "620px", display: "flex", flexDirection: "column", padding: 0, maxHeight: "90dvh", overflow: "hidden" }}>
+      <div className="glass-card norm-modal-card animate-fade-in" style={{ width: "100%", maxWidth: "760px", display: "flex", flexDirection: "column", padding: 0, maxHeight: "90dvh", overflow: "hidden" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", borderBottom: "1px solid var(--border-color)", padding: "clamp(12px, 3vw, 18px) clamp(14px, 4vw, 22px)", flexShrink: 0 }}>
           <div style={{ minWidth: 0, flex: 1 }}>
             <h3 style={{ fontSize: "clamp(1rem, 3.6vw, 1.18rem)", fontWeight: "800", margin: 0, display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
@@ -160,9 +172,50 @@ export default function NormalisasiModal({
           <button onClick={onClose} aria-label="Tutup" style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "8px", width: "32px", height: "32px", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: "1rem", cursor: "pointer", flexShrink: 0 }}>✕</button>
         </div>
 
-        <div style={{ flex: 1, minHeight: 0, padding: "clamp(12px, 3.2vw, 18px) clamp(14px, 4vw, 22px)", display: "flex", flexDirection: "column", gap: "14px", overflowY: "auto" }}>
-          {/* Active Normalization Status Banner */}
-          {isNormCurrentlyActive && (
+        <div style={{ flex: 1, minHeight: 0, padding: "clamp(12px, 3.2vw, 18px) clamp(14px, 4vw, 22px)", display: "flex", flexDirection: "column", gap: "14px", overflowY: isPreviewExpanded ? "hidden" : "auto" }}>
+          {isPreviewExpanded ? (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+                flexWrap: "wrap",
+                padding: "8px 12px",
+                borderRadius: "8px",
+                backgroundColor: "rgba(59, 130, 246, 0.08)",
+                border: "1px solid rgba(59, 130, 246, 0.25)",
+                flexShrink: 0,
+              }}
+            >
+              <div style={{ fontSize: "0.78rem", color: "var(--text-primary)", fontWeight: "700", minWidth: 0 }}>
+                📐{" "}
+                {draftNormConfig
+                  ? formatNormConfigSummary(draftNormConfig)
+                  : "Rumus belum lengkap"}
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPreviewExpanded(false)}
+                style={{
+                  padding: "4px 10px",
+                  borderRadius: "7px",
+                  border: "1px solid var(--primary)",
+                  backgroundColor: "var(--bg-primary)",
+                  color: "var(--primary)",
+                  fontSize: "0.74rem",
+                  fontWeight: "700",
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                ✏️ Ubah Metode &amp; Rumus
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Active Normalization Status Banner */}
+              {isNormCurrentlyActive && (
             <div
               style={{
                 backgroundColor: "rgba(139, 92, 246, 0.1)",
@@ -577,6 +630,8 @@ export default function NormalisasiModal({
               </div>
             </div>
           )}
+            </>
+          )}
 
           {/* Calculation & Live Preview Table */}
           {siswaList.length > 0 && (() => {
@@ -596,20 +651,40 @@ export default function NormalisasiModal({
             const maxCap = Number(kelas?.skemaPenilaian?.maxCap) || 100;
 
             return (
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", fontSize: "0.78rem", backgroundColor: "var(--bg-tertiary)", padding: "8px 12px", borderRadius: "6px" }}>
-                  <span>
-                    Rata-rata Akhir: <strong>{avgCurrent}</strong>
-                    {isParamReady ? (
-                      <> ➔ <strong style={{ color: "var(--primary)" }}>{avgPredictedFinal}</strong></>
-                    ) : (
-                      <span style={{ color: "var(--text-muted)", marginLeft: "6px" }}>(Masukkan target untuk simulasi)</span>
-                    )}
-                  </span>
-                  <span>
-                    {effectiveBonusMode === "include" && hasAnyBonusStars ? "Rentang Dasar (Murni+⭐)" : "Rentang Murni"}:{" "}
-                    <strong>{minBase} – {maxBase}</strong>
-                  </span>
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px", ...(isPreviewExpanded ? { flex: 1, minHeight: 0 } : {}) }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", fontSize: "0.78rem", backgroundColor: "var(--bg-tertiary)", padding: "8px 12px", borderRadius: "8px", flexShrink: 0 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 12px" }}>
+                    <span>
+                      Rata-rata: <strong>{avgCurrent}</strong>
+                      {isParamReady ? (
+                        <> ➔ <strong style={{ color: "var(--primary)" }}>{avgPredictedFinal}</strong></>
+                      ) : (
+                        <span style={{ color: "var(--text-muted)", marginLeft: "6px" }}>(Isi parameter untuk simulasi)</span>
+                      )}
+                    </span>
+                    <span style={{ color: "var(--text-secondary)" }}>
+                      {effectiveBonusMode === "include" && hasAnyBonusStars ? "Dasar (Murni+⭐)" : "Murni"}:{" "}
+                      <strong style={{ color: "var(--text-primary)" }}>{minBase}–{maxBase}</strong>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsPreviewExpanded((prev) => !prev)}
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: "7px",
+                      border: "1px solid var(--border-color)",
+                      backgroundColor: isPreviewExpanded ? "var(--primary)" : "var(--bg-primary)",
+                      color: isPreviewExpanded ? "#ffffff" : "var(--primary)",
+                      fontSize: "0.73rem",
+                      fontWeight: "700",
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                    }}
+                    title={isPreviewExpanded ? "Kecilkan tabel perkiraan dan tampilkan pengaturan rumus" : "Perluas tabel perkiraan nilai agar muat lebih banyak siswa"}
+                  >
+                    {isPreviewExpanded ? "⤡ Perkecil Tabel" : "⤢ Perluas Perkiraan"}
+                  </button>
                 </div>
 
                 {clippedCount > 0 && (
@@ -657,11 +732,22 @@ export default function NormalisasiModal({
                   </div>
                 )}
 
-                <div style={{ maxHeight: "220px", overflowY: "auto", overflowX: "auto", border: "1px solid var(--border-color)", borderRadius: "8px" }}>
-                  <table style={{ width: "100%", fontSize: "0.76rem", borderCollapse: "collapse", minWidth: "420px" }}>
-                    <thead>
+                <div
+                  className={`norm-preview-scroll ${isPreviewExpanded ? "norm-preview-expanded" : ""}`}
+                  style={{
+                    ...(isPreviewExpanded
+                      ? { flex: 1, minHeight: 0, maxHeight: "none" }
+                      : { maxHeight: "320px" }),
+                    overflowY: "auto",
+                    overflowX: "auto",
+                    border: "1px solid var(--border-color)",
+                    borderRadius: "8px",
+                  }}
+                >
+                  <table style={{ width: "100%", fontSize: "0.76rem", borderCollapse: "collapse", minWidth: "430px" }}>
+                    <thead style={{ position: "sticky", top: 0, zIndex: 3, backgroundColor: "var(--bg-tertiary)" }}>
                       <tr style={{ backgroundColor: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)", textAlign: "left" }}>
-                        <th style={{ padding: "8px 10px" }}>Siswa</th>
+                        <th style={{ padding: "8px 10px", position: "sticky", left: 0, zIndex: 4, backgroundColor: "var(--bg-tertiary)", borderRight: "1px solid var(--border-color)", minWidth: "130px" }}>Siswa</th>
                         <th style={{ padding: "8px 8px", textAlign: "center" }}>
                           {hasAnyBonusStars ? "Murni (+⭐)" : "Murni"}
                         </th>
@@ -676,7 +762,7 @@ export default function NormalisasiModal({
                         .sort((a, b) => (a.nama || "").localeCompare(b.nama || ""))
                         .map(s => (
                           <tr key={s.nisn} style={{ borderBottom: "1px solid var(--border-color)" }}>
-                            <td style={{ padding: "6px 10px", fontWeight: "600" }}>{s.nama}</td>
+                            <td style={{ padding: "7px 10px", fontWeight: "600", position: "sticky", left: 0, zIndex: 1, backgroundColor: "var(--bg-primary)", borderRight: "1px solid var(--border-color)" }}>{s.nama}</td>
                             <td style={{ padding: "6px 8px", textAlign: "center", color: "var(--text-muted)" }}>
                               <span>{s.totalMurni}</span>
                               {s.totalPoinBonus > 0 && (
@@ -718,170 +804,184 @@ export default function NormalisasiModal({
                     </tbody>
                   </table>
                 </div>
-
-                {/* Action buttons */}
-                <div style={{ display: "flex", gap: "8px", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", borderTop: "1px solid var(--border-color)", paddingTop: "12px", marginTop: "6px" }}>
-                  <button
-                    onClick={async () => {
-                      if (handleLockedAction()) return;
-                      triggerConfirm("⚠️ Apakah Anda yakin ingin MERESET semua penyesuaian Normalisasi kelas ini? (Nilai Katrol Rahasia individual 🔒 tetap dipertahankan)", async () => {
-                        setIsSavingNorm(true);
-                        try {
-                          const normStudentsUpdates = (kelas.siswa || [])
-                            .filter(s => s.nilai?._norm !== undefined && s.nilai?._norm !== null && Number(s.nilai._norm) !== 0)
-                            .map(s => ({ nisn: s.nisn, nilai: { _norm: null } }));
-
-                          if (normStudentsUpdates.length > 0) {
-                            const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
-                              method: "PATCH",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ updates: normStudentsUpdates }),
-                            });
-                            if (!res.ok) throw new Error("Gagal mereset normalisasi");
-                          }
-
-                          const nextSkema = { ...(kelas?.skemaPenilaian || {}) };
-                          delete nextSkema.normConfig;
-                          const resSkema = await fetch(`/api/kelas/${classId}`, {
-                            method: "PATCH",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ skemaPenilaian: nextSkema }),
-                          });
-                          if (!resSkema.ok) throw new Error("Gagal mereset konfigurasi normalisasi");
-
-                          onClose();
-                          fetchClassDetail();
-                        } catch {
-                          triggerAlert("Gagal mereset normalisasi.", null, { title: "Gagal", isDanger: true });
-                        } finally {
-                          setIsSavingNorm(false);
-                        }
-                      }, { confirmText: "Ya, Reset Normalisasi", isDanger: true });
-                    }}
-                    className="btn btn-secondary"
-                    style={{ padding: "6px 12px", fontSize: "0.78rem", color: "var(--danger)", borderColor: "rgba(239, 68, 68, 0.2)" }}
-                    disabled={isSavingNorm}
-                  >
-                    🗑️ Reset Normalisasi
-                  </button>
-
-                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginLeft: "auto" }}>
-                    <button
-                      onClick={onClose}
-                      className="btn btn-secondary"
-                      style={{ padding: "6px 14px", fontSize: "0.82rem" }}
-                      disabled={isSavingNorm}
-                    >
-                      Batal
-                    </button>
-                    <button
-                      onClick={async () => {
-                        if (!isParamReady || handleLockedAction()) return;
-
-                        const incompleteCount = (kelas.siswa || []).filter(student => {
-                          let count = 0;
-                          kelas.kolomNilai.forEach(col => {
-                            const { isAllFilled } = getColScore(student, col, null);
-                            if (isAllFilled) count++;
-                          });
-                          return count < (kelas.kolomNilai?.length || 0);
-                        }).length;
-
-                        const applyAction = async () => {
-                          setIsSavingNorm(true);
-                          try {
-                            const updates = computedPreview
-                              .map(s => {
-                                const nextNorm = s.newDelta === 0 ? null : s.newDelta;
-                                const prevNorm = s.normLama === 0 ? null : s.normLama;
-                                const nilaiPatch = {};
-                                if (nextNorm !== prevNorm) {
-                                  nilaiPatch._norm = nextNorm;
-                                }
-                                if (resetExistingKatrol && s.katrolLama !== 0) {
-                                  nilaiPatch._katrol = null;
-                                }
-                                if (Object.keys(nilaiPatch).length === 0) return null;
-                                return {
-                                  nisn: s.nisn,
-                                  nilai: nilaiPatch
-                                };
-                              })
-                              .filter(Boolean);
-
-                            if (updates.length > 0) {
-                              const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
-                                method: "PATCH",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ updates }),
-                              });
-                              if (!res.ok) {
-                                await alertAsync("Gagal menerapkan normalisasi.");
-                                return;
-                              }
-                            }
-
-                            const nextNormConfig = buildNormConfigPayload({
-                              method: normMethod,
-                              linearPoin: normLinearPoin,
-                              minTarget: normMinTarget,
-                              maxTarget: normMaxTarget,
-                              maxOnlyTarget: normMaxOnlyTarget,
-                              rescaleMin: normRescaleMin,
-                              rescaleMax: normRescaleMax,
-                              bonusMode,
-                            });
-                            const resSkema = await fetch(`/api/kelas/${classId}`, {
-                              method: "PATCH",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({
-                                skemaPenilaian: {
-                                  ...(kelas?.skemaPenilaian || {}),
-                                  normConfig: nextNormConfig,
-                                },
-                              }),
-                            });
-                            if (!resSkema.ok) {
-                              await alertAsync("Normalisasi nilai tersimpan, namun gagal menyimpan status aturan normalisasi.");
-                            }
-
-                            onClose();
-                            fetchClassDetail();
-                          } catch {
-                            await alertAsync("Gagal menerapkan normalisasi.");
-                          } finally {
-                            setIsSavingNorm(false);
-                          }
-                        };
-
-                        if (incompleteCount > 0) {
-                          triggerConfirm(
-                            `Ada ${incompleteCount} siswa yang nilai komponennya belum lengkap. Normalisasi tetap bisa diterapkan sekarang, lalu Anda bisa klik "Penyesuaian Ulang" di tabel saat nilai mereka dilengkapi nanti. Lanjutkan?`,
-                            applyAction,
-                            { confirmText: "Ya, Terapkan", isDanger: false }
-                          );
-                        } else {
-                          applyAction();
-                        }
-                      }}
-                      className="btn btn-primary"
-                      style={{
-                        padding: "6px 16px",
-                        fontSize: "0.82rem",
-                        fontWeight: "700",
-                        opacity: isParamReady ? 1 : 0.65,
-                        cursor: isParamReady ? "pointer" : "not-allowed"
-                      }}
-                      disabled={isSavingNorm || !isParamReady}
-                    >
-                      {isSavingNorm ? "Terapkan..." : isParamReady ? `Terapkan Normalisasi (${computedPreview.length} Siswa)` : "Isi Parameter di Atas"}
-                    </button>
-                  </div>
-                </div>
               </div>
             );
           })()}
         </div>
+
+        {/* Sticky Footer Action Buttons */}
+        {siswaList.length > 0 && (
+          <div
+            style={{
+              display: "flex",
+              gap: "8px",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              borderTop: "1px solid var(--border-color)",
+              padding: "12px clamp(14px, 4vw, 22px) calc(12px + env(safe-area-inset-bottom, 0px)) clamp(14px, 4vw, 22px)",
+              backgroundColor: "var(--bg-secondary)",
+              flexShrink: 0,
+            }}
+          >
+            <button
+              onClick={async () => {
+                if (handleLockedAction()) return;
+                triggerConfirm("⚠️ Apakah Anda yakin ingin MERESET semua penyesuaian Normalisasi kelas ini? (Nilai Katrol Rahasia individual 🔒 tetap dipertahankan)", async () => {
+                  setIsSavingNorm(true);
+                  try {
+                    const normStudentsUpdates = (kelas.siswa || [])
+                      .filter(s => s.nilai?._norm !== undefined && s.nilai?._norm !== null && Number(s.nilai._norm) !== 0)
+                      .map(s => ({ nisn: s.nisn, nilai: { _norm: null } }));
+
+                    if (normStudentsUpdates.length > 0) {
+                      const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ updates: normStudentsUpdates }),
+                      });
+                      if (!res.ok) throw new Error("Gagal mereset normalisasi");
+                    }
+
+                    const nextSkema = { ...(kelas?.skemaPenilaian || {}) };
+                    delete nextSkema.normConfig;
+                    const resSkema = await fetch(`/api/kelas/${classId}`, {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ skemaPenilaian: nextSkema }),
+                    });
+                    if (!resSkema.ok) throw new Error("Gagal mereset konfigurasi normalisasi");
+
+                    onClose();
+                    fetchClassDetail();
+                  } catch {
+                    triggerAlert("Gagal mereset normalisasi.", null, { title: "Gagal", isDanger: true });
+                  } finally {
+                    setIsSavingNorm(false);
+                  }
+                }, { confirmText: "Ya, Reset Normalisasi", isDanger: true });
+              }}
+              className="btn btn-secondary"
+              style={{ padding: "7px 12px", fontSize: "0.78rem", color: "var(--danger)", borderColor: "rgba(239, 68, 68, 0.25)" }}
+              disabled={isSavingNorm}
+            >
+              🗑️ Reset Normalisasi
+            </button>
+
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginLeft: "auto" }}>
+              <button
+                onClick={onClose}
+                className="btn btn-secondary"
+                style={{ padding: "7px 14px", fontSize: "0.82rem" }}
+                disabled={isSavingNorm}
+              >
+                Batal
+              </button>
+              <button
+                onClick={async () => {
+                  if (!previewData.isParamReady || handleLockedAction()) return;
+
+                  const incompleteCount = (kelas.siswa || []).filter(student => {
+                    let count = 0;
+                    kelas.kolomNilai.forEach(col => {
+                      const { isAllFilled } = getColScore(student, col, null);
+                      if (isAllFilled) count++;
+                    });
+                    return count < (kelas.kolomNilai?.length || 0);
+                  }).length;
+
+                  const applyAction = async () => {
+                    setIsSavingNorm(true);
+                    try {
+                      const updates = previewData.computedPreview
+                        .map(s => {
+                          const nextNorm = s.newDelta === 0 ? null : s.newDelta;
+                          const prevNorm = s.normLama === 0 ? null : s.normLama;
+                          const nilaiPatch = {};
+                          if (nextNorm !== prevNorm) {
+                            nilaiPatch._norm = nextNorm;
+                          }
+                          if (resetExistingKatrol && s.katrolLama !== 0) {
+                            nilaiPatch._katrol = null;
+                          }
+                          if (Object.keys(nilaiPatch).length === 0) return null;
+                          return {
+                            nisn: s.nisn,
+                            nilai: nilaiPatch
+                          };
+                        })
+                        .filter(Boolean);
+
+                      if (updates.length > 0) {
+                        const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ updates }),
+                        });
+                        if (!res.ok) {
+                          await alertAsync("Gagal menerapkan normalisasi.");
+                          return;
+                        }
+                      }
+
+                      const nextNormConfig = buildNormConfigPayload({
+                        method: normMethod,
+                        linearPoin: normLinearPoin,
+                        minTarget: normMinTarget,
+                        maxTarget: normMaxTarget,
+                        maxOnlyTarget: normMaxOnlyTarget,
+                        rescaleMin: normRescaleMin,
+                        rescaleMax: normRescaleMax,
+                        bonusMode,
+                      });
+                      const resSkema = await fetch(`/api/kelas/${classId}`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          skemaPenilaian: {
+                            ...(kelas?.skemaPenilaian || {}),
+                            normConfig: nextNormConfig,
+                          },
+                        }),
+                      });
+                      if (!resSkema.ok) {
+                        await alertAsync("Normalisasi nilai tersimpan, namun gagal menyimpan status aturan normalisasi.");
+                      }
+
+                      onClose();
+                      fetchClassDetail();
+                    } catch {
+                      await alertAsync("Gagal menerapkan normalisasi.");
+                    } finally {
+                      setIsSavingNorm(false);
+                    }
+                  };
+
+                  if (incompleteCount > 0) {
+                    triggerConfirm(
+                      `Ada ${incompleteCount} siswa yang nilai komponennya belum lengkap. Normalisasi tetap bisa diterapkan sekarang, lalu Anda bisa klik "Penyesuaian Ulang" di tabel saat nilai mereka dilengkapi nanti. Lanjutkan?`,
+                      applyAction,
+                      { confirmText: "Ya, Terapkan", isDanger: false }
+                    );
+                  } else {
+                    applyAction();
+                  }
+                }}
+                className="btn btn-primary"
+                style={{
+                  padding: "7px 16px",
+                  fontSize: "0.82rem",
+                  fontWeight: "700",
+                  opacity: previewData.isParamReady ? 1 : 0.65,
+                  cursor: previewData.isParamReady ? "pointer" : "not-allowed"
+                }}
+                disabled={isSavingNorm || !previewData.isParamReady}
+              >
+                {isSavingNorm ? "Terapkan..." : previewData.isParamReady ? `Terapkan Normalisasi (${previewData.computedPreview.length} Siswa)` : "Isi Parameter di Atas"}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

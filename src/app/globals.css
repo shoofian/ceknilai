@@ -2404,6 +2404,16 @@ html.dark[data-theme="bw"] .btn-theme-gradient {
     grid-template-columns: 1fr !important;
   }
 
+  div[style*="position: fixed"][style*="background-color: rgba"] > .glass-card.norm-modal-card {
+    height: 98dvh !important;
+    max-height: 98dvh !important;
+    border-radius: 14px 14px 0 0 !important;
+  }
+
+  .norm-preview-scroll:not(.norm-preview-expanded) {
+    max-height: 50dvh !important;
+  }
+
   .modal-backdrop select,
   div[style*="position: fixed"][style*="background-color: rgba"] select {
     max-width: 100%;
