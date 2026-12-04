@@ -9,16 +9,20 @@ import { ASPEK_PRESETS } from "@/lib/presets";
 import SyncPreviewUI from "@/components/SyncPreviewUI";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
+import SemesterPhaseSelector, { useSemesterPhase } from "@/components/SemesterPhaseSelector";
+import { summarizeDashboardSemesterReadiness } from "@/lib/semesterPhase";
 
 const QuickStudentCardModal = dynamic(() => import("@/components/QuickStudentCardModal"), { ssr: false });
 
 export default function KelolaKelas() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
   const { maskName, maskNisn } = usePrivacyMask();
+  const { basePhase, meta: phaseMeta } = useSemesterPhase();
 
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [kelas, setKelas] = useState([]);
+  const readiness = useMemo(() => summarizeDashboardSemesterReadiness(kelas), [kelas]);
   const [modalOpen, setModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [currentId, setCurrentId] = useState("");
@@ -1066,6 +1070,7 @@ export default function KelolaKelas() {
           <h1 className="page-title">Manajemen Kelas</h1>
           <p className="page-subtitle">Buat dan kelola kelas aktif untuk tahun ajaran berjalan.</p>
         </div>
+        <SemesterPhaseSelector />
       </div>
 
       {loading ? (
@@ -1284,6 +1289,79 @@ export default function KelolaKelas() {
               </button>
             </div>
           </div>
+
+          {/* Seasonal Quick Action Strip */}
+          {basePhase !== "tengah" && (
+            <div
+              className="glass-card no-hover-lift"
+              style={{
+                padding: "10px 14px",
+                borderLeft: `4px solid ${phaseMeta.color}`,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "10px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "0.8rem" }}>
+                <strong style={{ color: phaseMeta.color }}>{phaseMeta.badge}:</strong>
+                {basePhase === "awal" ? (
+                  <span style={{ color: "var(--text-secondary)" }}>
+                    {readiness.classesNeedingSetup > 0
+                      ? `${readiness.classesNeedingSetup} kelas belum terisi siswa/komponen.`
+                      : readiness.tempNisnCount > 0 || readiness.missingDobCount > 0
+                      ? `${readiness.tempNisnCount} NISN sementara • ${readiness.missingDobCount} tgl lahir kosong.`
+                      : "Siapkan rombel, salin komponen nilai, atau sinkronkan Bank Data."}
+                  </span>
+                ) : (
+                  <span style={{ color: "var(--text-secondary)" }}>
+                    {readiness.belowKkmCount > 0
+                      ? `${readiness.belowKkmCount} siswa di bawah KKM pada ${readiness.classesWithBelowKkmCount} kelas — siap untuk remedial & finalisasi ekspor.`
+                      : "Semua kelas siap difinalisasi: cetak laporan, kirim e-Rapor, atau ekspor Excel."}
+                  </span>
+                )}
+              </div>
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                {basePhase === "awal" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setBulkSyncSelectionOpen(true)}
+                      disabled={isLocked || kelas.length === 0}
+                      className="btn btn-secondary"
+                      style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700" }}
+                    >
+                      🔄 Sinkronisasi Massal
+                    </button>
+                    {readiness.olderSemesterClassCount > 0 && (
+                      <Link href="/guru/arsip" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none", color: "#d97706", borderColor: "rgba(245,158,11,0.4)" }}>
+                        📁 Arsipkan {readiness.olderSemesterClassCount} Kelas Lama
+                      </Link>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <Link href="/guru/remedial" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none", color: "#8b5cf6" }}>
+                      ✨ Posko Remedial
+                    </Link>
+                    <Link href="/guru/laporan" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none" }}>
+                      🖨️ Cetak Laporan
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleBackupAll}
+                      disabled={isBackingUpAll || kelas.length === 0}
+                      className="btn btn-secondary"
+                      style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700" }}
+                    >
+                      {isBackingUpAll ? "🔄 Backup..." : "💾 Backup Semua"}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Student Search Results Panel */}
           {studentSearchQuery.trim() !== "" && (
@@ -1505,7 +1583,7 @@ export default function KelolaKelas() {
 
               {/* Action buttons */}
               <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "auto", position: "relative", zIndex: 1 }}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: basePhase === "akhir" ? "1fr 1fr 1fr" : "1fr 1fr", gap: "8px" }}>
                   <Link href={`/guru/kelas/${k.id}`} className="btn btn-primary" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center" }} title="Kelola Nilai">
                     <span>📊</span>
                     <span style={{ fontSize: "0.65rem" }}>Nilai</span>
@@ -1514,6 +1592,12 @@ export default function KelolaKelas() {
                     <span>⚡</span>
                     <span style={{ fontSize: "0.65rem" }}>Presensi</span>
                   </Link>
+                  {basePhase === "akhir" && (
+                    <Link href={`/guru/kelas/${k.id}?action=export`} className="btn btn-secondary" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center", borderColor: "rgba(139, 92, 246, 0.4)", color: "#8b5cf6" }} title="Cetak & Ekspor Nilai Kelas">
+                      <span>🖨️</span>
+                      <span style={{ fontSize: "0.65rem" }}>Ekspor</span>
+                    </Link>
+                  )}
                 </div>
               </div>
             </div>

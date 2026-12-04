@@ -1,8 +1,40 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import SemesterPhaseSelector, { useSemesterPhase } from "@/components/SemesterPhaseSelector";
+import { summarizeDashboardSemesterReadiness } from "@/lib/semesterPhase";
+
+const GUIDE_STEPS_BY_PHASE = {
+  awal: {
+    heading: "🌱 Panduan Awal Semester",
+    steps: [
+      { title: "Buat / Salin Kelas Baru", desc: "Buka Daftar Kelas untuk membuat kelas massal atau tarik rombel langsung dari Bank Data." },
+      { title: "Salin & Atur Komponen Nilai", desc: "Siapkan komponen (Tugas, UH, UTS, UAS) atau duplikat struktur komponen dari kelas semester lalu." },
+      { title: "Lengkapi Identitas Siswa", desc: "Pastikan NISN dan tanggal lahir siswa terisi valid agar siswa bisa masuk ke portal cek nilai." },
+      { title: "Bagikan Kode, Link & Kartu QR", desc: "Bagikan tautan kelas atau Kartu QR ke siswa agar mereka langsung terhubung sejak awal semester." },
+    ],
+  },
+  tengah: {
+    heading: "💡 Panduan Alur Kerja Penilaian",
+    steps: [
+      { title: "Buat Kelas Baru", desc: "Buka menu Daftar Kelas, lalu buat kelas sesuai semester/tahun ajaran aktif." },
+      { title: "Atur Kolom Nilai & Bobot Persentase", desc: "Masukkan komponen penilaian (UTS, UAS, Tugas) beserta bobot masing-masing. Total bobot otomatis dihitung menuju 100%." },
+      { title: "Input Siswa / Impor CSV", desc: "Tambahkan siswa secara manual, atau unduh format template nilai dan impor file CSV untuk memasukkan nilai secara massal." },
+      { title: "Cetak & Cari Nilai", desc: "Cetak laporan nilai per kelas yang rapi, dan biarkan siswa mengakses nilainya di portal pencarian siswa mandiri." },
+    ],
+  },
+  akhir: {
+    heading: "🎓 Panduan Akhir Semester",
+    steps: [
+      { title: "Tuntaskan Remedial & Nilai Kosong", desc: "Periksa Posko Remedial atau tab Lanjutan untuk menyelesaikan nilai siswa yang masih di bawah KKM." },
+      { title: "Normalisasi / Katrol Nilai Akhir", desc: "Gunakan menu Normalisasi Nilai di Buku Nilai kelas bila diperlukan penyesuaian kurva atau nilai akhir." },
+      { title: "Petakan Indikator TP ke e-Rapor", desc: "Buka integrasi e-Rapor untuk memetakan komponen/sub-komponen nilai ke TP dan kirim nilai ke e-Rapor." },
+      { title: "Ekspor Excel/PDF & Arsipkan Kelas", desc: "Unduh rekap Excel/PDF via Cetak & Ekspor, buat backup kelas, lalu arsipkan kelas setelah semester usai." },
+    ],
+  },
+};
 
 export default function GuruDashboard() {
   const router = useRouter();
@@ -14,6 +46,8 @@ export default function GuruDashboard() {
     overallAverage: 0,
   });
   const [recentClasses, setRecentClasses] = useState([]);
+  const [activeClassesList, setActiveClassesList] = useState([]);
+  const { basePhase, meta: phaseMeta } = useSemesterPhase();
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -99,6 +133,7 @@ export default function GuruDashboard() {
           });
 
           // Ambil maksimal 3 kelas aktif terakhir untuk ditampilkan di ringkasan
+          setActiveClassesList(activeClasses);
           setRecentClasses(activeClasses.slice(0, 3));
         }
       } catch (err) {
@@ -110,6 +145,12 @@ export default function GuruDashboard() {
 
     fetchDashboardData();
   }, []);
+
+  const readiness = useMemo(
+    () => summarizeDashboardSemesterReadiness(activeClassesList),
+    [activeClassesList]
+  );
+  const currentGuide = GUIDE_STEPS_BY_PHASE[basePhase] || GUIDE_STEPS_BY_PHASE.tengah;
 
   if (loading) {
     return (
@@ -141,7 +182,10 @@ export default function GuruDashboard() {
       {/* Welcome banner */}
       <div className="page-title-section" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
         <div>
-          <h1 className="page-title">Selamat Datang, Guru!</h1>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "4px" }}>
+            <h1 className="page-title" style={{ marginBottom: 0 }}>Selamat Datang, Guru!</h1>
+            <SemesterPhaseSelector />
+          </div>
           <p className="page-subtitle">Berikut adalah statistik pengajaran dan akses cepat manajemen kelas Anda hari ini.</p>
         </div>
         <Link 
@@ -203,6 +247,87 @@ export default function GuruDashboard() {
 
       </div>
 
+      {/* Seasonal Quick Focus Card */}
+      <div
+        className="glass-card"
+        style={{
+          padding: "16px 20px",
+          borderLeft: `4px solid ${phaseMeta.color}`,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "14px",
+        }}
+      >
+        <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
+            <strong style={{ fontSize: "0.95rem", color: "var(--text-primary)" }}>
+              {phaseMeta.badge} — Fokus Kerja Saat Ini
+            </strong>
+            {basePhase === "awal" && readiness.classesNeedingSetup > 0 && (
+              <span style={{ fontSize: "0.72rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "var(--warning-glow)", color: "#d97706" }}>
+                {readiness.classesNeedingSetup} kelas belum lengkap
+              </span>
+            )}
+            {basePhase === "awal" && (readiness.tempNisnCount > 0 || readiness.missingDobCount > 0) && (
+              <span style={{ fontSize: "0.72rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(59,130,246,0.12)", color: "var(--primary)" }}>
+                {readiness.tempNisnCount} NISN sementara • {readiness.missingDobCount} tgl lahir kosong
+              </span>
+            )}
+            {basePhase === "awal" && readiness.olderSemesterClassCount > 0 && (
+              <span style={{ fontSize: "0.72rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(245,158,11,0.12)", color: "#d97706" }}>
+                {readiness.olderSemesterClassCount} kelas semester lalu masih aktif
+              </span>
+            )}
+            {basePhase === "akhir" && readiness.belowKkmCount > 0 && (
+              <span style={{ fontSize: "0.72rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(239,68,68,0.12)", color: "#ef4444" }}>
+                {readiness.belowKkmCount} siswa di bawah KKM ({readiness.classesWithBelowKkmCount} kelas)
+              </span>
+            )}
+          </div>
+          <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+            {phaseMeta.description}
+          </p>
+        </div>
+
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          {basePhase === "awal" && (
+            <>
+              <Link href="/guru/kelas" className="btn btn-primary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
+                ➕ Buat / Kelola Kelas
+              </Link>
+              <Link href="/guru/arsip" className="btn btn-secondary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
+                📁 Arsip Semester Lalu
+              </Link>
+            </>
+          )}
+          {basePhase === "tengah" && (
+            <>
+              <Link href="/guru/kelas" className="btn btn-primary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
+                📚 Buka Kelas
+              </Link>
+              <Link href="/guru/remedial" className="btn btn-secondary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
+                ✨ Posko Remedial
+              </Link>
+            </>
+          )}
+          {basePhase === "akhir" && (
+            <>
+              <Link href="/guru/remedial" className="btn btn-secondary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
+                ✨ Posko Remedial
+              </Link>
+              <Link href="/guru/laporan" className="btn btn-secondary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
+                🖨️ Cetak Laporan
+              </Link>
+              <Link href="/guru/erapor" className="btn btn-primary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
+                📄 e-Rapor
+              </Link>
+            </>
+          )}
+        </div>
+      </div>
+
       {/* Main Grid Dashboard */}
       <div className="grid-cols-2" style={{ alignItems: "start" }}>
         
@@ -250,16 +375,24 @@ export default function GuruDashboard() {
                     </div>
                     <p style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "6px", margin: "6px 0 0 0", lineHeight: 1.4 }}>
                       <strong style={{ color: "var(--text-secondary)" }}>{kelas.mataPelajaran || 'Informatika'}</strong> &bull; TA: {kelas.tahunAjaran} ({kelas.semester || "Ganjil"})
+                      {basePhase === "awal" && ((kelas.siswa?.length || 0) === 0 || (kelas.kolomNilai?.length || 0) === 0) && (
+                        <span style={{ marginLeft: "6px", fontSize: "0.68rem", fontWeight: "700", color: "#d97706" }}>• Perlu Setup</span>
+                      )}
                     </p>
                   </div>
                   
-                  <div style={{ display: "flex", gap: "8px", marginTop: "12px", width: "100%" }} onClick={(e) => e.stopPropagation()}>
+                  <div style={{ display: "flex", gap: "8px", marginTop: "12px", width: "100%", flexWrap: "wrap" }} onClick={(e) => e.stopPropagation()}>
                     <Link href={`/guru/kelas/${kelas.id}`} className="btn btn-primary recent-card-btn" style={{ flex: 1, justifyContent: "center", padding: "8px 12px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
                       📊 Kelola
                     </Link>
                     <Link href={`/guru/kelas/${kelas.id}?action=quick-attendance`} className="btn" style={{ flex: 1, justifyContent: "center", padding: "8px 12px", fontSize: "0.8rem", backgroundColor: "var(--success)", color: "white", border: "none", fontWeight: "700", display: "flex", alignItems: "center", gap: "6px", textDecoration: "none" }}>
                       ⚡ Presensi
                     </Link>
+                    {basePhase === "akhir" && (
+                      <Link href={`/guru/kelas/${kelas.id}?action=export`} className="btn btn-secondary" style={{ flex: 1, justifyContent: "center", padding: "8px 12px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none", borderColor: "rgba(139, 92, 246, 0.45)", color: "#8b5cf6" }}>
+                        🖨️ Ekspor
+                      </Link>
+                    )}
                   </div>
                 </div>
               ))}
@@ -280,57 +413,22 @@ export default function GuruDashboard() {
 
         {/* Right Side: Quick Guides & Steps */}
         <div className="glass-card" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          <h4 style={{ fontSize: "1.2rem", fontWeight: "700" }}>💡 Panduan Alur Kerja Penilaian</h4>
+          <h4 style={{ fontSize: "1.2rem", fontWeight: "700" }}>{currentGuide.heading}</h4>
           
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div style={{ display: "flex", gap: "16px" }}>
-              <div style={{ width: "28px", height: "28px", borderRadius: "50%", backgroundColor: "var(--primary-glow)", color: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "800", fontSize: "0.85rem", flexShrink: 0 }}>
-                1
+            {currentGuide.steps.map((step, idx) => (
+              <div key={step.title} style={{ display: "flex", gap: "16px" }}>
+                <div style={{ width: "28px", height: "28px", borderRadius: "50%", backgroundColor: phaseMeta.bg, color: phaseMeta.color, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "800", fontSize: "0.85rem", flexShrink: 0 }}>
+                  {idx + 1}
+                </div>
+                <div>
+                  <h5 style={{ fontSize: "0.9rem", fontWeight: "700" }}>{step.title}</h5>
+                  <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "2px" }}>
+                    {step.desc}
+                  </p>
+                </div>
               </div>
-              <div>
-                <h5 style={{ fontSize: "0.9rem", fontWeight: "700" }}>Buat Kelas Baru</h5>
-                <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                  Buka menu <strong>Daftar Kelas</strong>, lalu buat kelas sesuai semester/tahun ajaran aktif.
-                </p>
-              </div>
-            </div>
-
-            <div style={{ display: "flex", gap: "16px" }}>
-              <div style={{ width: "28px", height: "28px", borderRadius: "50%", backgroundColor: "var(--primary-glow)", color: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "800", fontSize: "0.85rem", flexShrink: 0 }}>
-                2
-              </div>
-              <div>
-                <h5 style={{ fontSize: "0.9rem", fontWeight: "700" }}>Atur Kolom Nilai & Bobot Persentase</h5>
-                <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                  Masukkan komponen penilaian (UTS, UAS, Tugas) beserta bobot masing-masing. Total bobot otomatis dihitung menuju 100%.
-                </p>
-              </div>
-            </div>
-
-            <div style={{ display: "flex", gap: "16px" }}>
-              <div style={{ width: "28px", height: "28px", borderRadius: "50%", backgroundColor: "var(--primary-glow)", color: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "800", fontSize: "0.85rem", flexShrink: 0 }}>
-                3
-              </div>
-              <div>
-                <h5 style={{ fontSize: "0.9rem", fontWeight: "700" }}>Input Siswa / Impor CSV</h5>
-                <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                  Tambahkan siswa secara manual, atau unduh format template nilai dan impor file CSV untuk memasukkan nilai secara massal.
-                </p>
-              </div>
-            </div>
-
-            <div style={{ display: "flex", gap: "16px" }}>
-              <div style={{ width: "28px", height: "28px", borderRadius: "50%", backgroundColor: "var(--primary-glow)", color: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "800", fontSize: "0.85rem", flexShrink: 0 }}>
-                4
-              </div>
-              <div>
-                <h5 style={{ fontSize: "0.9rem", fontWeight: "700" }}>Cetak & Cari Nilai</h5>
-                <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                  Cetak laporan nilai per kelas yang rapi, dan biarkan siswa mengakses nilainya di portal pencarian siswa mandiri.
-                </p>
-              </div>
-            </div>
-
+            ))}
           </div>
         </div>
 

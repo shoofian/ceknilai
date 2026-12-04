@@ -39,6 +39,8 @@ import {
 } from '@/lib/studentIdentity';
 import { computePendingAdvancedRecalc } from '@/lib/normalisasi';
 import { usePrivacyMask } from '@/components/PrivacyMaskContext';
+import SemesterPhaseSelector, { useSemesterPhase } from '@/components/SemesterPhaseSelector';
+import { resolveEffectiveClassPhase } from '@/lib/semesterPhase';
 
 const RaporIntegrationModal = dynamic(() => import("@/components/RaporIntegrationModal"), { ssr: false });
 const RemedialModal = dynamic(() => import("@/components/RemedialModal"), { ssr: false });
@@ -64,10 +66,16 @@ function DetailKelasContent({ params: paramsPromise }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const quickAttendanceTriggered = useRef(false);
+  const quickExportTriggered = useRef(false);
 
   const { isPrivacyMasked, maskName, maskNisn, maskDob } = usePrivacyMask();
+  const { overrideMode } = useSemesterPhase();
   const [loading, setLoading] = useState(true);
   const [kelas, setKelas] = useState(null);
+  const effectiveClassPhase = useMemo(
+    () => resolveEffectiveClassPhase(overrideMode, kelas),
+    [overrideMode, kelas]
+  );
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -1797,12 +1805,21 @@ function DetailKelasContent({ params: paramsPromise }) {
   }, [kelas, classId]);
 
   useEffect(() => {
-    if (kelas && searchParams && searchParams.get('action') === 'quick-attendance' && !quickAttendanceTriggered.current) {
+    if (!kelas || !searchParams) return;
+    const action = searchParams.get('action');
+    if (action === 'quick-attendance' && !quickAttendanceTriggered.current) {
       quickAttendanceTriggered.current = true;
       setActiveTab('presensi');
       handleOpenAddPertemuan();
-      
+
       // Bersihkan url query param agar tidak looping
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({ ...window.history.state, as: cleanUrl, url: cleanUrl }, '', cleanUrl);
+    } else if (action === 'export' && !quickExportTriggered.current) {
+      quickExportTriggered.current = true;
+      setCetakEksporTab('laporan');
+      setCetakEksporModalOpen(true);
+
       const cleanUrl = window.location.pathname;
       window.history.replaceState({ ...window.history.state, as: cleanUrl, url: cleanUrl }, '', cleanUrl);
     }
@@ -5611,6 +5628,54 @@ function DetailKelasContent({ params: paramsPromise }) {
       {/* ============= TINDAK LANJUT TAB ============= */}
       {activeTab === "tindak-lanjut" && (
         <div className="glass-card animate-fade-in" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>
+          {effectiveClassPhase.phase === "akhir" && !kelas.archived && (
+            <div style={{
+              padding: "12px 16px",
+              borderRadius: "10px",
+              backgroundColor: effectiveClassPhase.meta.bg,
+              border: `1px solid ${effectiveClassPhase.meta.border}`,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "10px",
+            }}>
+              <div style={{ fontSize: "0.82rem", color: "var(--text-primary)" }}>
+                <strong style={{ color: effectiveClassPhase.meta.color }}>🎓 Kesiapan Akhir Semester:</strong>{" "}
+                <span style={{ color: "var(--text-secondary)" }}>
+                  {analyticsData?.problematicStudents?.length > 0
+                    ? `${analyticsData.problematicStudents.length} siswa masih memiliki nilai kosong atau di bawah KKM.`
+                    : "Seluruh siswa terpantau sudah memenuhi KKM."}
+                </span>
+              </div>
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => setNormModalOpen(true)}
+                  className="btn btn-secondary"
+                  style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700" }}
+                >
+                  ⚖️ Normalisasi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRaporModalOpen(true)}
+                  className="btn btn-secondary"
+                  style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700" }}
+                >
+                  🎓 Integrasi e-Rapor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setCetakEksporTab('laporan'); setCetakEksporModalOpen(true); }}
+                  className="btn btn-primary"
+                  style={{ padding: "5px 11px", fontSize: "0.76rem", fontWeight: "700" }}
+                >
+                  🖨️ Cetak &amp; Ekspor
+                </button>
+              </div>
+            </div>
+          )}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", borderBottom: "1px solid var(--border-color)", paddingBottom: "16px" }}>
             <div>
               <h4 style={{ fontSize: "1.25rem", fontWeight: "800", color: "var(--text-primary)" }}>📢 Laporan Tindak Lanjut Wali Kelas</h4>
@@ -6772,8 +6837,14 @@ function DetailKelasContent({ params: paramsPromise }) {
         
         <div className="buku-nilai-header" style={{ padding: "0 24px 16px 24px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", flexShrink: 0 }}>
           <div className="buku-nilai-title" style={{ flex: "1 1 200px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
               <h4 style={{ fontSize: "1.25rem", fontWeight: "800", margin: 0 }}>📊 Buku Nilai Kelas</h4>
+              <SemesterPhaseSelector compact />
+              {effectiveClassPhase.forcedByEmptyClass && (
+                <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: "999px", backgroundColor: "var(--warning-glow)", color: "#d97706", fontWeight: "700" }} title="Kelas belum memiliki siswa/komponen, sehingga tombol Setup diprioritaskan">
+                  Setup Awal
+                </span>
+              )}
               {isFocusCard && (
                 <span style={{ fontSize: "0.75rem", padding: "2px 8px", borderRadius: "12px", backgroundColor: "var(--primary-glow)", color: "var(--primary)", fontWeight: "700" }}>
                   Mode Fokus
@@ -6797,20 +6868,44 @@ function DetailKelasContent({ params: paramsPromise }) {
                 ✕ <span className="hide-on-mobile">Keluar Fokus</span>
               </button>
             )}
-            <button 
-              onClick={() => { setKelolaSiswaTab('tambah'); setKelolaSiswaModalOpen(true); }}
-              className={`hide-on-mobile ${(!kelas?.siswa || kelas.siswa.length === 0) ? "btn btn-primary" : "btn btn-outline"}`} 
-              style={{ width: "auto", padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", boxShadow: (!kelas?.siswa || kelas.siswa.length === 0) ? "0 0 0 4px rgba(59,130,246,0.2)" : "none", animation: (!kelas?.siswa || kelas.siswa.length === 0) ? "pulse-soft 2s infinite" : "none" }}
-            >
-              + Siswa
-            </button>
-            <button 
-              onClick={() => { handleOpenKolomModal(); }} 
-              className={`hide-on-mobile ${(!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "btn btn-primary" : "btn btn-outline"}`} 
-              style={{ width: "auto", padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", boxShadow: (!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "0 0 0 4px rgba(59,130,246,0.2)" : "none", animation: (!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "pulse-soft 2s infinite" : "none" }}
-            >
-              + Komponen
-            </button>
+            {effectiveClassPhase.phase === "akhir" ? (
+              <>
+                <button
+                  onClick={() => { setCetakEksporTab('laporan'); setCetakEksporModalOpen(true); }}
+                  className="hide-on-mobile btn btn-primary"
+                  style={{ width: "auto", padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap" }}
+                  title="Cetak laporan, kartu, integrasi e-Rapor & ekspor Excel"
+                >
+                  🖨️ Cetak &amp; Ekspor
+                </button>
+                <button
+                  onClick={() => setNormModalOpen(true)}
+                  disabled={kelas.archived}
+                  className="hide-on-mobile btn btn-outline"
+                  style={{ width: "auto", padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", opacity: kelas.archived ? 0.5 : 1 }}
+                  title="Buka Normalisasi Nilai Akhir"
+                >
+                  ⚖️ Normalisasi
+                </button>
+              </>
+            ) : (
+              <>
+                <button 
+                  onClick={() => { setKelolaSiswaTab('tambah'); setKelolaSiswaModalOpen(true); }}
+                  className={`hide-on-mobile ${(!kelas?.siswa || kelas.siswa.length === 0) ? "btn btn-primary" : "btn btn-outline"}`} 
+                  style={{ width: "auto", padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", boxShadow: (!kelas?.siswa || kelas.siswa.length === 0) ? "0 0 0 4px rgba(59,130,246,0.2)" : "none", animation: (!kelas?.siswa || kelas.siswa.length === 0) ? "pulse-soft 2s infinite" : "none" }}
+                >
+                  + Siswa
+                </button>
+                <button 
+                  onClick={() => { handleOpenKolomModal(); }} 
+                  className={`hide-on-mobile ${(!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "btn btn-primary" : "btn btn-outline"}`} 
+                  style={{ width: "auto", padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", boxShadow: (!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "0 0 0 4px rgba(59,130,246,0.2)" : "none", animation: (!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "pulse-soft 2s infinite" : "none" }}
+                >
+                  + Komponen
+                </button>
+              </>
+            )}
             <button 
               onClick={() => setFocusCardMode(prev => !prev)}
               className="btn btn-secondary" 
@@ -6926,6 +7021,26 @@ function DetailKelasContent({ params: paramsPromise }) {
                       <span style={{ fontSize: "0.68rem", fontWeight: "800" }}>{compactInputMode ? "ON" : "OFF"}</span>
                     </button>
                   </div>
+                  {effectiveClassPhase.phase === "akhir" && (
+                    <>
+                      <div 
+                        onClick={() => { setSettingsDropdownOpen(false); setKelolaSiswaTab('tambah'); setKelolaSiswaModalOpen(true); }}
+                        style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                        onMouseOver={e => e.currentTarget.style.backgroundColor = "var(--bg-secondary)"}
+                        onMouseOut={e => e.currentTarget.style.backgroundColor = "transparent"}
+                      >
+                        👤 + Siswa
+                      </div>
+                      <div 
+                        onClick={() => { setSettingsDropdownOpen(false); handleOpenKolomModal(); }}
+                        style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                        onMouseOver={e => e.currentTarget.style.backgroundColor = "var(--bg-secondary)"}
+                        onMouseOut={e => e.currentTarget.style.backgroundColor = "transparent"}
+                      >
+                        📊 + Komponen
+                      </div>
+                    </>
+                  )}
                   <div 
                     onClick={() => { setSettingsDropdownOpen(false); setFocusCardMode(prev => !prev); }}
                     style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: isFocusCard ? "var(--primary)" : "var(--text-primary)" }}
@@ -6934,14 +7049,26 @@ function DetailKelasContent({ params: paramsPromise }) {
                   >
                     {isFocusCard ? "🗗 Keluar Mode Fokus" : "⛶ Mode Fokus Layar Penuh"}
                   </div>
-                  <div 
-                    onClick={() => { setSettingsDropdownOpen(false); setCetakEksporTab('laporan'); setCetakEksporModalOpen(true); }}
-                    style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
-                    onMouseOver={e => e.currentTarget.style.backgroundColor = "var(--bg-secondary)"}
-                    onMouseOut={e => e.currentTarget.style.backgroundColor = "transparent"}
-                  >
-                    🖨️ Cetak & Ekspor
-                  </div>
+                  {effectiveClassPhase.phase !== "akhir" && (
+                    <>
+                      <div 
+                        onClick={() => { setSettingsDropdownOpen(false); setCetakEksporTab('laporan'); setCetakEksporModalOpen(true); }}
+                        style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                        onMouseOver={e => e.currentTarget.style.backgroundColor = "var(--bg-secondary)"}
+                        onMouseOut={e => e.currentTarget.style.backgroundColor = "transparent"}
+                      >
+                        🖨️ Cetak & Ekspor
+                      </div>
+                      <div 
+                        onClick={() => { setSettingsDropdownOpen(false); if (!kelas.archived) setNormModalOpen(true); }}
+                        style={{ padding: "12px 16px", cursor: kelas.archived ? "not-allowed" : "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)", opacity: kelas.archived ? 0.5 : 1 }}
+                        onMouseOver={e => { if (!kelas.archived) e.currentTarget.style.backgroundColor = "var(--bg-secondary)"; }}
+                        onMouseOut={e => e.currentTarget.style.backgroundColor = "transparent"}
+                      >
+                        ⚖️ Normalisasi Nilai
+                      </div>
+                    </>
+                  )}
                   <div 
                     onClick={() => { setSettingsDropdownOpen(false); window.dispatchEvent(new CustomEvent("ceknilai:open-ai-assistant")); }}
                     style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
@@ -7062,24 +7189,55 @@ function DetailKelasContent({ params: paramsPromise }) {
                       >
                         {isFocusCard ? "🗗 Keluar Mode Fokus" : "⛶ Mode Fokus Layar Penuh"}
                       </div>
-                      <div 
-                        onClick={() => { setSettingsDropdownOpen(false); setKelolaSiswaTab('tambah'); setKelolaSiswaModalOpen(true); }}
-                        style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
-                      >
-                        👤 + Siswa
-                      </div>
-                      <div 
-                        onClick={() => { setSettingsDropdownOpen(false); handleOpenKolomModal(); }}
-                        style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
-                      >
-                        📊 + Komponen
-                      </div>
-                      <div 
-                        onClick={() => { setSettingsDropdownOpen(false); setCetakEksporTab('laporan'); setCetakEksporModalOpen(true); }}
-                        style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
-                      >
-                        🖨️ Cetak & Ekspor
-                      </div>
+                      {effectiveClassPhase.phase === "akhir" ? (
+                        <>
+                          <div 
+                            onClick={() => { setSettingsDropdownOpen(false); setCetakEksporTab('laporan'); setCetakEksporModalOpen(true); }}
+                            style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "700", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--primary)" }}
+                          >
+                            🖨️ Cetak & Ekspor
+                          </div>
+                          <div 
+                            onClick={() => { setSettingsDropdownOpen(false); if (!kelas.archived) setNormModalOpen(true); }}
+                            style={{ padding: "15px 20px", cursor: kelas.archived ? "not-allowed" : "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)", opacity: kelas.archived ? 0.5 : 1 }}
+                          >
+                            ⚖️ Normalisasi Nilai
+                          </div>
+                          <div 
+                            onClick={() => { setSettingsDropdownOpen(false); setKelolaSiswaTab('tambah'); setKelolaSiswaModalOpen(true); }}
+                            style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                          >
+                            👤 + Siswa
+                          </div>
+                          <div 
+                            onClick={() => { setSettingsDropdownOpen(false); handleOpenKolomModal(); }}
+                            style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                          >
+                            📊 + Komponen
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div 
+                            onClick={() => { setSettingsDropdownOpen(false); setKelolaSiswaTab('tambah'); setKelolaSiswaModalOpen(true); }}
+                            style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                          >
+                            👤 + Siswa
+                          </div>
+                          <div 
+                            onClick={() => { setSettingsDropdownOpen(false); handleOpenKolomModal(); }}
+                            style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                          >
+                            📊 + Komponen
+                          </div>
+                          <div 
+                            onClick={() => { setSettingsDropdownOpen(false); setCetakEksporTab('laporan'); setCetakEksporModalOpen(true); }}
+                            style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                          >
+                            🖨️ Cetak & Ekspor
+                          </div>
+                        </>
+                      )}
                       <div 
                         onClick={() => { setSettingsDropdownOpen(false); window.dispatchEvent(new CustomEvent("ceknilai:open-ai-assistant")); }}
                         style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
