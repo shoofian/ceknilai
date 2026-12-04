@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { unzipSync, zipSync } from "fflate";
+import { getColPureScore } from "@/lib/normalisasi";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // UTILITY: Konversi kolom index (0-based) ke huruf kolom Excel (A, B, ..., Z, AA, ...)
@@ -377,31 +378,13 @@ export function fillRaporExcel(fileBuffer, kelas, students, tpMapping, kkm) {
       let isFilled = false;
       let score    = 0;
 
-      const aspectDef = kelas.kolomNilai.find((c) => c.id === aspectId);
-      if (aspectDef && aspectDef.isGroup && aspectDef.subKolom) {
-        let subTotal = 0, subFilledWeight = 0, subFilledCount = 0;
-        aspectDef.subKolom.forEach((sub) => {
-          const sc = student.nilai[sub.id];
-          if (sc !== undefined && sc !== null && sc !== "") {
-            const scNum = Number(sc);
-            if (aspectDef.hitungMetode === "persentase") {
-              const w = sub.bobot != null ? Number(sub.bobot) : 0;
-              subTotal += scNum * w;
-              subFilledWeight += w;
-            } else {
-              subTotal += scNum;
-            }
-            subFilledCount++;
-          }
-        });
-        if (subFilledCount > 0) {
-          score = aspectDef.hitungMetode === "persentase"
-            ? subFilledWeight > 0 ? subTotal / subFilledWeight : 0
-            : subTotal / subFilledCount;
-          isFilled = true;
-        }
+      const aspectDef = (kelas.kolomNilai || []).find((c) => c.id === aspectId);
+      if (aspectDef) {
+        const res = getColPureScore(student, aspectDef, kelas?.skemaPenilaian);
+        isFilled = res.isFilled;
+        score = res.score !== null && res.score !== undefined ? Number(res.score) : 0;
       } else {
-        const sc = student.nilai[aspectId];
+        const sc = student.nilai?.[aspectId];
         if (sc !== undefined && sc !== null && sc !== "") {
           score = Number(sc);
           isFilled = true;
