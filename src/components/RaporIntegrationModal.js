@@ -1,4 +1,5 @@
-﻿import React, { useState, Fragment } from "react";
+﻿import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import { analyzeRaporTemplate, fillRaporExcel } from "@/lib/raporExcelEngine";
 
 export default function RaporIntegrationModal({ isOpen, onClose, kelas, students }) {
@@ -8,7 +9,7 @@ export default function RaporIntegrationModal({ isOpen, onClose, kelas, students
   const [fileBuffer, setFileBuffer] = useState(null);
   const [excelInfo, setExcelInfo] = useState(null);
   const [tpMapping, setTpMapping] = useState({});
-  const [openTpPickerIdx, setOpenTpPickerIdx] = useState(null);
+  const [tpPickerMenu, setTpPickerMenu] = useState(null);
   const [expandedGroups, setExpandedGroups] = useState({});
 
   if (!isOpen) return null;
@@ -66,28 +67,28 @@ export default function RaporIntegrationModal({ isOpen, onClose, kelas, students
       ...prev,
       [tpColIndex]: aspectId
     }));
-    setOpenTpPickerIdx(null);
+    setTpPickerMenu(null);
   };
 
   const getSelectedComponentLabel = (selectedId) => {
-    if (!selectedId) return "-- Lewati (Kosongkan) --";
+    if (!selectedId) return "-- Pilih Komponen Nilai --";
     for (const col of kelas?.kolomNilai || []) {
       if (col.id === selectedId) {
-        return col.isGroup ? `📁 ${col.nama} (Semua)` : `${col.nama} (${col.bobot}%)`;
+        return `${col.nama} (${col.bobot}%)`;
       }
       if (col.isGroup && Array.isArray(col.subKolom)) {
         const sub = col.subKolom.find((s) => s.id === selectedId);
         if (sub) {
-          return `📁 ${col.nama} › ${sub.nama}`;
+          return `${col.nama} › ${sub.nama}`;
         }
       }
     }
     return selectedId;
   };
 
-  const toggleTpPicker = (tpColIndex, selectedId) => {
-    if (openTpPickerIdx === tpColIndex) {
-      setOpenTpPickerIdx(null);
+  const toggleTpPicker = (tpColIndex, selectedId, targetEl) => {
+    if (tpPickerMenu?.tpColIndex === tpColIndex) {
+      setTpPickerMenu(null);
       return;
     }
     if (selectedId) {
@@ -98,7 +99,22 @@ export default function RaporIntegrationModal({ isOpen, onClose, kelas, students
         setExpandedGroups((prev) => ({ ...prev, [parentGroup.id]: true }));
       }
     }
-    setOpenTpPickerIdx(tpColIndex);
+    if (!targetEl || typeof window === "undefined") return;
+    const rect = targetEl.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUpwards = spaceBelow < 210 && rect.top > spaceBelow;
+    const menuWidth = Math.min(window.innerWidth - 24, Math.max(rect.width, 240));
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
+    const maxHeight = Math.min(260, Math.max(150, openUpwards ? rect.top - 16 : spaceBelow - 16));
+
+    setTpPickerMenu({
+      tpColIndex,
+      left,
+      width: menuWidth,
+      top: openUpwards ? undefined : rect.bottom + 4,
+      bottom: openUpwards ? window.innerHeight - rect.top + 4 : undefined,
+      maxHeight,
+    });
   };
 
   const toggleGroupExpand = (colId) => {
@@ -136,7 +152,7 @@ export default function RaporIntegrationModal({ isOpen, onClose, kelas, students
     setFileBuffer(null);
     setExcelInfo(null);
     setTpMapping({});
-    setOpenTpPickerIdx(null);
+    setTpPickerMenu(null);
     setExpandedGroups({});
     setStatus("idle");
     setErrorMsg("");
@@ -218,244 +234,54 @@ export default function RaporIntegrationModal({ isOpen, onClose, kelas, students
                 Hubungkan setiap kolom Tujuan Pembelajaran di Excel dengan komponen tunggal, nilai grup, atau sub-komponen di CekNilai.
               </p>
 
-              <div style={{ maxHeight: "44vh", overflowY: "auto", overflowX: "auto", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem", minWidth: "320px" }}>
+              <div
+                onScroll={() => { if (tpPickerMenu) setTpPickerMenu(null); }}
+                style={{ maxHeight: "36vh", overflowY: "auto", overflowX: "auto", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)" }}
+              >
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem", minWidth: "320px" }}>
                   <thead style={{ position: "sticky", top: 0, zIndex: 2, backgroundColor: "var(--bg-tertiary)" }}>
                     <tr style={{ backgroundColor: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)", textAlign: "left" }}>
-                      <th style={{ padding: "8px 10px", color: "var(--text-muted)", fontWeight: "700" }}>Kolom TP (Excel)</th>
-                      <th style={{ padding: "8px 10px", color: "var(--text-muted)", fontWeight: "700" }}>Diambil dari Komponen (CekNilai)</th>
+                      <th style={{ padding: "8px 12px", color: "var(--text-muted)", fontWeight: "700" }}>Kolom TP (Excel)</th>
+                      <th style={{ padding: "8px 12px", color: "var(--text-muted)", fontWeight: "700" }}>Diambil dari Komponen (CekNilai)</th>
                     </tr>
                   </thead>
                   <tbody>
                     {excelInfo.tpCols.map((tpCol) => {
                       const selectedId = tpMapping[tpCol.index] || "";
-                      const isPickerOpen = openTpPickerIdx === tpCol.index;
+                      const isPickerOpen = tpPickerMenu?.tpColIndex === tpCol.index;
                       return (
-                        <Fragment key={tpCol.index}>
-                          <tr style={{ borderBottom: isPickerOpen ? "none" : "1px solid var(--border-color)" }}>
-                            <td style={{ padding: "8px 10px", fontWeight: "600", maxWidth: "220px", wordBreak: "break-word" }}>
-                              {tpCol.name}
-                            </td>
-                            <td style={{ padding: "8px 10px", minWidth: "170px" }}>
-                              <button
-                                type="button"
-                                onClick={() => toggleTpPicker(tpCol.index, selectedId)}
-                                style={{
-                                  width: "100%",
-                                  padding: "6px 10px",
-                                  borderRadius: "7px",
-                                  border: isPickerOpen ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
-                                  backgroundColor: isPickerOpen ? "rgba(59, 130, 246, 0.08)" : "var(--bg-secondary)",
-                                  color: selectedId ? "var(--text-primary)" : "var(--text-muted)",
-                                  fontSize: "0.78rem",
-                                  fontWeight: selectedId ? "600" : "500",
-                                  cursor: "pointer",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "space-between",
-                                  gap: "8px",
-                                  textAlign: "left",
-                                }}
-                              >
-                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                  {getSelectedComponentLabel(selectedId)}
-                                </span>
-                                <span style={{ fontSize: "0.7rem", color: isPickerOpen ? "var(--primary)" : "var(--text-muted)", flexShrink: 0 }}>
-                                  {isPickerOpen ? "▲" : "▼"}
-                                </span>
-                              </button>
-                            </td>
-                          </tr>
-
-                          {isPickerOpen && (
-                            <tr style={{ backgroundColor: "var(--bg-secondary)", borderBottom: "1px solid var(--border-color)" }}>
-                              <td colSpan={2} style={{ padding: "0 10px 10px 10px" }}>
-                                <div
-                                  style={{
-                                    border: "1px solid var(--border-color)",
-                                    borderRadius: "8px",
-                                    backgroundColor: "var(--bg-primary)",
-                                    overflow: "hidden",
-                                    display: "flex",
-                                    flexDirection: "column",
-                                  }}
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAspectChange(tpCol.index, "")}
-                                    style={{
-                                      width: "100%",
-                                      padding: "7px 10px",
-                                      border: "none",
-                                      borderBottom: "1px solid var(--border-color)",
-                                      backgroundColor: selectedId === "" ? "rgba(59, 130, 246, 0.08)" : "transparent",
-                                      color: selectedId === "" ? "var(--primary)" : "var(--text-muted)",
-                                      fontSize: "0.76rem",
-                                      fontWeight: selectedId === "" ? "700" : "500",
-                                      cursor: "pointer",
-                                      display: "flex",
-                                      alignItems: "center",
-                                      justifyContent: "space-between",
-                                      textAlign: "left",
-                                    }}
-                                  >
-                                    <span>-- Lewati (Kosongkan) --</span>
-                                    {selectedId === "" && <span>✓</span>}
-                                  </button>
-
-                                  {(kelas.kolomNilai || []).map((col, idx) => {
-                                    const hasSub = col.isGroup && Array.isArray(col.subKolom) && col.subKolom.length > 0;
-                                    const isLast = idx === (kelas.kolomNilai || []).length - 1;
-
-                                    if (hasSub) {
-                                      const isGroupExpanded = Boolean(expandedGroups[col.id]);
-                                      const isGroupSelected = selectedId === col.id;
-                                      const hasSelectedChild = col.subKolom.some((s) => s.id === selectedId);
-
-                                      return (
-                                        <div key={col.id} style={{ borderBottom: isLast ? "none" : "1px solid var(--border-color)" }}>
-                                          <div
-                                            style={{
-                                              display: "flex",
-                                              alignItems: "center",
-                                              justifyContent: "space-between",
-                                              gap: "6px",
-                                              padding: "6px 10px",
-                                              backgroundColor: isGroupSelected || hasSelectedChild ? "rgba(59, 130, 246, 0.05)" : "transparent",
-                                            }}
-                                          >
-                                            <button
-                                              type="button"
-                                              onClick={() => toggleGroupExpand(col.id)}
-                                              style={{
-                                                flex: 1,
-                                                minWidth: 0,
-                                                border: "none",
-                                                background: "none",
-                                                padding: "2px 0",
-                                                cursor: "pointer",
-                                                display: "flex",
-                                                alignItems: "center",
-                                                gap: "6px",
-                                                textAlign: "left",
-                                                color: "var(--text-primary)",
-                                              }}
-                                              title={isGroupExpanded ? "Tutup daftar sub-komponen" : "Buka daftar sub-komponen"}
-                                            >
-                                              <span style={{ fontSize: "0.72rem", color: isGroupExpanded ? "var(--primary)" : "var(--text-muted)", width: "12px", display: "inline-block", flexShrink: 0 }}>
-                                                {isGroupExpanded ? "▼" : "▶"}
-                                              </span>
-                                              <span style={{ fontSize: "0.78rem", fontWeight: "700", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                                📁 {col.nama}
-                                              </span>
-                                              <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: "600", whiteSpace: "nowrap", flexShrink: 0 }}>
-                                                ({col.bobot}% • {col.subKolom.length} sub)
-                                              </span>
-                                            </button>
-
-                                            <button
-                                              type="button"
-                                              onClick={() => handleAspectChange(tpCol.index, col.id)}
-                                              style={{
-                                                padding: "3px 8px",
-                                                borderRadius: "6px",
-                                                border: isGroupSelected ? "1px solid var(--primary)" : "1px solid var(--border-color)",
-                                                backgroundColor: isGroupSelected ? "var(--primary)" : "var(--bg-secondary)",
-                                                color: isGroupSelected ? "#ffffff" : "var(--text-secondary)",
-                                                fontSize: "0.69rem",
-                                                fontWeight: "700",
-                                                cursor: "pointer",
-                                                whiteSpace: "nowrap",
-                                                flexShrink: 0,
-                                              }}
-                                              title={`Pilih seluruh grup ${col.nama}`}
-                                            >
-                                              {isGroupSelected ? "✓ Grup" : "Pilih Grup"}
-                                            </button>
-                                          </div>
-
-                                          {isGroupExpanded && (
-                                            <div
-                                              style={{
-                                                margin: "0 10px 6px 16px",
-                                                paddingLeft: "10px",
-                                                borderLeft: "2px solid rgba(59, 130, 246, 0.35)",
-                                                display: "flex",
-                                                flexDirection: "column",
-                                                gap: "2px",
-                                              }}
-                                            >
-                                              {col.subKolom.map((sub) => {
-                                                const isSubSelected = selectedId === sub.id;
-                                                return (
-                                                  <button
-                                                    key={sub.id}
-                                                    type="button"
-                                                    onClick={() => handleAspectChange(tpCol.index, sub.id)}
-                                                    style={{
-                                                      width: "100%",
-                                                      padding: "5px 8px",
-                                                      borderRadius: "6px",
-                                                      border: "none",
-                                                      backgroundColor: isSubSelected ? "rgba(59, 130, 246, 0.12)" : "transparent",
-                                                      color: isSubSelected ? "var(--primary)" : "var(--text-primary)",
-                                                      fontSize: "0.75rem",
-                                                      fontWeight: isSubSelected ? "700" : "500",
-                                                      cursor: "pointer",
-                                                      display: "flex",
-                                                      alignItems: "center",
-                                                      justifyContent: "space-between",
-                                                      gap: "8px",
-                                                      textAlign: "left",
-                                                    }}
-                                                  >
-                                                    <span>
-                                                      {sub.nama}
-                                                      {col.hitungMetode === "persentase" ? ` (${sub.bobot || 0}%)` : ""}
-                                                    </span>
-                                                    {isSubSelected && <span style={{ fontWeight: "800" }}>✓</span>}
-                                                  </button>
-                                                );
-                                              })}
-                                            </div>
-                                          )}
-                                        </div>
-                                      );
-                                    }
-
-                                    const isColSelected = selectedId === col.id;
-                                    return (
-                                      <button
-                                        key={col.id}
-                                        type="button"
-                                        onClick={() => handleAspectChange(tpCol.index, col.id)}
-                                        style={{
-                                          width: "100%",
-                                          padding: "7px 10px",
-                                          border: "none",
-                                          borderBottom: isLast ? "none" : "1px solid var(--border-color)",
-                                          backgroundColor: isColSelected ? "rgba(59, 130, 246, 0.1)" : "transparent",
-                                          color: isColSelected ? "var(--primary)" : "var(--text-primary)",
-                                          fontSize: "0.77rem",
-                                          fontWeight: isColSelected ? "700" : "500",
-                                          cursor: "pointer",
-                                          display: "flex",
-                                          alignItems: "center",
-                                          justifyContent: "space-between",
-                                          gap: "8px",
-                                          textAlign: "left",
-                                        }}
-                                      >
-                                        <span>{col.nama} ({col.bobot}%)</span>
-                                        {isColSelected && <span style={{ fontWeight: "800" }}>✓</span>}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </td>
-                            </tr>
-                          )}
-                        </Fragment>
+                        <tr key={tpCol.index} style={{ borderBottom: "1px solid var(--border-color)" }}>
+                          <td style={{ padding: "8px 12px", fontWeight: "600", maxWidth: "240px", wordBreak: "break-word" }}>
+                            {tpCol.name}
+                          </td>
+                          <td style={{ padding: "8px 12px", minWidth: "170px" }}>
+                            <button
+                              type="button"
+                              className="form-input"
+                              onClick={(e) => toggleTpPicker(tpCol.index, selectedId, e.currentTarget)}
+                              style={{
+                                width: "100%",
+                                padding: "5px 8px",
+                                fontSize: "0.8rem",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: "6px",
+                                textAlign: "left",
+                                cursor: "pointer",
+                                borderColor: isPickerOpen ? "var(--primary)" : undefined,
+                                color: selectedId ? "var(--text-primary)" : "var(--text-muted)",
+                              }}
+                            >
+                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {getSelectedComponentLabel(selectedId)}
+                              </span>
+                              <span style={{ fontSize: "0.68rem", color: isPickerOpen ? "var(--primary)" : "var(--text-muted)", flexShrink: 0 }}>
+                                {isPickerOpen ? "▲" : "▼"}
+                              </span>
+                            </button>
+                          </td>
+                        </tr>
                       );
                     })}
                   </tbody>
@@ -533,6 +359,216 @@ export default function RaporIntegrationModal({ isOpen, onClose, kelas, students
         )}
         </div>
       </div>
+
+      {tpPickerMenu && typeof document !== "undefined" && createPortal(
+        <>
+          <div
+            onClick={() => setTpPickerMenu(null)}
+            style={{ position: "fixed", inset: 0, zIndex: 1200 }}
+          />
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "fixed",
+              left: `${tpPickerMenu.left}px`,
+              top: tpPickerMenu.top !== undefined ? `${tpPickerMenu.top}px` : undefined,
+              bottom: tpPickerMenu.bottom !== undefined ? `${tpPickerMenu.bottom}px` : undefined,
+              width: `${tpPickerMenu.width}px`,
+              maxHeight: `${tpPickerMenu.maxHeight}px`,
+              overflowY: "auto",
+              zIndex: 1201,
+              backgroundColor: "var(--bg-primary)",
+              border: "1px solid var(--border-color)",
+              borderRadius: "8px",
+              boxShadow: "0 12px 28px rgba(0, 0, 0, 0.22)",
+              display: "flex",
+              flexDirection: "column",
+            }}
+          >
+            {(() => {
+              const activeTpIdx = tpPickerMenu.tpColIndex;
+              const selectedId = tpMapping[activeTpIdx] || "";
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleAspectChange(activeTpIdx, "")}
+                    style={{
+                      width: "100%",
+                      padding: "7px 10px",
+                      border: "none",
+                      borderBottom: "1px solid var(--border-color)",
+                      backgroundColor: selectedId === "" ? "rgba(59, 130, 246, 0.08)" : "transparent",
+                      color: selectedId === "" ? "var(--primary)" : "var(--text-muted)",
+                      fontSize: "0.78rem",
+                      fontWeight: selectedId === "" ? "700" : "500",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      textAlign: "left",
+                    }}
+                  >
+                    <span>-- Pilih Komponen Nilai --</span>
+                    {selectedId === "" && <span>✓</span>}
+                  </button>
+
+                  {(kelas.kolomNilai || []).map((col, idx) => {
+                    const hasSub = col.isGroup && Array.isArray(col.subKolom) && col.subKolom.length > 0;
+                    const isLast = idx === (kelas.kolomNilai || []).length - 1;
+
+                    if (hasSub) {
+                      const isGroupExpanded = Boolean(expandedGroups[col.id]);
+                      const isGroupSelected = selectedId === col.id;
+                      const hasSelectedChild = col.subKolom.some((s) => s.id === selectedId);
+
+                      return (
+                        <div key={col.id} style={{ borderBottom: isLast ? "none" : "1px solid var(--border-color)" }}>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "stretch",
+                              backgroundColor: isGroupSelected
+                                ? "rgba(59, 130, 246, 0.1)"
+                                : hasSelectedChild
+                                ? "rgba(59, 130, 246, 0.04)"
+                                : "transparent",
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleAspectChange(activeTpIdx, col.id)}
+                              style={{
+                                flex: 1,
+                                minWidth: 0,
+                                padding: "7px 10px",
+                                border: "none",
+                                background: "none",
+                                color: isGroupSelected ? "var(--primary)" : "var(--text-primary)",
+                                fontSize: "0.78rem",
+                                fontWeight: isGroupSelected ? "700" : "600",
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: "6px",
+                                textAlign: "left",
+                              }}
+                            >
+                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {col.nama} ({col.bobot}%)
+                              </span>
+                              {isGroupSelected && <span style={{ fontWeight: "800", flexShrink: 0 }}>✓</span>}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleGroupExpand(col.id);
+                              }}
+                              aria-label={isGroupExpanded ? `Tutup sub-komponen ${col.nama}` : `Buka sub-komponen ${col.nama}`}
+                              title={isGroupExpanded ? "Tutup sub-komponen" : "Lihat sub-komponen"}
+                              style={{
+                                padding: "0 10px",
+                                border: "none",
+                                borderLeft: "1px solid var(--border-color)",
+                                background: isGroupExpanded ? "rgba(59, 130, 246, 0.08)" : "transparent",
+                                color: isGroupExpanded ? "var(--primary)" : "var(--text-secondary)",
+                                fontSize: "0.72rem",
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                flexShrink: 0,
+                              }}
+                            >
+                              {isGroupExpanded ? "▲" : "▼"}
+                            </button>
+                          </div>
+
+                          {isGroupExpanded && (
+                            <div
+                              style={{
+                                backgroundColor: "var(--bg-secondary)",
+                                borderTop: "1px solid var(--border-color)",
+                                display: "flex",
+                                flexDirection: "column",
+                              }}
+                            >
+                              {col.subKolom.map((sub, subIdx) => {
+                                const isSubSelected = selectedId === sub.id;
+                                return (
+                                  <button
+                                    key={sub.id}
+                                    type="button"
+                                    onClick={() => handleAspectChange(activeTpIdx, sub.id)}
+                                    style={{
+                                      width: "100%",
+                                      padding: "6px 10px 6px 20px",
+                                      border: "none",
+                                      borderTop: subIdx > 0 ? "1px solid var(--border-color)" : "none",
+                                      backgroundColor: isSubSelected ? "rgba(59, 130, 246, 0.12)" : "transparent",
+                                      color: isSubSelected ? "var(--primary)" : "var(--text-primary)",
+                                      fontSize: "0.76rem",
+                                      fontWeight: isSubSelected ? "700" : "500",
+                                      cursor: "pointer",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "space-between",
+                                      gap: "8px",
+                                      textAlign: "left",
+                                    }}
+                                  >
+                                    <span>
+                                      ↳ {sub.nama}
+                                      {col.hitungMetode === "persentase" ? ` (${sub.bobot || 0}%)` : ""}
+                                    </span>
+                                    {isSubSelected && <span style={{ fontWeight: "800" }}>✓</span>}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+
+                    const isColSelected = selectedId === col.id;
+                    return (
+                      <button
+                        key={col.id}
+                        type="button"
+                        onClick={() => handleAspectChange(activeTpIdx, col.id)}
+                        style={{
+                          width: "100%",
+                          padding: "7px 10px",
+                          border: "none",
+                          borderBottom: isLast ? "none" : "1px solid var(--border-color)",
+                          backgroundColor: isColSelected ? "rgba(59, 130, 246, 0.1)" : "transparent",
+                          color: isColSelected ? "var(--primary)" : "var(--text-primary)",
+                          fontSize: "0.78rem",
+                          fontWeight: isColSelected ? "700" : "500",
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "8px",
+                          textAlign: "left",
+                        }}
+                      >
+                        <span>{col.nama} ({col.bobot}%)</span>
+                        {isColSelected && <span style={{ fontWeight: "800" }}>✓</span>}
+                      </button>
+                    );
+                  })}
+                </>
+              );
+            })()}
+          </div>
+        </>,
+        document.body
+      )}
     </div>
   );
 }
