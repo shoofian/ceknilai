@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import SemesterPhaseSelector, { useSemesterPhase } from "@/components/SemesterPhaseSelector";
+import { useSemesterPhase } from "@/components/SemesterPhaseSelector";
 import { summarizeDashboardSemesterReadiness } from "@/lib/semesterPhase";
 
 const GUIDE_STEPS_BY_PHASE = {
@@ -182,10 +182,7 @@ export default function GuruDashboard() {
       {/* Welcome banner */}
       <div className="page-title-section" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "4px" }}>
-            <h1 className="page-title" style={{ marginBottom: 0 }}>Selamat Datang, Guru!</h1>
-            <SemesterPhaseSelector />
-          </div>
+          <h1 className="page-title">Selamat Datang, Guru!</h1>
           <p className="page-subtitle">Berikut adalah statistik pengajaran dan akses cepat manajemen kelas Anda hari ini.</p>
         </div>
         <Link 
@@ -245,87 +242,6 @@ export default function GuruDashboard() {
           <div className="stat-icon" style={{ backgroundColor: "var(--danger-glow)", color: "var(--danger)" }}>📁</div>
         </div>
 
-      </div>
-
-      {/* Seasonal Quick Focus Card */}
-      <div
-        className="glass-card"
-        style={{
-          padding: "16px 20px",
-          borderLeft: `4px solid ${phaseMeta.color}`,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "14px",
-        }}
-      >
-        <div style={{ flex: "1 1 280px", minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
-            <strong style={{ fontSize: "0.95rem", color: "var(--text-primary)" }}>
-              {phaseMeta.badge} — Fokus Kerja Saat Ini
-            </strong>
-            {basePhase === "awal" && readiness.classesNeedingSetup > 0 && (
-              <span style={{ fontSize: "0.72rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "var(--warning-glow)", color: "#d97706" }}>
-                {readiness.classesNeedingSetup} kelas belum lengkap
-              </span>
-            )}
-            {basePhase === "awal" && (readiness.tempNisnCount > 0 || readiness.missingDobCount > 0) && (
-              <span style={{ fontSize: "0.72rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(59,130,246,0.12)", color: "var(--primary)" }}>
-                {readiness.tempNisnCount} NISN sementara • {readiness.missingDobCount} tgl lahir kosong
-              </span>
-            )}
-            {basePhase === "awal" && readiness.olderSemesterClassCount > 0 && (
-              <span style={{ fontSize: "0.72rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(245,158,11,0.12)", color: "#d97706" }}>
-                {readiness.olderSemesterClassCount} kelas semester lalu masih aktif
-              </span>
-            )}
-            {basePhase === "akhir" && readiness.belowKkmCount > 0 && (
-              <span style={{ fontSize: "0.72rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(239,68,68,0.12)", color: "#ef4444" }}>
-                {readiness.belowKkmCount} siswa di bawah KKM ({readiness.classesWithBelowKkmCount} kelas)
-              </span>
-            )}
-          </div>
-          <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-secondary)" }}>
-            {phaseMeta.description}
-          </p>
-        </div>
-
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-          {basePhase === "awal" && (
-            <>
-              <Link href="/guru/kelas" className="btn btn-primary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
-                ➕ Buat / Kelola Kelas
-              </Link>
-              <Link href="/guru/arsip" className="btn btn-secondary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
-                📁 Arsip Semester Lalu
-              </Link>
-            </>
-          )}
-          {basePhase === "tengah" && (
-            <>
-              <Link href="/guru/kelas" className="btn btn-primary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
-                📚 Buka Kelas
-              </Link>
-              <Link href="/guru/remedial" className="btn btn-secondary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
-                ✨ Posko Remedial
-              </Link>
-            </>
-          )}
-          {basePhase === "akhir" && (
-            <>
-              <Link href="/guru/remedial" className="btn btn-secondary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
-                ✨ Posko Remedial
-              </Link>
-              <Link href="/guru/laporan" className="btn btn-secondary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
-                🖨️ Cetak Laporan
-              </Link>
-              <Link href="/guru/erapor" className="btn btn-primary" style={{ padding: "7px 13px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
-                📄 e-Rapor
-              </Link>
-            </>
-          )}
-        </div>
       </div>
 
       {/* Main Grid Dashboard */}
@@ -430,6 +346,34 @@ export default function GuruDashboard() {
               </div>
             ))}
           </div>
+
+          {((basePhase === "awal" && (readiness.olderSemesterClassCount > 0 || readiness.classesNeedingSetup > 0)) || basePhase === "akhir") && (
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", paddingTop: "12px", borderTop: "1px solid var(--border-color)" }}>
+              {basePhase === "awal" && readiness.olderSemesterClassCount > 0 && (
+                <Link href="/guru/arsip" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none" }}>
+                  📁 Arsipkan {readiness.olderSemesterClassCount} Kelas Lama
+                </Link>
+              )}
+              {basePhase === "awal" && readiness.classesNeedingSetup > 0 && (
+                <Link href="/guru/kelas" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none" }}>
+                  ⚙️ Lengkapi {readiness.classesNeedingSetup} Kelas
+                </Link>
+              )}
+              {basePhase === "akhir" && (
+                <>
+                  <Link href="/guru/remedial" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none" }}>
+                    ✨ Posko Remedial{readiness.belowKkmCount > 0 ? ` (${readiness.belowKkmCount})` : ""}
+                  </Link>
+                  <Link href="/guru/laporan" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none" }}>
+                    🖨️ Cetak Laporan
+                  </Link>
+                  <Link href="/guru/erapor" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none" }}>
+                    📄 e-Rapor
+                  </Link>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
       </div>

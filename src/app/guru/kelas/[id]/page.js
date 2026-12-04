@@ -39,7 +39,7 @@ import {
 } from '@/lib/studentIdentity';
 import { computePendingAdvancedRecalc } from '@/lib/normalisasi';
 import { usePrivacyMask } from '@/components/PrivacyMaskContext';
-import SemesterPhaseSelector, { useSemesterPhase } from '@/components/SemesterPhaseSelector';
+import { useSemesterPhase } from '@/components/SemesterPhaseSelector';
 import { resolveEffectiveClassPhase } from '@/lib/semesterPhase';
 
 const RaporIntegrationModal = dynamic(() => import("@/components/RaporIntegrationModal"), { ssr: false });
@@ -5628,54 +5628,6 @@ function DetailKelasContent({ params: paramsPromise }) {
       {/* ============= TINDAK LANJUT TAB ============= */}
       {activeTab === "tindak-lanjut" && (
         <div className="glass-card animate-fade-in" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>
-          {effectiveClassPhase.phase === "akhir" && !kelas.archived && (
-            <div style={{
-              padding: "12px 16px",
-              borderRadius: "10px",
-              backgroundColor: effectiveClassPhase.meta.bg,
-              border: `1px solid ${effectiveClassPhase.meta.border}`,
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: "10px",
-            }}>
-              <div style={{ fontSize: "0.82rem", color: "var(--text-primary)" }}>
-                <strong style={{ color: effectiveClassPhase.meta.color }}>🎓 Kesiapan Akhir Semester:</strong>{" "}
-                <span style={{ color: "var(--text-secondary)" }}>
-                  {analyticsData?.problematicStudents?.length > 0
-                    ? `${analyticsData.problematicStudents.length} siswa masih memiliki nilai kosong atau di bawah KKM.`
-                    : "Seluruh siswa terpantau sudah memenuhi KKM."}
-                </span>
-              </div>
-              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  onClick={() => setNormModalOpen(true)}
-                  className="btn btn-secondary"
-                  style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700" }}
-                >
-                  ⚖️ Normalisasi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRaporModalOpen(true)}
-                  className="btn btn-secondary"
-                  style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700" }}
-                >
-                  🎓 Integrasi e-Rapor
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setCetakEksporTab('laporan'); setCetakEksporModalOpen(true); }}
-                  className="btn btn-primary"
-                  style={{ padding: "5px 11px", fontSize: "0.76rem", fontWeight: "700" }}
-                >
-                  🖨️ Cetak &amp; Ekspor
-                </button>
-              </div>
-            </div>
-          )}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", borderBottom: "1px solid var(--border-color)", paddingBottom: "16px" }}>
             <div>
               <h4 style={{ fontSize: "1.25rem", fontWeight: "800", color: "var(--text-primary)" }}>📢 Laporan Tindak Lanjut Wali Kelas</h4>
@@ -6837,14 +6789,8 @@ function DetailKelasContent({ params: paramsPromise }) {
         
         <div className="buku-nilai-header" style={{ padding: "0 24px 16px 24px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", flexShrink: 0 }}>
           <div className="buku-nilai-title" style={{ flex: "1 1 200px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
               <h4 style={{ fontSize: "1.25rem", fontWeight: "800", margin: 0 }}>📊 Buku Nilai Kelas</h4>
-              <SemesterPhaseSelector compact />
-              {effectiveClassPhase.forcedByEmptyClass && (
-                <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: "999px", backgroundColor: "var(--warning-glow)", color: "#d97706", fontWeight: "700" }} title="Kelas belum memiliki siswa/komponen, sehingga tombol Setup diprioritaskan">
-                  Setup Awal
-                </span>
-              )}
               {isFocusCard && (
                 <span style={{ fontSize: "0.75rem", padding: "2px 8px", borderRadius: "12px", backgroundColor: "var(--primary-glow)", color: "var(--primary)", fontWeight: "700" }}>
                   Mode Fokus

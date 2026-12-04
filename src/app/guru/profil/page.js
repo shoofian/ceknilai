@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import SemesterPhaseSelector from "@/components/SemesterPhaseSelector";
 
 export default function ProfilGuru() {
   const detectLevelInRombel = (tingkatan, rombel) => {
@@ -577,6 +578,19 @@ export default function ProfilGuru() {
         </div>
 
       </form>
+
+      {/* Preferensi Alur Kerja Fase Semester */}
+      <div className="glass-card" style={{ marginTop: "20px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+        <div>
+          <h3 style={{ margin: "0 0 4px 0", fontSize: "1rem", fontWeight: "800", color: "var(--text-primary)" }}>
+            Preferensi Fase Alur Kerja Semester
+          </h3>
+          <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+            Secara default aplikasi otomatis menyesuaikan prioritas tombol &amp; panduan berdasarkan bulan akademik (Awal / Berjalan / Akhir).
+          </p>
+        </div>
+        <SemesterPhaseSelector />
+      </div>
 
       {/* Modal Daftarkan Sekolah Baru */}
       {registerModalOpen && (
