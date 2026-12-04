@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 import * as XLSX from "xlsx";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 export default function BankDataPanel({ targetSekolahId }) {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
+  const { maskName, maskNisn, maskDob } = usePrivacyMask();
 
   const [bankData, setBankData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -396,10 +398,10 @@ export default function BankDataPanel({ targetSekolahId }) {
             <tbody>
               {paginatedData.map((siswa) => (
                 <tr key={siswa.id || `siswa_${siswa.nisn}`}>
-                  <td><code>{siswa.nisn}</code></td>
-                  <td><strong>{siswa.nama}</strong></td>
+                  <td><code>{maskNisn(siswa.nisn)}</code></td>
+                  <td><strong>{maskName(siswa.nama)}</strong></td>
                   <td style={{ color: siswa.tanggal_lahir ? "inherit" : "var(--danger)" }}>
-                    {siswa.tanggal_lahir ? siswa.tanggal_lahir.split('T')[0] : <i>Kosong</i>}
+                    {siswa.tanggal_lahir ? maskDob(siswa.tanggal_lahir.split('T')[0]) : <i>Kosong</i>}
                   </td>
                   <td>{siswa.tingkatan}</td>
                   <td>{siswa.rombel}</td>

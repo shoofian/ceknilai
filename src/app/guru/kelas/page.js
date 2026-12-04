@@ -8,11 +8,13 @@ import * as XLSX from "xlsx";
 import { ASPEK_PRESETS } from "@/lib/presets";
 import SyncPreviewUI from "@/components/SyncPreviewUI";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 const QuickStudentCardModal = dynamic(() => import("@/components/QuickStudentCardModal"), { ssr: false });
 
 export default function KelolaKelas() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
+  const { maskName, maskNisn } = usePrivacyMask();
 
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -1321,11 +1323,11 @@ export default function KelolaKelas() {
                       >
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <div style={{ fontWeight: "700", fontSize: "0.88rem", color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                            {item.nama}
+                            {maskName(item.nama)}
                           </div>
                           <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "3px" }}>
                             <span style={{ fontFamily: "monospace", fontSize: "0.7rem", padding: "1px 5px", borderRadius: "4px", backgroundColor: "var(--bg-primary)", border: "1px solid var(--border-color)", color: "var(--text-secondary)" }}>
-                              {item.nisn}
+                              {maskNisn(item.nisn)}
                             </span>
                             <span style={{ fontSize: "0.72rem", fontWeight: "700", color: "var(--primary)" }}>
                               {item.kelasNama}

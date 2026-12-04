@@ -8,6 +8,7 @@ import {
   computeRemedialOrPengayaanFinal,
 } from "@/lib/remedial";
 import { getBonusStarWeight } from "@/lib/bonusStars";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 export default function FocusStudentModal({
   focusStudent,
@@ -46,6 +47,7 @@ export default function FocusStudentModal({
   handleApplyPresensi,
   handleApplyBulkPresensi = null,
 }) {
+  const { maskName, maskInitials, maskNisn, maskDob } = usePrivacyMask();
   if (!focusStudent || !currentFocusStudent) return null;
 
   const isRemedialTabAllowed =
@@ -224,7 +226,7 @@ export default function FocusStudentModal({
             >
               {sortedStudents.map((s, idx) => (
                 <option key={s.nisn} value={s.nisn}>
-                  {idx + 1}. {s.nama}
+                  {idx + 1}. {maskName(s.nama)}
                 </option>
               ))}
             </select>
@@ -285,18 +287,18 @@ export default function FocusStudentModal({
                 boxShadow: "0 4px 10px rgba(59, 130, 246, 0.3)",
                 flexShrink: 0
               }}>
-                {currentFocusStudent.nama ? currentFocusStudent.nama.trim().substring(0, 2).toUpperCase() : "SW"}
+                {maskInitials(currentFocusStudent.nama)}
               </div>
               <div>
                 <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: "700", color: "var(--text-primary)" }}>
-                  {currentFocusStudent.nama}
+                  {maskName(currentFocusStudent.nama)}
                 </h3>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "3px", fontSize: "0.8rem", color: "var(--text-secondary)", flexWrap: "wrap" }}>
                   <span style={{ fontFamily: "monospace", backgroundColor: "var(--bg-primary)", padding: "1px 6px", borderRadius: "4px", border: "1px solid var(--border-color)" }}>
-                    NISN: {currentFocusStudent.nisn}
+                    NISN: {maskNisn(currentFocusStudent.nisn)}
                   </span>
                   {currentFocusStudent.tanggalLahir && currentFocusStudent.tanggalLahir !== "-" && (
-                    <span>🎂 {currentFocusStudent.tanggalLahir}</span>
+                    <span>🎂 {maskDob(currentFocusStudent.tanggalLahir)}</span>
                   )}
                 </div>
               </div>
@@ -700,7 +702,7 @@ export default function FocusStudentModal({
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 <div style={{ padding: "10px 14px", borderRadius: "var(--radius-md)", backgroundColor: "rgba(139, 92, 246, 0.08)", border: "1px solid rgba(139, 92, 246, 0.25)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", fontSize: "0.78rem" }}>
                   <span style={{ color: "var(--text-primary)", fontWeight: "600" }}>
-                    ✨ Input tes perbaikan sekaligus untuk <strong>{currentFocusStudent.nama}</strong>
+                    ✨ Input tes perbaikan sekaligus untuk <strong>{maskName(currentFocusStudent.nama)}</strong>
                   </span>
                   <span style={{ color: "var(--text-secondary)", fontWeight: "600" }}>
                     KKM: <strong>{kkm}</strong> • {policyLabel} • Maks: <strong>{effectiveMaxCap}</strong>
@@ -877,7 +879,7 @@ export default function FocusStudentModal({
                           type="button"
                           onClick={() => {
                             triggerConfirm(
-                              `Terapkan status Hadir (H) untuk semua pertemuan (${kelas.skemaPenilaian.pertemuan.length} pertemuan) pada siswa ${currentFocusStudent.nama}?`,
+                              `Terapkan status Hadir (H) untuk semua pertemuan (${kelas.skemaPenilaian.pertemuan.length} pertemuan) pada siswa ${maskName(currentFocusStudent.nama)}?`,
                               () => {
                                 const ids = kelas.skemaPenilaian.pertemuan.map(p => p.id);
                                 if (handleApplyBulkPresensi) {
@@ -904,7 +906,7 @@ export default function FocusStudentModal({
                               return;
                             }
                             triggerConfirm(
-                              `Isi ${emptyMeetings.length} pertemuan yang masih kosong dengan Hadir (H) untuk ${currentFocusStudent.nama}?`,
+                              `Isi ${emptyMeetings.length} pertemuan yang masih kosong dengan Hadir (H) untuk ${maskName(currentFocusStudent.nama)}?`,
                               () => {
                                 const ids = emptyMeetings.map(p => p.id);
                                 if (handleApplyBulkPresensi) {

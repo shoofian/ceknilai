@@ -8,6 +8,7 @@ import {
   formatNormConfigSummary,
   computeNormalizationPreview,
 } from "@/lib/normalisasi";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 export default function NormalisasiModal({
   classId,
@@ -21,6 +22,7 @@ export default function NormalisasiModal({
   onUpdateSkema,
   onClose,
 }) {
+  const { maskName } = usePrivacyMask();
   const savedConfig = isValidNormConfig(kelas?.skemaPenilaian?.normConfig)
     ? kelas.skemaPenilaian.normConfig
     : null;
@@ -762,7 +764,7 @@ export default function NormalisasiModal({
                         .sort((a, b) => (a.nama || "").localeCompare(b.nama || ""))
                         .map(s => (
                           <tr key={s.nisn} style={{ borderBottom: "1px solid var(--border-color)" }}>
-                            <td style={{ padding: "7px 10px", fontWeight: "600", position: "sticky", left: 0, zIndex: 1, backgroundColor: "var(--bg-primary)", borderRight: "1px solid var(--border-color)" }}>{s.nama}</td>
+                            <td style={{ padding: "7px 10px", fontWeight: "600", position: "sticky", left: 0, zIndex: 1, backgroundColor: "var(--bg-primary)", borderRight: "1px solid var(--border-color)" }}>{maskName(s.nama)}</td>
                             <td style={{ padding: "6px 8px", textAlign: "center", color: "var(--text-muted)" }}>
                               <span>{s.totalMurni}</span>
                               {s.totalPoinBonus > 0 && (

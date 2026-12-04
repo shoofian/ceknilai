@@ -38,6 +38,7 @@ import {
   parseBulkStudentNamesText,
 } from '@/lib/studentIdentity';
 import { computePendingAdvancedRecalc } from '@/lib/normalisasi';
+import { usePrivacyMask } from '@/components/PrivacyMaskContext';
 
 const RaporIntegrationModal = dynamic(() => import("@/components/RaporIntegrationModal"), { ssr: false });
 const RemedialModal = dynamic(() => import("@/components/RemedialModal"), { ssr: false });
@@ -64,6 +65,7 @@ function DetailKelasContent({ params: paramsPromise }) {
   const searchParams = useSearchParams();
   const quickAttendanceTriggered = useRef(false);
 
+  const { isPrivacyMasked, maskName, maskNisn, maskDob } = usePrivacyMask();
   const [loading, setLoading] = useState(true);
   const [kelas, setKelas] = useState(null);
   const [mounted, setMounted] = useState(false);
@@ -679,6 +681,7 @@ function DetailKelasContent({ params: paramsPromise }) {
 
   const formatNameForMobile = (name, isExpanded) => {
     if (!name) return "";
+    if (isPrivacyMasked) return maskName(name);
     if (isExpanded) return name;
     if (!isMobile) return name;
 
@@ -5545,8 +5548,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                               {s.rank === 1 ? "🥇" : s.rank === 2 ? "🥈" : s.rank === 3 ? "🥉" : `#${s.rank}`}
                             </span>
                           </td>
-                          <td data-label="Nama Siswa" style={{ fontWeight: "700" }}>{s.nama}</td>
-                          <td data-label="NISN" style={{ textAlign: "center", fontFamily: "monospace", fontSize: "0.85rem" }}>{s.nisn}</td>
+                          <td data-label="Nama Siswa" style={{ fontWeight: "700" }}>{maskName(s.nama)}</td>
+                          <td data-label="NISN" style={{ textAlign: "center", fontFamily: "monospace", fontSize: "0.85rem" }}>{maskNisn(s.nisn)}</td>
                           <td data-label="Nilai Akhir" style={{ textAlign: "center" }}>
                             {s.complete ? (
                               <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: "2px" }}>
@@ -5871,11 +5874,11 @@ function DetailKelasContent({ params: paramsPromise }) {
                           const finalStatusText = showStatusNilaiAkhir
                             ? ` • _${totalBobot !== 100 ? "Nilai Akhir: Belum Lengkap (Bobot < 100%) ⚠️" : (s.finalScore >= analyticsData?.kkmVal ? "Nilai Akhir: Tuntas KKM ✅" : "Nilai Akhir: Belum Tuntas ❌")}_`
                             : "";
-                          return `${idx + 1}. *${s.nama}* — ${s.filteredIssues.length} nilai belum tuntas${finalStatusText}`;
+                          return `${idx + 1}. *${maskName(s.nama)}* — ${s.filteredIssues.length} nilai belum tuntas${finalStatusText}`;
                         })
                         .join('\n')
                     : visibleStudentsForWa.map((s, idx) => {
-                        let str = `*${idx + 1}. ${s.nama}*`;
+                        let str = `*${idx + 1}. ${maskName(s.nama)}*`;
                         if (showStatusNilaiAkhir) {
                           str += `\n_Status Nilai Akhir: ${totalBobot !== 100 ? `Belum Lengkap (Bobot < 100%) ⚠️` : (s.finalScore >= analyticsData?.kkmVal ? `Sudah Tuntas KKM ✅` : `Belum Tuntas ❌`)}_`;
                         }
@@ -6043,7 +6046,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                           }}
                         >
                           <span style={{ fontSize: "0.95rem", fontWeight: "700", color: colors.textPrimary }}>
-                            {i + 1}. {s.nama}
+                            {i + 1}. {maskName(s.nama)}
                           </span>
                           <div style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
                             {showStatusNilaiAkhir && (
@@ -6110,7 +6113,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                   <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                     {visibleProblematicStudents.map((s, i) => (
                       <div key={s.nisn} style={{ backgroundColor: colors.cardBg, border: `1px solid ${colors.cardBorder}`, padding: "16px", borderRadius: "8px", borderLeft: "4px solid #ef4444" }}>
-                        <h4 style={{ fontSize: "1.1rem", fontWeight: "800", margin: "0 0 12px 0", color: colors.textPrimary }}>{i + 1}. {s.nama}</h4>
+                        <h4 style={{ fontSize: "1.1rem", fontWeight: "800", margin: "0 0 12px 0", color: colors.textPrimary }}>{i + 1}. {maskName(s.nama)}</h4>
                         
                         {/* Status & Detail Kendala Box */}
                         <div style={{
@@ -7759,14 +7762,14 @@ function DetailKelasContent({ params: paramsPromise }) {
                                   <span style={{ fontSize: "0.68rem", padding: "1px 6px", borderRadius: "999px", backgroundColor: "rgba(245, 158, 11, 0.14)", color: "#d97706", fontWeight: "700", fontFamily: "sans-serif" }}>
                                     ⏳ ID Sementara
                                   </span>
-                                  <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{student.nisn}</span>
+                                  <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{maskNisn(student.nisn)}</span>
                                 </div>
                               ) : (
-                                student.nisn
+                                maskNisn(student.nisn)
                               )}
                             </td>
                             <td data-label="Tgl Lahir" style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                              {student.tanggalLahir || <span style={{ color: "var(--text-muted)", fontStyle: "italic", fontSize: "0.78rem" }}>Belum diisi</span>}
+                              {student.tanggalLahir ? maskDob(student.tanggalLahir) : <span style={{ color: "var(--text-muted)", fontStyle: "italic", fontSize: "0.78rem" }}>Belum diisi</span>}
                             </td>
                           </>
                         )}
@@ -8364,7 +8367,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                 fontWeight: "600",
               }}
             >
-              {s.nama}{isTemporaryNisn(s.nisn) ? " ⏳" : ""}
+              {maskName(s.nama)}{isTemporaryNisn(s.nisn) ? " ⏳" : ""}
             </span>
           ))}
           {kelas.siswa.length > 18 && (
@@ -8662,7 +8665,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                <div>
                  <p style={{ color: "#eab308", fontSize: "1rem", margin: "0 0 6px 0", fontWeight: "700", letterSpacing: "1px" }}>NILAI TERTINGGI</p>
                  <h3 style={{ fontSize: "2.5rem", fontWeight: "900", margin: 0, color: "#f8fafc" }}>{analyticsData?.highest?.finalScore ?? "-"}</h3>
-                 <p style={{ color: "#94a3b8", fontSize: "1.1rem", margin: "6px 0 0 0", fontWeight: "600" }}>{analyticsData?.highest?.nama ?? ""}</p>
+                 <p style={{ color: "#94a3b8", fontSize: "1.1rem", margin: "6px 0 0 0", fontWeight: "600" }}>{analyticsData?.highest?.nama ? maskName(analyticsData.highest.nama) : ""}</p>
                </div>
                <div style={{ fontSize: "3rem" }}>🏆</div>
             </div>
@@ -8698,7 +8701,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                              <div style={{ fontSize: "2.5rem", fontWeight: "900", lineHeight: 1, color: (kelas?.skemaPenilaian?.kkm !== undefined && kelas?.skemaPenilaian?.kkm !== null && kelas?.skemaPenilaian?.kkm !== "" && aspect.avg >= kelas.skemaPenilaian.kkm) ? "#10b981" : "#f43f5e" }}>
                                {aspect.avg}
                              </div>
-                             <div style={{ fontSize: "0.85rem", color: "#eab308", fontWeight: "700" }}>🏆 {aspect.topStudent}</div>
+                             <div style={{ fontSize: "0.85rem", color: "#eab308", fontWeight: "700" }}>🏆 {aspect.topStudent && aspect.topStudent !== "-" ? maskName(aspect.topStudent) : "-"}</div>
                            </div>
                         </div>
                       ))}
@@ -8788,7 +8791,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                             <div style={{ display: "flex", alignItems: "flex-start", gap: "6px", width: "100%" }}>
                               <span style={{ fontSize: "1.1rem", marginTop: "1px" }}>🏆</span>
                               <div style={{ fontSize: "1.1rem", color: "#eab308", fontWeight: "800", whiteSpace: "normal", wordBreak: "break-word", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", flex: 1, lineHeight: "1.3" }}>
-                                {col.topStudent}
+                                {col.topStudent && col.topStudent !== "-" ? maskName(col.topStudent) : "-"}
                               </div>
                             </div>
                          </div>
@@ -9334,7 +9337,7 @@ function DetailKelasContent({ params: paramsPromise }) {
               <div>
                 <h3 style={{ fontSize: "1.2rem", fontWeight: "800" }}>👁️ Riwayat Akses</h3>
                 <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "4px" }}>
-                  Siswa: <strong>{selectedHistorySiswa.nama}</strong> ({selectedHistorySiswa.nisn})
+                  Siswa: <strong>{maskName(selectedHistorySiswa.nama)}</strong> ({maskNisn(selectedHistorySiswa.nisn)})
                 </p>
               </div>
               <button onClick={() => setHistoryModalOpen(false)} style={{ background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)" }}>✕</button>
@@ -10210,7 +10213,7 @@ function DetailKelasContent({ params: paramsPromise }) {
 
             <div>
               <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "12px", lineHeight: "1.4" }}>
-                Tulis bimbingan akademik, keterangan ketidakhadiran, atau catatan perkembangan lainnya untuk siswa bernama <strong>{catatanSiswaTerpilih.nama}</strong> (NISN: {catatanSiswaTerpilih.nisn}).
+                Tulis bimbingan akademik, keterangan ketidakhadiran, atau catatan perkembangan lainnya untuk siswa bernama <strong>{maskName(catatanSiswaTerpilih.nama)}</strong> (NISN: {maskNisn(catatanSiswaTerpilih.nisn)}).
               </p>
 
               <textarea
@@ -11505,7 +11508,7 @@ function DetailKelasContent({ params: paramsPromise }) {
             }}
           >
             <div className="modal-header" style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-tertiary)" }}>
-              <h3 style={{ margin: 0, fontSize: "0.95rem" }}>Aksi: {studentActionModal.student.nama}</h3>
+              <h3 style={{ margin: 0, fontSize: "0.95rem" }}>Aksi: {maskName(studentActionModal.student.nama)}</h3>
             </div>
             <div style={{ display: "flex", flexDirection: "column" }}>
               <div 
@@ -11561,7 +11564,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                     const st = studentActionModal.student;
                     setStudentActionModal(null);
                     if (handleLockedAction()) return;
-                    triggerConfirm(`Kembalikan nilai ${st.nama} ke nilai asli/murni (hapus nilai katrol ${Number(st.nilai._katrol) > 0 ? `+${st.nilai._katrol}` : st.nilai._katrol})?`, async () => {
+                    triggerConfirm(`Kembalikan nilai ${maskName(st.nama)} ke nilai asli/murni (hapus nilai katrol ${Number(st.nilai._katrol) > 0 ? `+${st.nilai._katrol}` : st.nilai._katrol})?`, async () => {
                       try {
                         const res = await fetch(`/api/kelas/${classId}/siswa/${st.nisn}`, {
                           method: "PATCH",
@@ -11588,7 +11591,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                     const st = studentActionModal.student;
                     setStudentActionModal(null);
                     if (handleLockedAction()) return;
-                    triggerConfirm(`Reset PIN pengaman portal untuk ${st.nama} (NISN: ${st.nisn})? Siswa dapat masuk kembali dengan NISN + Tanggal Lahir dan membuat PIN baru.`, async () => {
+                    triggerConfirm(`Reset PIN pengaman portal untuk ${maskName(st.nama)} (NISN: ${maskNisn(st.nisn)})? Siswa dapat masuk kembali dengan NISN + Tanggal Lahir dan membuat PIN baru.`, async () => {
                       try {
                         const res = await fetch(`/api/kelas/${classId}/siswa/${st.nisn}`, {
                           method: "PATCH",
@@ -12212,9 +12215,9 @@ function DetailKelasContent({ params: paramsPromise }) {
                               onClick={() => {
                                 handleOpenFocusStudentFromColumn(student, focusColumn);
                               }}
-                              title={`Buka Mode Fokus Siswa: ${student.nama}`}
+                              title={`Buka Mode Fokus Siswa: ${maskName(student.nama)}`}
                             >
-                              {student.nama}
+                              {maskName(student.nama)}
                             </span>
                             <button
                               type="button"
@@ -12244,7 +12247,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 e.currentTarget.style.opacity = "0.5";
                                 e.currentTarget.style.color = "var(--text-muted)";
                               }}
-                              title={`Mode Fokus Siswa: ${student.nama}`}
+                              title={`Mode Fokus Siswa: ${maskName(student.nama)}`}
                             >
                               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
                             </button>
@@ -12364,9 +12367,9 @@ function DetailKelasContent({ params: paramsPromise }) {
                               onClick={() => {
                                 handleOpenFocusStudentFromColumn(student, focusColumn);
                               }}
-                              title={`Buka Mode Fokus Siswa: ${student.nama}`}
+                              title={`Buka Mode Fokus Siswa: ${maskName(student.nama)}`}
                             >
-                              {student.nama}
+                              {maskName(student.nama)}
                             </span>
                             <button
                               type="button"
@@ -12396,7 +12399,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 e.currentTarget.style.opacity = "0.5";
                                 e.currentTarget.style.color = "var(--text-muted)";
                               }}
-                              title={`Mode Fokus Siswa: ${student.nama}`}
+                              title={`Mode Fokus Siswa: ${maskName(student.nama)}`}
                             >
                               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
                             </button>
@@ -12735,7 +12738,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                 ) : (
                   <>
                     <span style={{ color: "#ffffff", fontWeight: "600", fontSize: "0.8rem" }}>
-                      {presensiRadial.nama ? presensiRadial.nama.split(" ")[0] : "Siswa"}
+                      {presensiRadial.nama ? (isPrivacyMasked ? maskName(presensiRadial.nama) : presensiRadial.nama.split(" ")[0]) : "Siswa"}
                     </span>
                     <span style={{ color: "rgba(255,255,255,0.45)", fontSize: "0.72rem" }}>
                       • Tekan H/I/S/A/D/X

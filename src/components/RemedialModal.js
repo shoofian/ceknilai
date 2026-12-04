@@ -6,6 +6,7 @@ import {
   getCellOriginalGrade,
   computeRemedialOrPengayaanFinal,
 } from "@/lib/remedial";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 function buildInitialRemedialData(kolomId, siswaList) {
   const initialData = {};
@@ -59,6 +60,7 @@ function RemedialModalInner({
   baseCfg,
   onSave,
 }) {
+  const { maskName, maskNisn } = usePrivacyMask();
   const [activeTab, setActiveTab] = useState("remedial"); // 'remedial' | 'pengayaan'
   const [remedialPolicy, setRemedialPolicy] = useState(baseCfg.remedialPolicy);
   const kkm = baseCfg.kkm;
@@ -254,8 +256,8 @@ function RemedialModalInner({
                         <tr key={s.nisn} style={trStyle}>
                           <td style={{ ...tdStyle, textAlign: "center", color: "var(--text-secondary)" }}>{idx + 1}</td>
                           <td style={tdStyle}>
-                            <div style={{ fontWeight: "700", color: "var(--text-primary)" }}>{s.nama}</div>
-                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>NISN: {s.nisn}</div>
+                            <div style={{ fontWeight: "700", color: "var(--text-primary)" }}>{maskName(s.nama)}</div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>NISN: {maskNisn(s.nisn)}</div>
                           </td>
                           <td style={{ ...tdStyle, textAlign: "center", color: "var(--danger, #ef4444)", fontWeight: "800", fontSize: "0.95rem" }}>
                             {awal}
@@ -328,8 +330,8 @@ function RemedialModalInner({
                         <tr key={s.nisn} style={trStyle}>
                           <td style={{ ...tdStyle, textAlign: "center", color: "var(--text-secondary)" }}>{idx + 1}</td>
                           <td style={tdStyle}>
-                            <div style={{ fontWeight: "700", color: "var(--text-primary)" }}>{s.nama}</div>
-                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>NISN: {s.nisn}</div>
+                            <div style={{ fontWeight: "700", color: "var(--text-primary)" }}>{maskName(s.nama)}</div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>NISN: {maskNisn(s.nisn)}</div>
                           </td>
                           <td style={{ ...tdStyle, textAlign: "center", fontWeight: "800", color: "var(--success, #10b981)", fontSize: "0.95rem" }}>
                             {awal}

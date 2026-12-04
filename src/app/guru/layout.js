@@ -6,6 +6,127 @@ import Link from "next/link";
 import GuruAIAssistant from "@/components/GuruAIAssistant";
 import PromoModal from "@/components/PromoModal";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { PrivacyMaskProvider, usePrivacyMask } from "@/components/PrivacyMaskContext";
+
+function PrivacyMaskToggle({ variant = "header" }) {
+  const { canUsePrivacyMask, isPrivacyMasked, togglePrivacyMask } = usePrivacyMask();
+  if (!canUsePrivacyMask) return null;
+
+  if (variant === "mobile") {
+    return (
+      <button
+        type="button"
+        onClick={togglePrivacyMask}
+        title={isPrivacyMasked ? "Matikan Mode Samaran (Tampilkan data asli siswa)" : "Samarkan Nama, Tgl Lahir & NISN Siswa"}
+        style={{
+          background: isPrivacyMasked ? "rgba(245, 158, 11, 0.16)" : "none",
+          border: isPrivacyMasked ? "1px solid rgba(245, 158, 11, 0.5)" : "1px solid var(--border-color)",
+          borderRadius: "999px",
+          cursor: "pointer",
+          padding: "4px 9px",
+          fontSize: "0.95rem",
+          color: isPrivacyMasked ? "#d97706" : "var(--text-secondary)",
+          display: "flex",
+          alignItems: "center",
+          gap: "4px",
+          lineHeight: 1,
+          fontWeight: "700",
+        }}
+      >
+        <span>{isPrivacyMasked ? "🙈" : "👁️"}</span>
+      </button>
+    );
+  }
+
+  if (variant === "sidebar-collapsed") {
+    return (
+      <button
+        type="button"
+        onClick={togglePrivacyMask}
+        title={isPrivacyMasked ? "Mode Samaran Aktif (Klik untuk tampilkan asli)" : "Samarkan Nama, Tgl Lahir & NISN"}
+        className="btn btn-secondary"
+        style={{
+          width: "100%",
+          justifyContent: "center",
+          fontSize: "1.15rem",
+          padding: "10px 0",
+          backgroundColor: isPrivacyMasked ? "rgba(245, 158, 11, 0.14)" : undefined,
+          borderColor: isPrivacyMasked ? "rgba(245, 158, 11, 0.45)" : undefined,
+          color: isPrivacyMasked ? "#d97706" : undefined,
+        }}
+      >
+        {isPrivacyMasked ? "🙈" : "👁️"}
+      </button>
+    );
+  }
+
+  if (variant === "sidebar") {
+    return (
+      <button
+        type="button"
+        onClick={togglePrivacyMask}
+        title={isPrivacyMasked ? "Mode Samaran Aktif (Klik untuk tampilkan asli)" : "Samarkan Nama, Tgl Lahir & NISN"}
+        className="btn btn-secondary"
+        style={{
+          width: "100%",
+          justifyContent: "space-between",
+          fontSize: "0.86rem",
+          padding: "10px 16px",
+          backgroundColor: isPrivacyMasked ? "rgba(245, 158, 11, 0.12)" : undefined,
+          borderColor: isPrivacyMasked ? "rgba(245, 158, 11, 0.4)" : undefined,
+          color: isPrivacyMasked ? "#d97706" : undefined,
+        }}
+      >
+        <span>{isPrivacyMasked ? "🙈 Samarkan: ON" : "👁️ Samarkan Data"}</span>
+        <span style={{
+          display: "inline-flex",
+          alignItems: "center",
+          width: "40px",
+          height: "22px",
+          borderRadius: "999px",
+          backgroundColor: isPrivacyMasked ? "#d97706" : "var(--border-color)",
+          padding: "2px",
+          flexShrink: 0,
+        }}>
+          <span style={{
+            width: "18px",
+            height: "18px",
+            borderRadius: "50%",
+            backgroundColor: "#ffffff",
+            transform: isPrivacyMasked ? "translateX(18px)" : "translateX(0px)",
+            transition: "transform 0.25s ease",
+            boxShadow: "0 1px 3px rgba(0,0,0,0.3)",
+          }} />
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={togglePrivacyMask}
+      title={isPrivacyMasked ? "Mode Samaran Aktif — klik untuk tampilkan Nama, Tgl Lahir & NISN asli" : "Samarkan Nama, Tgl Lahir & NISN Siswa di layar"}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: "6px",
+        background: isPrivacyMasked ? "rgba(245, 158, 11, 0.14)" : "var(--bg-tertiary)",
+        border: isPrivacyMasked ? "1px solid rgba(245, 158, 11, 0.5)" : "1px solid var(--border-color)",
+        borderRadius: "999px",
+        cursor: "pointer",
+        padding: "5px 12px 5px 10px",
+        fontSize: "0.8rem",
+        fontWeight: "700",
+        color: isPrivacyMasked ? "#d97706" : "var(--text-secondary)",
+        whiteSpace: "nowrap",
+      }}
+    >
+      <span style={{ fontSize: "0.95rem" }}>{isPrivacyMasked ? "🙈" : "👁️"}</span>
+      <span>{isPrivacyMasked ? "Samaran Aktif" : "Samarkan"}</span>
+    </button>
+  );
+}
 
 export default function GuruLayout({ children }) {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
@@ -229,16 +350,16 @@ export default function GuruLayout({ children }) {
 
   if (isPopup) {
     return (
-      
+      <PrivacyMaskProvider guru={guru}>
         <div className="popup-layout" style={{ padding: "20px 0", backgroundColor: "var(--bg-primary)", minHeight: "100vh" }}>
           {children}
         </div>
-      
+      </PrivacyMaskProvider>
     );
   }
 
   return (
-    
+    <PrivacyMaskProvider guru={guru}>
     <div className="app-container" style={{ position: "relative" }}>
       {/* Background Ambient Theme Glow */}
       <div className="theme-ambient-glow" />
@@ -285,6 +406,8 @@ export default function GuruLayout({ children }) {
             <span>🤖</span>
             <span>AI</span>
           </button>
+          {/* Privacy Mask toggle (khusus shoofian) - mobile */}
+          <PrivacyMaskToggle variant="mobile" />
           {/* Dark mode toggle - mobile */}
           <button
             onClick={toggleDark}
@@ -627,7 +750,7 @@ export default function GuruLayout({ children }) {
           })}
         </nav>
 
-        {/* Bottom Actions: Dark mode toggle + Logout */}
+        {/* Bottom Actions: Privacy mask (shoofian) + Dark mode toggle + Logout */}
         <div style={{
           padding: isEffectiveCollapsed ? "16px 8px" : "16px 12px",
           borderTop: "1px solid var(--border-color)",
@@ -635,6 +758,7 @@ export default function GuruLayout({ children }) {
           flexDirection: "column",
           gap: "8px"
         }}>
+          <PrivacyMaskToggle variant={isEffectiveCollapsed ? "sidebar-collapsed" : "sidebar"} />
           {/* Dark Mode Toggle Button */}
           {isEffectiveCollapsed ? (
             <button
@@ -781,6 +905,9 @@ export default function GuruLayout({ children }) {
               <span style={{ fontSize: "0.95rem" }}>🤖</span>
               <span>Asisten AI</span>
             </button>
+
+            {/* Privacy Mask Toggle (khusus shoofian) - Desktop Header */}
+            <PrivacyMaskToggle variant="header" />
 
             {/* Dark Mode Toggle - Desktop Header */}
             <button
@@ -1037,6 +1164,6 @@ export default function GuruLayout({ children }) {
         }
       `}</style>
     </div>
-    
+    </PrivacyMaskProvider>
   );
 }

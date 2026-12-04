@@ -1,6 +1,7 @@
 "use client";
 
 import Modal from "@/components/Modal";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 export default function FocusColumnModal({
   focusColumn,
@@ -29,6 +30,7 @@ export default function FocusColumnModal({
   touchTimerRef,
   openRadialMenu,
 }) {
+  const { maskName } = usePrivacyMask();
   if (!focusColumn) return null;
 
   return (
@@ -198,9 +200,9 @@ export default function FocusColumnModal({
                             onClick={() => {
                               handleOpenFocusStudentFromColumn(student, focusColumn);
                             }}
-                            title={`Buka Mode Fokus Siswa: ${student.nama}`}
+                            title={`Buka Mode Fokus Siswa: ${maskName(student.nama)}`}
                           >
-                            {student.nama}
+                            {maskName(student.nama)}
                           </span>
                           <button
                             type="button"
@@ -230,7 +232,7 @@ export default function FocusColumnModal({
                               e.currentTarget.style.opacity = "0.5";
                               e.currentTarget.style.color = "var(--text-muted)";
                             }}
-                            title={`Mode Fokus Siswa: ${student.nama}`}
+                            title={`Mode Fokus Siswa: ${maskName(student.nama)}`}
                           >
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
                           </button>
@@ -349,9 +351,9 @@ export default function FocusColumnModal({
                             onClick={() => {
                               handleOpenFocusStudentFromColumn(student, focusColumn);
                             }}
-                            title={`Buka Mode Fokus Siswa: ${student.nama}`}
+                            title={`Buka Mode Fokus Siswa: ${maskName(student.nama)}`}
                           >
-                            {student.nama}
+                            {maskName(student.nama)}
                           </span>
                           <button
                             type="button"
@@ -381,7 +383,7 @@ export default function FocusColumnModal({
                               e.currentTarget.style.opacity = "0.5";
                               e.currentTarget.style.color = "var(--text-muted)";
                             }}
-                            title={`Mode Fokus Siswa: ${student.nama}`}
+                            title={`Mode Fokus Siswa: ${maskName(student.nama)}`}
                           >
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
                           </button>

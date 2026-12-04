@@ -2,8 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { getStudentBonusFinalPoints } from "@/lib/bonusStars";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 export default function CetakLaporan() {
+  const { maskName, maskNisn } = usePrivacyMask();
   const [loading, setLoading] = useState(true);
   const [isAuthorized, setIsAuthorized] = useState(true);
   const [kelas, setKelas] = useState([]);
@@ -630,8 +632,8 @@ export default function CetakLaporan() {
                   {studentReports.map((report, idx) => (
                     <tr key={report.nisn}>
                       <td style={{ textAlign: "center" }}>{idx + 1}</td>
-                      <td style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>{report.nisn}</td>
-                      <td style={{ fontWeight: "700" }}>{report.nama}</td>
+                      <td style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>{maskNisn(report.nisn)}</td>
+                      <td style={{ fontWeight: "700" }}>{maskName(report.nama)}</td>
                       
                       {/* Dynamic calculated grades (handles Aspect Groups as well) */}
                       {selectedClass.kolomNilai.map(col => (
@@ -707,8 +709,8 @@ export default function CetakLaporan() {
                       return (
                         <tr key={report.nisn}>
                           <td style={{ textAlign: "center" }}>{idx + 1}</td>
-                          <td style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>{report.nisn}</td>
-                          <td style={{ fontWeight: "700" }}>{report.nama}</td>
+                          <td style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>{maskNisn(report.nisn)}</td>
+                          <td style={{ fontWeight: "700" }}>{maskName(report.nama)}</td>
                           <td style={{ textAlign: "center", color: "#16a34a" }}>{h}</td>
                           <td style={{ textAlign: "center", color: "var(--warning)" }}>{i}</td>
                           <td style={{ textAlign: "center", color: "#3b82f6" }}>{s}</td>

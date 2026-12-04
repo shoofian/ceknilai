@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 import {
   REMEDIAL_POLICY_LABELS,
   getRemedialConfig,
@@ -50,6 +51,7 @@ const inFlightRemedialSaves = new Set();
 
 export default function PoskoRemedialLintasKelas() {
   const { alertAsync, confirmAsync } = useConfirm();
+  const { maskName, maskNisn } = usePrivacyMask();
   const searchInputRef = useRef(null);
 
   const [loading, setLoading] = useState(true);
@@ -933,7 +935,7 @@ export default function PoskoRemedialLintasKelas() {
                           whiteSpace: "nowrap",
                         }}
                       >
-                        {entry.student.nama}
+                        {maskName(entry.student.nama)}
                       </div>
                       <div
                         style={{
@@ -960,7 +962,7 @@ export default function PoskoRemedialLintasKelas() {
                         <span>{entry.mataPelajaran}</span>
                         {!isTemporaryNisn(entry.student.nisn) && (
                           <span style={{ color: "var(--text-muted)", fontFamily: "monospace" }}>
-                            {entry.student.nisn}
+                            {maskNisn(entry.student.nisn)}
                           </span>
                         )}
                       </div>
@@ -1068,7 +1070,7 @@ export default function PoskoRemedialLintasKelas() {
                     <div style={{ flex: 1, minWidth: "160px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                         <h2 style={{ margin: 0, fontSize: "1.06rem", fontWeight: "800", color: "var(--text-primary)" }}>
-                          {student.nama}
+                          {maskName(student.nama)}
                         </h2>
                         <span className="badge badge-primary" style={{ fontSize: "0.68rem", fontWeight: "700" }}>
                           {cls.nama} • {cls.mataPelajaran || "Informatika"}

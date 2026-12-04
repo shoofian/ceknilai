@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FileText, Printer, Search, Users, CheckCircle, AlertTriangle, ArrowLeft, Download, Upload, Loader2 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { usePrivacyMask } from '@/components/PrivacyMaskContext';
 
 export default function ERaporDashboard() {
   const router = useRouter();
   const fileInputRef = useRef(null);
+  const { maskName, maskNisn, maskDob } = usePrivacyMask();
   
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -430,8 +432,8 @@ export default function ERaporDashboard() {
                 filteredStudents.map((siswa, idx) => (
                   <tr key={siswa.nisn || idx}>
                     <td>{idx + 1}</td>
-                    <td style={{ fontWeight: "600" }}>{siswa.nama}</td>
-                    <td style={{ color: "var(--text-secondary)", fontFamily: "monospace" }}>{siswa.nisn}</td>
+                    <td style={{ fontWeight: "600" }}>{maskName(siswa.nama)}</td>
+                    <td style={{ color: "var(--text-secondary)", fontFamily: "monospace" }}>{maskNisn(siswa.nisn)}</td>
                     <td>
                       <span className={`badge ${siswa.status_pengisian === "Selesai" ? "badge-success" : "badge-warning"}`}>
                         {siswa.status_pengisian}
@@ -522,9 +524,9 @@ export default function ERaporDashboard() {
                       students.map((siswa, idx) => (
                         <tr key={siswa.nisn || idx} style={{ backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
                           <td style={{ position: "sticky", left: 0, zIndex: 5, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>{idx + 1}</td>
-                          <td style={{ fontWeight: "600", position: "sticky", left: "50px", zIndex: 5, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)", boxShadow: "3px 0 6px rgba(0,0,0,0.06)" }}>{siswa.nama}</td>
+                          <td style={{ fontWeight: "600", position: "sticky", left: "50px", zIndex: 5, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)", boxShadow: "3px 0 6px rgba(0,0,0,0.06)" }}>{maskName(siswa.nama)}</td>
                           <td>
-                            <div style={{ fontFamily: "monospace", color: "var(--text-secondary)" }}>{siswa.nisn}</div>
+                            <div style={{ fontFamily: "monospace", color: "var(--text-secondary)" }}>{maskNisn(siswa.nisn)}</div>
                             {siswa.biodata_detail?.nipd ? (
                               <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{siswa.biodata_detail.nipd}</div>
                             ) : (
@@ -538,7 +540,7 @@ export default function ERaporDashboard() {
                               <div><span className="badge badge-danger" style={{ fontSize: "0.7rem", padding: "2px 6px" }}>Tempat Kosong</span></div>
                             )}
                             {siswa.biodata_detail?.tanggal_lahir ? (
-                              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{siswa.biodata_detail.tanggal_lahir}</div>
+                              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{maskDob(siswa.biodata_detail.tanggal_lahir)}</div>
                             ) : (
                               <div style={{ marginTop: "4px" }}><span className="badge badge-danger" style={{ fontSize: "0.7rem", padding: "2px 6px" }}>Tgl Kosong</span></div>
                             )}

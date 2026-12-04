@@ -1,5 +1,7 @@
 "use client";
 
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
+
 export default function RemedialReportModal({
   isOpen,
   onClose,
@@ -8,6 +10,7 @@ export default function RemedialReportModal({
   siswaList = [],
   config = {}
 }) {
+  const { maskName, maskNisn } = usePrivacyMask();
   if (!isOpen || !kolom) return null;
 
   const kkm = config.kkm || 75;
@@ -109,8 +112,8 @@ export default function RemedialReportModal({
                 {pesertasRemedial.map((s, i) => (
                   <tr key={s.nisn}>
                     <td style={reportTdStyle}>{i + 1}</td>
-                    <td style={reportTdStyle}>{s.nisn}</td>
-                    <td style={reportTdStyle}><strong>{s.nama}</strong></td>
+                    <td style={reportTdStyle}>{maskNisn(s.nisn)}</td>
+                    <td style={reportTdStyle}><strong>{maskName(s.nama)}</strong></td>
                     <td style={{ ...reportTdStyle, textAlign: "center", color: "#dc2626" }}>{s.remData.nilaiAwal}</td>
                     <td style={{ ...reportTdStyle, textAlign: "center" }}>{s.remData.nilaiTes}</td>
                     <td style={{ ...reportTdStyle, textAlign: "center", fontWeight: "700" }}>{s.remData.nilaiAkhir}</td>
@@ -149,8 +152,8 @@ export default function RemedialReportModal({
                 {pesertasPengayaan.map((s, i) => (
                   <tr key={s.nisn}>
                     <td style={reportTdStyle}>{i + 1}</td>
-                    <td style={reportTdStyle}>{s.nisn}</td>
-                    <td style={reportTdStyle}><strong>{s.nama}</strong></td>
+                    <td style={reportTdStyle}>{maskNisn(s.nisn)}</td>
+                    <td style={reportTdStyle}><strong>{maskName(s.nama)}</strong></td>
                     <td style={{ ...reportTdStyle, textAlign: "center", color: "#16a34a" }}>{s.pengData.nilaiAwal}</td>
                     <td style={{ ...reportTdStyle, textAlign: "center" }}>{s.pengData.nilaiTes}</td>
                     <td style={{ ...reportTdStyle, textAlign: "center", fontWeight: "700" }}>{s.pengData.nilaiAkhir}</td>

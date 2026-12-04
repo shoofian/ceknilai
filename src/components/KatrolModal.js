@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 export default function KatrolModal({
   classId,
@@ -12,6 +13,7 @@ export default function KatrolModal({
   fetchClassDetail,
   onClose,
 }) {
+  const { maskName, maskNisn } = usePrivacyMask();
   const [katrolValue, setKatrolValue] = useState(
     katrolSiswa?.nilai?._katrol !== undefined && katrolSiswa?.nilai?._katrol !== null
       ? katrolSiswa.nilai._katrol.toString()
@@ -36,8 +38,8 @@ export default function KatrolModal({
 
         <div style={{ flex: 1, minHeight: 0, padding: "clamp(12px, 3.2vw, 18px) clamp(14px, 4vw, 22px)", display: "flex", flexDirection: "column", gap: "14px", overflowY: "auto" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: "4px", backgroundColor: "var(--bg-secondary)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border-color)" }}>
-            <span style={{ fontSize: "0.85rem", fontWeight: "700" }}>{katrolSiswa.nama}</span>
-            <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>NISN: {katrolSiswa.nisn}</span>
+            <span style={{ fontSize: "0.85rem", fontWeight: "700" }}>{maskName(katrolSiswa.nama)}</span>
+            <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>NISN: {maskNisn(katrolSiswa.nisn)}</span>
             <div style={{ borderTop: "1px solid var(--border-color)", marginTop: "8px", paddingTop: "8px", display: "flex", justifyContent: "space-between", fontSize: "0.8rem" }}>
               <span>Nilai Sebelum Katrol:</span>
               <strong>{((katrolSiswa.finalScore || 0) - (Number(katrolSiswa.nilai?._katrol) || 0)).toFixed(2)}</strong>
@@ -121,7 +123,7 @@ export default function KatrolModal({
                           }}
                           style={{ accentColor: "var(--primary)", width: "16px", height: "16px" }}
                         />
-                        <span style={{ fontWeight: katrolMultiSiswa.includes(s.nisn) ? "700" : "500" }}>{s.nama}</span>
+                        <span style={{ fontWeight: katrolMultiSiswa.includes(s.nisn) ? "700" : "500" }}>{maskName(s.nama)}</span>
                       </label>
                     ))
                   }

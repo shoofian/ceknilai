@@ -8,9 +8,11 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import InputEkskulPanel from "@/components/InputEkskulPanel";
 import { getStudentBonusFinalPoints } from "@/lib/bonusStars";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 export default function WaliKelasDashboard() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
+  const { maskName, maskNisn } = usePrivacyMask();
 
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -602,8 +604,8 @@ export default function WaliKelasDashboard() {
                           return (
                             <tr key={s.nisn} style={{ backgroundColor: isUnderKkm ? "rgba(239, 68, 68, 0.01)" : "transparent", borderBottom: "1px solid var(--border-color)" }}>
                               <td style={{ textAlign: "center", fontWeight: "700", padding: "12px 10px" }}>{index + 1}</td>
-                              <td style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "var(--text-secondary)", padding: "12px 16px" }}>{s.nisn}</td>
-                              <td style={{ fontWeight: "700", color: "var(--text-primary)", padding: "12px 16px" }}>{s.nama}</td>
+                              <td style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "var(--text-secondary)", padding: "12px 16px" }}>{maskNisn(s.nisn)}</td>
+                              <td style={{ fontWeight: "700", color: "var(--text-primary)", padding: "12px 16px" }}>{maskName(s.nama)}</td>
                               {columns.map(col => {
                                 const score = getColScore(s, col);
                                 const colUnderKkm = score < kkm;
@@ -1099,8 +1101,8 @@ export default function WaliKelasDashboard() {
                           {s.ranking}
                         </span>
                       </td>
-                      <td className="wk-sticky-nisn" style={{ fontFamily: "monospace", fontSize: "0.85rem", background: "var(--bg-secondary)" }}>{s.nisn}</td>
-                      <td className="wk-sticky-nama" style={{ fontWeight: "700", background: "var(--bg-secondary)" }}>{s.nama}</td>
+                      <td className="wk-sticky-nisn" style={{ fontFamily: "monospace", fontSize: "0.85rem", background: "var(--bg-secondary)" }}>{maskNisn(s.nisn)}</td>
+                      <td className="wk-sticky-nama" style={{ fontWeight: "700", background: "var(--bg-secondary)" }}>{maskName(s.nama)}</td>
                       {mataPelajaranList.map(mp => {
                         const score = (s.nilaiMapel || {})[mp.mataPelajaran];
                         const isUnderKkm = score !== undefined && score !== null && score < mp.kkm;
@@ -1150,8 +1152,8 @@ export default function WaliKelasDashboard() {
                 <div key={s.nisn} className="glass-card animate-fade-in" style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>
                     <div>
-                      <strong style={{ fontSize: "1.1rem", color: "var(--text-primary)" }}>{s.nama}</strong>
-                      <span style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginLeft: "12px", fontFamily: "monospace" }}>NISN: {s.nisn}</span>
+                      <strong style={{ fontSize: "1.1rem", color: "var(--text-primary)" }}>{maskName(s.nama)}</strong>
+                      <span style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginLeft: "12px", fontFamily: "monospace" }}>NISN: {maskNisn(s.nisn)}</span>
                     </div>
                     <span className="badge badge-info">Peringkat {s.ranking}</span>
                   </div>
@@ -1206,8 +1208,8 @@ export default function WaliKelasDashboard() {
                   <tr key={s.nisn}>
                     <td style={{ textAlign: "center", color: "var(--text-muted)" }}>{idx + 1}</td>
                     <td>
-                      <div style={{ fontWeight: "700", color: "var(--text-primary)" }}>{s.nama}</div>
-                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontFamily: "monospace" }}>NISN: {s.nisn}</div>
+                      <div style={{ fontWeight: "700", color: "var(--text-primary)" }}>{maskName(s.nama)}</div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontFamily: "monospace" }}>NISN: {maskNisn(s.nisn)}</div>
                     </td>
                     <td>
                       {catatanWalikelasData[s.nisn] ? (
@@ -1499,8 +1501,8 @@ export default function WaliKelasDashboard() {
                         return (
                           <tr key={s.nisn} style={{ borderBottom: "1px solid var(--border-color)" }}>
                             <td style={{ textAlign: "center", fontWeight: "700" }}>{index + 1}</td>
-                            <td style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "var(--text-secondary)" }}>{s.nisn}</td>
-                            <td style={{ fontWeight: "700", color: "var(--text-primary)" }}>{s.nama}</td>
+                            <td style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "var(--text-secondary)" }}>{maskNisn(s.nisn)}</td>
+                            <td style={{ fontWeight: "700", color: "var(--text-primary)" }}>{maskName(s.nama)}</td>
                             <td style={{ textAlign: "center", fontWeight: "700", color: "var(--success)", backgroundColor: "rgba(16, 185, 129, 0.01)" }}>{h}</td>
                             <td style={{ textAlign: "center", fontWeight: "700", color: "var(--warning)", backgroundColor: "rgba(245, 158, 11, 0.01)" }}>{i}</td>
                             <td style={{ textAlign: "center", fontWeight: "700", color: "var(--primary)", backgroundColor: "rgba(59, 130, 246, 0.01)" }}>{sakit}</td>
@@ -1543,7 +1545,7 @@ export default function WaliKelasDashboard() {
                 {ewsData.highRisk.map(s => (
                   <div key={s.nisn} style={{ padding: "14px", backgroundColor: "rgba(239, 68, 68, 0.04)", border: "1px dashed rgba(239, 68, 68, 0.15)", borderRadius: "var(--radius-sm)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", marginBottom: "8px" }}>
-                      <span style={{ fontWeight: "800" }}>{s.nama} ({s.nisn})</span>
+                      <span style={{ fontWeight: "800" }}>{maskName(s.nama)} ({maskNisn(s.nisn)})</span>
                       <span className="badge" style={{ backgroundColor: "var(--danger)", color: "#fff", fontSize: "0.75rem", padding: "2px 8px" }}>
                         {s.failingSubjects.length} Mapel Gagal
                       </span>
@@ -1573,7 +1575,7 @@ export default function WaliKelasDashboard() {
                 {ewsData.mediumRisk.map(s => (
                   <div key={s.nisn} style={{ padding: "14px", backgroundColor: "rgba(245, 158, 11, 0.03)", border: "1px dashed rgba(245, 158, 11, 0.12)", borderRadius: "var(--radius-sm)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", marginBottom: "8px" }}>
-                      <span style={{ fontWeight: "800" }}>{s.nama} ({s.nisn})</span>
+                      <span style={{ fontWeight: "800" }}>{maskName(s.nama)} ({maskNisn(s.nisn)})</span>
                       <span className="badge" style={{ backgroundColor: "var(--warning)", color: "#fff", fontSize: "0.75rem", padding: "2px 8px" }}>
                         {s.failingSubjects.length} Mapel Gagal
                       </span>
@@ -1656,8 +1658,8 @@ export default function WaliKelasDashboard() {
                     return (
                       <tr key={s.nisn} style={{ borderBottom: "1px solid var(--border-color)" }}>
                         <td style={{ textAlign: "center", fontWeight: "700" }}>{index + 1}</td>
-                        <td style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "var(--text-secondary)" }}>{s.nisn}</td>
-                        <td style={{ fontWeight: "700", color: "var(--text-primary)" }}>{s.nama}</td>
+                        <td style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "var(--text-secondary)" }}>{maskNisn(s.nisn)}</td>
+                        <td style={{ fontWeight: "700", color: "var(--text-primary)" }}>{maskName(s.nama)}</td>
                         {perpaduanMapelList.map(mp => {
                           const gjVal = s.nilaiGanjil[mp.mataPelajaran];
                           const gpVal = s.nilaiGenap[mp.mataPelajaran];

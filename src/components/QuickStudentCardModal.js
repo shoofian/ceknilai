@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getColPureScore, computePendingAdvancedRecalc } from "@/lib/normalisasi";
 import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from "@/lib/bonusStars";
 import { getCellOriginalGrade } from "@/lib/remedial";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 const PRESENSI_META = {
   H: { label: "Hadir", short: "H", color: "#10b981", bg: "rgba(16, 185, 129, 0.12)" },
@@ -81,6 +82,7 @@ export default function QuickStudentCardModal({
     };
   }, [kelasId]);
 
+  const { maskName, maskInitials, maskNisn } = usePrivacyMask();
   const student = useMemo(() => {
     if (!kelas?.siswa) return null;
     return kelas.siswa.find((s) => String(s.nisn) === String(initialNisn)) || null;
@@ -232,7 +234,7 @@ export default function QuickStudentCardModal({
                     flexShrink: 0,
                   }}
                 >
-                  {getInitials(student.nama)}
+                  {maskInitials(student.nama)}
                 </div>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <h3
@@ -245,7 +247,7 @@ export default function QuickStudentCardModal({
                       wordBreak: "break-word",
                     }}
                   >
-                    {student.nama}
+  {maskName(student.nama)}
                   </h3>
                   <div
                     style={{
@@ -268,7 +270,7 @@ export default function QuickStudentCardModal({
                         border: "1px solid var(--border-color)",
                       }}
                     >
-                      {student.nisn}
+                      {maskNisn(student.nisn)}
                     </span>
                     <span style={{ fontWeight: "700", color: "var(--primary)" }}>
                       {kelas.nama}

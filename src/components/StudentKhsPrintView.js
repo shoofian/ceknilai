@@ -2,6 +2,7 @@
 
 import { Fragment } from "react";
 import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from "@/lib/bonusStars";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 export default function StudentKhsPrintView({
   student,
@@ -9,6 +10,7 @@ export default function StudentKhsPrintView({
   guruProfile,
   getStudentAttendancePercentage
 }) {
+  const { maskName, maskNisn } = usePrivacyMask();
   if (!student || !kelas) return null;
 
   const finalScore = student.finalScore || 0;
@@ -137,7 +139,7 @@ export default function StudentKhsPrintView({
           <tr>
             <td style={{ width: "15%", fontWeight: "bold" }}>Nama Siswa</td>
             <td style={{ width: "2%" }}>:</td>
-            <td style={{ width: "33%" }}><strong>{student.nama}</strong></td>
+            <td style={{ width: "33%" }}><strong>{maskName(student.nama)}</strong></td>
             <td style={{ width: "15%", fontWeight: "bold" }}>Mata Pelajaran</td>
             <td style={{ width: "2%" }}>:</td>
             <td style={{ width: "33%" }}>{kelas.mataPelajaran || "Informatika"}</td>
@@ -145,7 +147,7 @@ export default function StudentKhsPrintView({
           <tr>
             <td style={{ fontWeight: "bold" }}>NISN</td>
             <td>:</td>
-            <td>{student.nisn}</td>
+            <td>{maskNisn(student.nisn)}</td>
             <td style={{ fontWeight: "bold" }}>Kelas</td>
             <td>:</td>
             <td>{kelas.nama}</td>
