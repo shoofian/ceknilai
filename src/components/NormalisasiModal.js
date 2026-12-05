@@ -5,6 +5,7 @@ import { getBonusStarWeight } from "@/lib/bonusStars";
 import {
   isValidNormConfig,
   buildNormConfigPayload,
+  buildNormSnapshotFromPreview,
   formatNormConfigSummary,
   computeNormalizationPreview,
 } from "@/lib/normalisasi";
@@ -926,6 +927,7 @@ export default function NormalisasiModal({
                         }
                       }
 
+                      const normSnapshot = buildNormSnapshotFromPreview(previewData);
                       const nextNormConfig = buildNormConfigPayload({
                         method: normMethod,
                         linearPoin: normLinearPoin,
@@ -935,6 +937,7 @@ export default function NormalisasiModal({
                         rescaleMin: normRescaleMin,
                         rescaleMax: normRescaleMax,
                         bonusMode,
+                        ...(normSnapshot || {}),
                       });
                       const resSkema = await fetch(`/api/kelas/${classId}`, {
                         method: "PATCH",

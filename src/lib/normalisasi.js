@@ -81,7 +81,42 @@ export function buildNormConfigPayload(config) {
     payload.rescaleMax = Number(config.rescaleMax);
   }
 
+  if (Number.isFinite(Number(config.appliedMinBase))) {
+    payload.appliedMinBase = Number(config.appliedMinBase);
+  }
+  if (Number.isFinite(Number(config.appliedMaxBase))) {
+    payload.appliedMaxBase = Number(config.appliedMaxBase);
+  }
+  if (config.appliedBaseByNisn && typeof config.appliedBaseByNisn === "object") {
+    const cleanMap = {};
+    Object.entries(config.appliedBaseByNisn).forEach(([k, v]) => {
+      const num = Number(v);
+      if (Number.isFinite(num)) cleanMap[String(k)] = num;
+    });
+    if (Object.keys(cleanMap).length > 0) {
+      payload.appliedBaseByNisn = cleanMap;
+    }
+  }
+
   return payload;
+}
+
+export function buildNormSnapshotFromPreview(previewData) {
+  if (!previewData || !Array.isArray(previewData.computedPreview) || previewData.computedPreview.length === 0) {
+    return null;
+  }
+  const appliedBaseByNisn = {};
+  previewData.computedPreview.forEach((s) => {
+    const baseNum = Number(s.normBase);
+    if (Number.isFinite(baseNum)) {
+      appliedBaseByNisn[String(s.nisn)] = baseNum;
+    }
+  });
+  return {
+    appliedMinBase: Number.isFinite(Number(previewData.minBase)) ? Number(previewData.minBase) : 0,
+    appliedMaxBase: Number.isFinite(Number(previewData.maxBase)) ? Number(previewData.maxBase) : 0,
+    appliedBaseByNisn,
+  };
 }
 
 export function formatNormConfigSummary(config) {
@@ -410,7 +445,7 @@ export async function applyAdvancedRulesToTargetClass({
   let normAppliedCount = 0;
   if (rules.normalisasi) {
     if (srcNormConfig && workingSiswaList.length > 0 && (targetKelas?.kolomNilai || []).length > 0) {
-      const { computedPreview } = computeNormalizationPreview(
+      const previewData = computeNormalizationPreview(
         {
           ...targetKelas,
           siswa: workingSiswaList,
@@ -418,7 +453,20 @@ export async function applyAdvancedRulesToTargetClass({
         },
         srcNormConfig
       );
-      computedPreview.forEach((s) => {
+      const snapshot = buildNormSnapshotFromPreview(previewData);
+      if (snapshot) {
+        nextSkema.normConfig = buildNormConfigPayload({
+          ...nextSkema.normConfig,
+          ...snapshot,
+          updatedAt: new Date().toISOString(),
+        });
+        await fetch(`/api/kelas/${targetKelas.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ skemaPenilaian: nextSkema }),
+        });
+      }
+      previewData.computedPreview.forEach((s) => {
         const nextNorm = s.newDelta === 0 ? null : s.newDelta;
         const prevNorm = s.normLama === 0 ? null : s.normLama;
         if (nextNorm !== prevNorm) {
@@ -461,9 +509,49 @@ export function shouldRecalcNormFromNilaiPatch(nilaiPatch) {
   );
 }
 
-export function computeNormRecalcForKelas(kelas) {
+function computeStudentNormalizedDelta(normBase, config, minBase, maxBase, maxCap) {
+  let rawNormalized = normBase;
+  if (config.method === "linear") {
+    rawNormalized = normBase + (Number(config.linearPoin) || 0);
+  } else if (config.method === "minmax") {
+    const minT = Number(config.minTarget);
+    const maxT = Number(config.maxTarget);
+    if (maxBase === minBase) {
+      rawNormalized = minT;
+    } else {
+      rawNormalized = minT + ((normBase - minBase) / (maxBase - minBase)) * (maxT - minT);
+    }
+    const lowBound = Math.min(minT, maxT);
+    const highBound = Math.max(minT, maxT);
+    rawNormalized = Math.min(highBound, Math.max(lowBound, rawNormalized));
+  } else if (config.method === "scalemax") {
+    const maxT = Number(config.maxOnlyTarget);
+    if (maxBase === 0) {
+      rawNormalized = 0;
+    } else {
+      rawNormalized = (normBase / maxBase) * maxT;
+    }
+    rawNormalized = Math.min(maxT, Math.max(0, rawNormalized));
+  } else if (config.method === "rescale") {
+    const minB = Number(config.rescaleMin);
+    const maxB = Number(config.rescaleMax);
+    const cappedRatio = Math.min(100, Math.max(0, normBase)) / 100;
+    rawNormalized = Math.min(maxB, Math.round(minB + cappedRatio * (maxB - minB)));
+  }
+
+  const clampedNormalized = parseFloat(Math.min(maxCap, Math.max(0, rawNormalized)).toFixed(2));
+  const delta = parseFloat((clampedNormalized - normBase).toFixed(2));
+  return delta === 0 ? null : delta;
+}
+
+export function computeNormRecalcForKelas(kelas, options = {}) {
   const siswaList = kelas?.siswa || [];
   const normConfig = kelas?.skemaPenilaian?.normConfig;
+  const scope = options?.scope === "changed_only" ? "changed_only" : "full";
+  const explicitChangedNisns = new Set(
+    Array.from(options?.changedNisns || []).map((n) => String(n))
+  );
+
   if (!isValidNormConfig(normConfig) || siswaList.length === 0) {
     return {
       active: false,
@@ -471,19 +559,66 @@ export function computeNormRecalcForKelas(kelas) {
       normUpdates: {},
       changedStudents: [],
       updatedSiswaList: siswaList,
+      changedBaseNisns: [],
+      hasBaselineSnapshot: false,
+      nextNormConfig: normConfig || null,
     };
   }
 
-  const { computedPreview } = computeNormalizationPreview(kelas, normConfig);
+  const previewData = computeNormalizationPreview(kelas, normConfig);
+  const { computedPreview, minBase, maxBase } = previewData;
+  const maxCap = Number(kelas?.skemaPenilaian?.maxCap) || 100;
+  const baselineMap =
+    normConfig.appliedBaseByNisn && typeof normConfig.appliedBaseByNisn === "object"
+      ? normConfig.appliedBaseByNisn
+      : null;
+  const hasBaselineSnapshot = Boolean(baselineMap && Object.keys(baselineMap).length > 0);
+
+  // Identify students whose own base score changed (or who were added/edited)
+  const changedBaseSet = new Set(explicitChangedNisns);
+  if (hasBaselineSnapshot) {
+    computedPreview.forEach((s) => {
+      const key = String(s.nisn);
+      if (!Object.prototype.hasOwnProperty.call(baselineMap, key)) {
+        changedBaseSet.add(key);
+      } else if (Number(baselineMap[key]) !== Number(s.normBase)) {
+        changedBaseSet.add(key);
+      }
+    });
+  }
+
+  const lockedMinBase = Number.isFinite(Number(normConfig.appliedMinBase))
+    ? Number(normConfig.appliedMinBase)
+    : minBase;
+  const lockedMaxBase = Number.isFinite(Number(normConfig.appliedMaxBase))
+    ? Number(normConfig.appliedMaxBase)
+    : maxBase;
+
   const nextNormByNisn = new Map();
   const normUpdates = {};
 
   computedPreview.forEach((s) => {
-    const nextNorm = s.newDelta === 0 ? null : s.newDelta;
+    const key = String(s.nisn);
     const prevNorm = s.normLama === 0 ? null : s.normLama;
-    nextNormByNisn.set(String(s.nisn), nextNorm);
+    let nextNorm = prevNorm;
+
+    if (scope === "changed_only") {
+      if (changedBaseSet.has(key)) {
+        nextNorm = computeStudentNormalizedDelta(
+          s.normBase,
+          normConfig,
+          lockedMinBase,
+          lockedMaxBase,
+          maxCap
+        );
+      }
+    } else {
+      nextNorm = s.newDelta === 0 ? null : s.newDelta;
+    }
+
+    nextNormByNisn.set(key, nextNorm);
     if (nextNorm !== prevNorm) {
-      normUpdates[String(s.nisn)] = nextNorm;
+      normUpdates[key] = nextNorm;
     }
   });
 
@@ -511,12 +646,51 @@ export function computeNormRecalcForKelas(kelas) {
     return updatedStudent;
   });
 
+  let nextNormConfig = buildNormConfigPayload({
+    ...normConfig,
+    updatedAt: new Date().toISOString(),
+  });
+  if (nextNormConfig) {
+    if (scope === "changed_only") {
+      const mergedBaseMap = { ...(baselineMap || {}) };
+      if (!hasBaselineSnapshot) {
+        computedPreview.forEach((s) => {
+          mergedBaseMap[String(s.nisn)] = s.normBase;
+        });
+      } else {
+        computedPreview.forEach((s) => {
+          const key = String(s.nisn);
+          if (changedBaseSet.has(key)) {
+            mergedBaseMap[key] = s.normBase;
+          }
+        });
+      }
+      nextNormConfig = {
+        ...nextNormConfig,
+        appliedMinBase: lockedMinBase,
+        appliedMaxBase: lockedMaxBase,
+        appliedBaseByNisn: mergedBaseMap,
+      };
+    } else {
+      const fullSnap = buildNormSnapshotFromPreview(previewData);
+      if (fullSnap) {
+        nextNormConfig = {
+          ...nextNormConfig,
+          ...fullSnap,
+        };
+      }
+    }
+  }
+
   return {
     active: true,
     changedCount: changedStudents.length,
     normUpdates,
     changedStudents,
     updatedSiswaList,
+    changedBaseNisns: Array.from(changedBaseSet),
+    hasBaselineSnapshot,
+    nextNormConfig,
   };
 }
 
@@ -539,36 +713,7 @@ export function applyNormUpdatesMapToSiswaList(siswaList = [], normUpdates = nul
   });
 }
 
-export function computePendingAdvancedRecalc(kelas) {
-  const siswaList = kelas?.siswa || [];
-  const kolomNilai = kelas?.kolomNilai || [];
-  const skemaPenilaian = kelas?.skemaPenilaian || {};
-
-  if (!kelas || siswaList.length === 0) {
-    return {
-      hasPending: false,
-      normChangedCount: 0,
-      remedialChangedCount: 0,
-      affectedNisnCount: 0,
-      affectedNisns: [],
-      updates: [],
-      updatedSiswaList: siswaList,
-      reasons: [],
-    };
-  }
-
-  const assessmentColIds = extractAssessmentColIds(kolomNilai);
-  const remedialRecalc = recalculateAllRemedialUpdates({
-    siswaList,
-    assessmentColIds,
-    skemaPenilaian,
-  });
-
-  const normRecalc = computeNormRecalcForKelas({
-    ...kelas,
-    siswa: remedialRecalc.updatedSiswaList,
-  });
-
+function mergeAdvancedRecalcPlans(remedialRecalc, normRecalc) {
   const finalSiswaList = normRecalc.active
     ? normRecalc.updatedSiswaList
     : remedialRecalc.updatedSiswaList;
@@ -596,13 +741,122 @@ export function computePendingAdvancedRecalc(kelas) {
   if (normRecalc.changedCount > 0) reasons.push("Normalisasi");
 
   return {
-    hasPending: updates.length > 0,
+    updates,
+    affectedNisns,
+    affectedNisnCount: updates.length,
     normChangedCount: normRecalc.changedCount,
     remedialChangedCount: remedialRecalc.changedCount,
-    affectedNisnCount: updates.length,
-    affectedNisns,
-    updates,
     updatedSiswaList: finalSiswaList,
     reasons,
+    nextNormConfig: normRecalc.nextNormConfig || null,
+  };
+}
+
+export function computePendingAdvancedRecalc(kelas, options = {}) {
+  const siswaList = kelas?.siswa || [];
+  const kolomNilai = kelas?.kolomNilai || [];
+  const skemaPenilaian = kelas?.skemaPenilaian || {};
+
+  if (!kelas || siswaList.length === 0) {
+    return {
+      hasPending: false,
+      normChangedCount: 0,
+      remedialChangedCount: 0,
+      affectedNisnCount: 0,
+      affectedNisns: [],
+      updates: [],
+      updatedSiswaList: siswaList,
+      reasons: [],
+      full: null,
+      selective: { available: false },
+    };
+  }
+
+  const assessmentColIds = extractAssessmentColIds(kolomNilai);
+  const remedialRecalc = recalculateAllRemedialUpdates({
+    siswaList,
+    assessmentColIds,
+    skemaPenilaian,
+  });
+
+  const editedHintNisns = new Set(
+    [
+      ...(Array.from(options?.editedNisns || [])),
+      ...(remedialRecalc.updates || []).map((u) => u.nisn),
+    ].map((n) => String(n))
+  );
+
+  const kelasAfterRemedial = {
+    ...kelas,
+    siswa: remedialRecalc.updatedSiswaList,
+  };
+
+  const fullNormRecalc = computeNormRecalcForKelas(kelasAfterRemedial, {
+    scope: "full",
+    changedNisns: editedHintNisns,
+  });
+
+  // If normConfig has a saved baseline snapshot and NO student's base score or remedial rule changed,
+  // respect any prior selective lock (no pending recalculation needed).
+  if (
+    fullNormRecalc.active &&
+    fullNormRecalc.hasBaselineSnapshot &&
+    fullNormRecalc.changedBaseNisns.length === 0 &&
+    remedialRecalc.changedCount === 0 &&
+    editedHintNisns.size === 0
+  ) {
+    return {
+      hasPending: false,
+      normChangedCount: 0,
+      remedialChangedCount: 0,
+      affectedNisnCount: 0,
+      affectedNisns: [],
+      updates: [],
+      updatedSiswaList: siswaList,
+      reasons: [],
+      full: null,
+      selective: { available: false },
+    };
+  }
+
+  const fullPlan = mergeAdvancedRecalcPlans(remedialRecalc, fullNormRecalc);
+  const selectiveNormRecalc = computeNormRecalcForKelas(kelasAfterRemedial, {
+    scope: "changed_only",
+    changedNisns: editedHintNisns,
+  });
+  const selectivePlan = mergeAdvancedRecalcPlans(remedialRecalc, selectiveNormRecalc);
+
+  const canUseSelective =
+    fullNormRecalc.active &&
+    (fullNormRecalc.hasBaselineSnapshot || editedHintNisns.size > 0) &&
+    fullPlan.affectedNisnCount > selectivePlan.affectedNisnCount &&
+    (selectivePlan.affectedNisnCount > 0 || fullNormRecalc.changedBaseNisns.length > 0);
+
+  const otherAffectedCount = canUseSelective
+    ? Math.max(0, fullPlan.affectedNisnCount - selectivePlan.affectedNisnCount)
+    : 0;
+
+  return {
+    hasPending: fullPlan.updates.length > 0,
+    normChangedCount: fullPlan.normChangedCount,
+    remedialChangedCount: fullPlan.remedialChangedCount,
+    affectedNisnCount: fullPlan.affectedNisnCount,
+    affectedNisns: fullPlan.affectedNisns,
+    updates: fullPlan.updates,
+    updatedSiswaList: fullPlan.updatedSiswaList,
+    reasons: fullPlan.reasons,
+    full: fullPlan,
+    selective: canUseSelective
+      ? {
+          available: true,
+          affectedNisnCount: selectivePlan.affectedNisnCount,
+          otherAffectedCount,
+          changedBaseCount: fullNormRecalc.changedBaseNisns.length,
+          updates: selectivePlan.updates,
+          updatedSiswaList: selectivePlan.updatedSiswaList,
+          nextNormConfig: selectivePlan.nextNormConfig,
+          reasons: selectivePlan.reasons,
+        }
+      : { available: false },
   };
 }

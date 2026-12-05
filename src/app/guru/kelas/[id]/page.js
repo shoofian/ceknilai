@@ -264,6 +264,25 @@ function DetailKelasContent({ params: paramsPromise }) {
   };
   const [latestBackupDate, setLatestBackupDate] = useState("");
   const [isApplyingAdvancedRecalc, setIsApplyingAdvancedRecalc] = useState(false);
+  const [recentEditedNisns, setRecentEditedNisns] = useState([]);
+
+  const recordEditedStudentNisns = useCallback((nisns) => {
+    const arr = (Array.isArray(nisns) ? nisns : [nisns])
+      .map((n) => String(n || "").trim())
+      .filter(Boolean);
+    if (arr.length === 0) return;
+    setRecentEditedNisns((prev) => {
+      const next = new Set(prev);
+      let added = false;
+      arr.forEach((n) => {
+        if (!next.has(n)) {
+          next.add(n);
+          added = true;
+        }
+      });
+      return added ? Array.from(next) : prev;
+    });
+  }, []);
 
   const kelasSiswaForRecalc = kelas?.siswa;
   const kelasKolomForRecalc = kelas?.kolomNilai;
@@ -280,40 +299,78 @@ function DetailKelasContent({ params: paramsPromise }) {
         updates: [],
         updatedSiswaList: [],
         reasons: [],
+        full: null,
+        selective: { available: false },
       };
     }
-    return computePendingAdvancedRecalc({
-      siswa: kelasSiswaForRecalc,
-      kolomNilai: kelasKolomForRecalc,
-      skemaPenilaian: kelasSkemaForRecalc,
-    });
-  }, [kelasSiswaForRecalc, kelasKolomForRecalc, kelasSkemaForRecalc]);
+    return computePendingAdvancedRecalc(
+      {
+        siswa: kelasSiswaForRecalc,
+        kolomNilai: kelasKolomForRecalc,
+        skemaPenilaian: kelasSkemaForRecalc,
+      },
+      { editedNisns: recentEditedNisns }
+    );
+  }, [kelasSiswaForRecalc, kelasKolomForRecalc, kelasSkemaForRecalc, recentEditedNisns]);
 
-  const handleApplyPendingAdvancedRecalc = async () => {
+  const handleApplyPendingAdvancedRecalc = async (scope = "full") => {
     if (handleLockedAction()) return;
     if (!pendingAdvancedRecalc.hasPending || isApplyingAdvancedRecalc) return;
 
+    const useSelective = scope === "changed_only" && pendingAdvancedRecalc.selective?.available;
+    const activePlan = useSelective
+      ? pendingAdvancedRecalc.selective
+      : pendingAdvancedRecalc.full || pendingAdvancedRecalc;
+
     setIsApplyingAdvancedRecalc(true);
     try {
-      const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ updates: pendingAdvancedRecalc.updates }),
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || "Gagal menyesuaikan ulang nilai lanjutan.");
+      if (activePlan.updates && activePlan.updates.length > 0) {
+        const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ updates: activePlan.updates }),
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || "Gagal menyesuaikan ulang nilai lanjutan.");
+        }
       }
 
-      const prevReasons = pendingAdvancedRecalc.reasons.join(" & ") || "Lanjutan";
-      const count = pendingAdvancedRecalc.affectedNisnCount;
+      let nextSkema = kelas?.skemaPenilaian || {};
+      if (activePlan.nextNormConfig && kelas?.skemaPenilaian?.normConfig) {
+        nextSkema = {
+          ...(kelas.skemaPenilaian || {}),
+          normConfig: activePlan.nextNormConfig,
+        };
+        const resSkema = await fetch(`/api/kelas/${classId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ skemaPenilaian: nextSkema }),
+        });
+        if (!resSkema.ok) {
+          const errData = await resSkema.json().catch(() => ({}));
+          throw new Error(errData.error || "Gagal memperbarui aturan normalisasi kelas.");
+        }
+      }
+
+      const prevReasons = (activePlan.reasons || pendingAdvancedRecalc.reasons || []).join(" & ") || "Lanjutan";
+      const count = activePlan.affectedNisnCount ?? pendingAdvancedRecalc.affectedNisnCount;
 
       setKelas((prev) =>
-        prev ? { ...prev, siswa: pendingAdvancedRecalc.updatedSiswaList } : prev
+        prev
+          ? {
+              ...prev,
+              siswa: activePlan.updatedSiswaList || pendingAdvancedRecalc.updatedSiswaList,
+              skemaPenilaian: nextSkema,
+            }
+          : prev
       );
+      setRecentEditedNisns([]);
 
       triggerAlert(
-        `✅ Penyesuaian ulang (${prevReasons}) selesai untuk ${count} siswa.`,
+        useSelective
+          ? `✅ Penyesuaian selektif diterapkan untuk ${count} siswa yang nilainya berubah (${activePlan.otherAffectedCount} siswa lain tetap tidak berubah).`
+          : `✅ Penyesuaian ulang (${prevReasons}) selesai untuk ${count} siswa.`,
         null,
         { title: "Penyesuaian Ulang Berhasil" }
       );
@@ -415,6 +472,7 @@ function DetailKelasContent({ params: paramsPromise }) {
           body: JSON.stringify({ updates: bulkUpdates })
         });
         if (!resBulk.ok) throw new Error("Gagal menyimpan pembaruan nilai remedial");
+        recordEditedStudentNisns(bulkUpdates.map((u) => u.nisn));
       }
     } catch (err) {
       console.error("Gagal menyimpan data remedial:", err);
@@ -3996,6 +4054,7 @@ function DetailKelasContent({ params: paramsPromise }) {
 
       if (response.ok) {
         setSaveStatus(prev => ({ ...prev, [key]: "saved" }));
+        recordEditedStudentNisns(studentNisn);
         
         // Perbarui state lokal nilai siswa secara langsung agar nilai akhir terhitung otomatis tanpa re-fetch lambat
         setKelas(prevKelas => {
@@ -4129,6 +4188,7 @@ function DetailKelasContent({ params: paramsPromise }) {
 
       if (response.ok) {
         setSaveStatus(prev => ({ ...prev, [remKey]: "saved" }));
+        recordEditedStudentNisns(studentNisn);
         setKelas(prevKelas => {
           if (!prevKelas) return prevKelas;
           const updatedSiswa = prevKelas.siswa.map(s => {
@@ -4531,6 +4591,7 @@ function DetailKelasContent({ params: paramsPromise }) {
       .then(async res => {
         if (!res.ok) throw new Error("Bulk save failed");
         setSaveStatus(prev => ({ ...prev, ...statusSaved }));
+        recordEditedStudentNisns(bulkUpdates.map((u) => u.nisn));
         if (isRemedial) {
           setTemporaryRemedialScores(prev => {
             const next = { ...prev };
@@ -7457,32 +7518,86 @@ function DetailKelasContent({ params: paramsPromise }) {
           >
             <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "0.76rem", color: "var(--text-primary)", minWidth: 0 }}>
               <span style={{ fontWeight: "800", color: "#d97706", whiteSpace: "nowrap" }}>
-                ⚡ Perubahan Terdeteksi ({pendingAdvancedRecalc.affectedNisnCount} siswa)
+                ⚡ Perubahan Terdeteksi (
+                {pendingAdvancedRecalc.selective?.available
+                  ? `${pendingAdvancedRecalc.selective.affectedNisnCount} berubah • ${pendingAdvancedRecalc.selective.otherAffectedCount} terdampak skala`
+                  : `${pendingAdvancedRecalc.affectedNisnCount} siswa`}
+                )
               </span>
               <span style={{ color: "var(--text-secondary)", lineHeight: "1.35" }}>
-                Nilai/aturan berubah & memengaruhi perhitungan {pendingAdvancedRecalc.reasons.join(" & ") || "lanjutan"}.
+                {pendingAdvancedRecalc.selective?.available
+                  ? "Pilih terapkan ke siswa yang nilainya berubah saja atau hitung ulang skala semua siswa."
+                  : `Nilai/aturan berubah & memengaruhi perhitungan ${pendingAdvancedRecalc.reasons.join(" & ") || "lanjutan"}.`}
               </span>
             </div>
-            <button
-              type="button"
-              disabled={isApplyingAdvancedRecalc}
-              onClick={handleApplyPendingAdvancedRecalc}
-              style={{
-                padding: "5px 12px",
-                borderRadius: "8px",
-                border: "none",
-                backgroundColor: "#d97706",
-                color: "#ffffff",
-                fontSize: "0.75rem",
-                fontWeight: "800",
-                cursor: isApplyingAdvancedRecalc ? "wait" : "pointer",
-                whiteSpace: "nowrap",
-                boxShadow: "0 2px 6px rgba(217, 119, 6, 0.28)",
-                opacity: isApplyingAdvancedRecalc ? 0.7 : 1,
-              }}
-            >
-              {isApplyingAdvancedRecalc ? "Menyesuaikan..." : "↻ Penyesuaian Ulang"}
-            </button>
+            {pendingAdvancedRecalc.selective?.available ? (
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  disabled={isApplyingAdvancedRecalc}
+                  onClick={() => handleApplyPendingAdvancedRecalc("changed_only")}
+                  title="Sesuaikan hanya siswa yang nilainya berubah (mengunci skala normalisasi lama agar siswa lain tidak bergeser)"
+                  style={{
+                    padding: "5px 11px",
+                    borderRadius: "8px",
+                    border: "none",
+                    backgroundColor: "#d97706",
+                    color: "#ffffff",
+                    fontSize: "0.74rem",
+                    fontWeight: "800",
+                    cursor: isApplyingAdvancedRecalc ? "wait" : "pointer",
+                    whiteSpace: "nowrap",
+                    boxShadow: "0 2px 6px rgba(217, 119, 6, 0.28)",
+                    opacity: isApplyingAdvancedRecalc ? 0.7 : 1,
+                  }}
+                >
+                  {isApplyingAdvancedRecalc
+                    ? "Menyesuaikan..."
+                    : `✓ Hanya ${pendingAdvancedRecalc.selective.affectedNisnCount} Siswa Berubah`}
+                </button>
+                <button
+                  type="button"
+                  disabled={isApplyingAdvancedRecalc}
+                  onClick={() => handleApplyPendingAdvancedRecalc("full")}
+                  title="Hitung ulang normalisasi untuk seluruh siswa mengikuti min/max terbaru"
+                  style={{
+                    padding: "4px 10px",
+                    borderRadius: "8px",
+                    border: "1px solid rgba(217, 119, 6, 0.45)",
+                    backgroundColor: "var(--bg-primary)",
+                    color: "#d97706",
+                    fontSize: "0.74rem",
+                    fontWeight: "700",
+                    cursor: isApplyingAdvancedRecalc ? "wait" : "pointer",
+                    whiteSpace: "nowrap",
+                    opacity: isApplyingAdvancedRecalc ? 0.7 : 1,
+                  }}
+                >
+                  ↻ Hitung Ulang Semua ({pendingAdvancedRecalc.affectedNisnCount})
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={isApplyingAdvancedRecalc}
+                onClick={() => handleApplyPendingAdvancedRecalc("full")}
+                style={{
+                  padding: "5px 12px",
+                  borderRadius: "8px",
+                  border: "none",
+                  backgroundColor: "#d97706",
+                  color: "#ffffff",
+                  fontSize: "0.75rem",
+                  fontWeight: "800",
+                  cursor: isApplyingAdvancedRecalc ? "wait" : "pointer",
+                  whiteSpace: "nowrap",
+                  boxShadow: "0 2px 6px rgba(217, 119, 6, 0.28)",
+                  opacity: isApplyingAdvancedRecalc ? 0.7 : 1,
+                }}
+              >
+                {isApplyingAdvancedRecalc ? "Menyesuaikan..." : "↻ Penyesuaian Ulang"}
+              </button>
+            )}
           </div>
         )}
 
