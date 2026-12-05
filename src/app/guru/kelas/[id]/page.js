@@ -12304,52 +12304,87 @@ function DetailKelasContent({ params: paramsPromise }) {
                 }
               };
 
+              const allStudentCount = sortedStudents.length;
+              const emptyStudentCount = sortedStudents.reduce((count, s) => {
+                const cellKey = `${s.nisn}-${focusColumn.id}`;
+                const cur = temporaryScores[cellKey] !== undefined
+                  ? temporaryScores[cellKey]
+                  : (s.nilai[focusColumn.id] !== null && s.nilai[focusColumn.id] !== undefined ? s.nilai[focusColumn.id] : "");
+                return cur === "" ? count + 1 : count;
+              }, 0);
+              const bulkTargetCount = focusBulkTarget === "empty" ? emptyStudentCount : allStudentCount;
+
+              const handleApplyFocusBulk = () => {
+                if (focusBulkValue === "" || bulkTargetCount === 0) return;
+                const targetDesc = focusBulkTarget === "all"
+                  ? `seluruh siswa (${bulkTargetCount} siswa)`
+                  : `siswa yang nilainya masih kosong (${bulkTargetCount} siswa)`;
+                triggerConfirm(`Terapkan nilai ${focusBulkValue} ke ${targetDesc}?`, () => {
+                  const newScores = { ...temporaryScores };
+                  sortedStudents.forEach(s => {
+                    const cellKey = `${s.nisn}-${focusColumn.id}`;
+                    const currentVal = temporaryScores[cellKey] !== undefined
+                      ? temporaryScores[cellKey]
+                      : (s.nilai[focusColumn.id] !== null && s.nilai[focusColumn.id] !== undefined ? s.nilai[focusColumn.id] : "");
+                    if (focusBulkTarget === "all" || currentVal === "") {
+                      newScores[cellKey] = focusBulkValue;
+                      handleGradeBlur(s.nisn, focusColumn.id, focusBulkValue);
+                    }
+                  });
+                  setTemporaryScores(newScores);
+                  setFocusBulkValue("");
+                }, { confirmText: `Ya, Terapkan (${bulkTargetCount})`, title: "Isi Nilai Sekaligus" });
+              };
+
+              const kkmVal = Number(kelas?.skemaPenilaian?.kkm ?? 75);
+
               return (
                 <>
-                  <div style={{ marginBottom: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", backgroundColor: "var(--bg-secondary)", borderRadius: "10px", border: "1px solid var(--border-color)", padding: "6px 8px", gap: "8px" }}>
-                    <div style={{ display: "flex", gap: "4px", alignItems: "center", flexWrap: "wrap" }}>
+                  <div style={{ marginBottom: focusColumnSettingsOpen ? "12px" : "8px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", backgroundColor: "var(--bg-secondary)", borderRadius: "10px", border: "1px solid var(--border-color)", padding: "6px 10px", gap: "8px" }}>
+                    <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
                       {parentCol && (
-                        <div style={{ display: "inline-flex", alignItems: "center", gap: "2px", backgroundColor: "var(--bg-primary)", padding: "2px", borderRadius: "8px", border: "1px solid var(--border-color)" }}>
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: "3px", backgroundColor: "var(--bg-primary)", padding: "3px", borderRadius: "8px", border: "1px solid var(--border-color)" }}>
                           <button
                             type="button"
                             onClick={() => setFocusColumnSettingsOpen(false)}
+                            aria-label="Input Nilai"
+                            title="Input Nilai Siswa"
                             style={{
-                              padding: "5px 10px",
+                              padding: "6px 11px",
                               borderRadius: "6px",
                               border: "none",
-                              fontSize: "0.78rem",
-                              fontWeight: "700",
+                              fontSize: "1rem",
+                              lineHeight: 1,
                               cursor: "pointer",
                               display: "inline-flex",
                               alignItems: "center",
-                              gap: "5px",
+                              justifyContent: "center",
                               backgroundColor: !focusColumnSettingsOpen ? "var(--primary)" : "transparent",
                               color: !focusColumnSettingsOpen ? "#ffffff" : "var(--text-secondary)",
                             }}
                           >
-                            <span>📊</span>
-                            <span>Input Nilai</span>
+                            📊
                           </button>
                           <button
                             type="button"
                             onClick={() => setFocusColumnSettingsOpen(true)}
+                            aria-label="Pengaturan Komponen"
+                            title="Pengaturan Komponen & Penilaian"
                             style={{
-                              padding: "5px 10px",
+                              padding: "6px 11px",
                               borderRadius: "6px",
                               border: "none",
-                              fontSize: "0.78rem",
-                              fontWeight: "700",
+                              fontSize: "1rem",
+                              lineHeight: 1,
                               cursor: "pointer",
                               display: "inline-flex",
                               alignItems: "center",
-                              gap: "5px",
+                              justifyContent: "center",
                               backgroundColor: focusColumnSettingsOpen ? "var(--primary)" : "transparent",
                               color: focusColumnSettingsOpen ? "#ffffff" : "var(--text-secondary)",
                             }}
-                            title="Semua pengaturan terkait nilai komponen ini"
                           >
-                            <span>⚙️</span>
-                            <span>Pengaturan</span>
+                            ⚙️
                           </button>
                         </div>
                       )}
@@ -12357,92 +12392,137 @@ function DetailKelasContent({ params: paramsPromise }) {
                         <button
                           type="button"
                           onClick={handleOpenRemedialFromFocus}
-                          className="btn"
-                          style={{ padding: "5px 9px", fontSize: "0.78rem", display: "inline-flex", alignItems: "center", gap: "5px", backgroundColor: "transparent", color: "var(--danger, #ef4444)", border: "none", boxShadow: "none", cursor: "pointer" }}
+                          className="btn btn-secondary"
+                          style={{ padding: "5px 10px", fontSize: "0.78rem", display: "inline-flex", alignItems: "center", gap: "5px", color: "var(--danger, #ef4444)", borderColor: "rgba(239, 68, 68, 0.25)", cursor: "pointer", fontWeight: "700" }}
                           title="Program Remedial & Pengayaan untuk Asesmen ini"
                         >
-                          <span>✨</span> <span className="hide-on-mobile" style={{ fontWeight: "700" }}>Remedial</span>
+                          <span>✨</span> <span className="hide-on-mobile">Remedial</span>
                         </button>
                       )}
                     </div>
 
-                    {!focusColumnSettingsOpen && (
-                      <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
-                        <span style={{ fontSize: "0.95rem", opacity: 0.7 }} title="Isi Cepat">⚡</span>
-                        <select
-                          value={focusBulkTarget}
-                          onChange={(e) => setFocusBulkTarget(e.target.value)}
-                          style={{ padding: "4px 8px", minHeight: "28px", fontSize: "0.8rem", borderRadius: "6px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-primary)", color: "var(--text-primary)", outline: "none" }}
-                          title="Target penerapan nilai"
-                        >
-                          <option value="all">Semua Siswa</option>
-                          <option value="empty">Yang Kosong</option>
-                        </select>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          placeholder="Nilai"
-                          value={focusBulkValue}
-                          onChange={(e) => {
-                            let val = e.target.value.replace(/[^0-9]/g, '');
-                            if (val !== "") {
-                              const num = parseInt(val, 10);
-                              if (num > 100) val = val.slice(0, 2);
-                              else val = num.toString();
-                            }
-                            setFocusBulkValue(val);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" && focusBulkValue !== "") {
-                              e.preventDefault();
-                              const targetText = focusBulkTarget === "all" ? "semua siswa" : "siswa yang nilainya masih kosong";
-                              triggerConfirm(`Terapkan nilai ${focusBulkValue} ke ${targetText}?`, () => {
-                                const newScores = { ...temporaryScores };
-                                sortedStudents.forEach(s => {
-                                  const cellKey = `${s.nisn}-${focusColumn.id}`;
-                                  const currentVal = temporaryScores[cellKey] !== undefined ? temporaryScores[cellKey] : (s.nilai[focusColumn.id] !== null && s.nilai[focusColumn.id] !== undefined ? s.nilai[focusColumn.id] : "");
-                                  if (focusBulkTarget === "all" || currentVal === "") {
-                                    newScores[cellKey] = focusBulkValue;
-                                    handleGradeBlur(s.nisn, focusColumn.id, focusBulkValue);
-                                  }
-                                });
-                                setTemporaryScores(newScores);
-                                setFocusBulkValue("");
-                              }, { confirmText: "Ya, Terapkan", title: "Terapkan Bulk Fill" });
-                            }
-                          }}
-                          style={{ width: "56px", textAlign: "center", padding: "4px 6px", minHeight: "28px", fontSize: "0.8rem", borderRadius: "6px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-primary)", color: "var(--text-primary)" }}
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={() => {
-                            if (focusBulkValue !== "") {
-                              const targetText = focusBulkTarget === "all" ? "semua siswa" : "siswa yang nilainya masih kosong";
-                              triggerConfirm(`Terapkan nilai ${focusBulkValue} ke ${targetText}?`, () => {
-                                const newScores = { ...temporaryScores };
-                                sortedStudents.forEach(s => {
-                                  const cellKey = `${s.nisn}-${focusColumn.id}`;
-                                  const currentVal = temporaryScores[cellKey] !== undefined ? temporaryScores[cellKey] : (s.nilai[focusColumn.id] !== null && s.nilai[focusColumn.id] !== undefined ? s.nilai[focusColumn.id] : "");
-                                  if (focusBulkTarget === "all" || currentVal === "") {
-                                    newScores[cellKey] = focusBulkValue;
-                                    handleGradeBlur(s.nisn, focusColumn.id, focusBulkValue);
-                                  }
-                                });
-                                setTemporaryScores(newScores);
-                                setFocusBulkValue("");
-                              }, { confirmText: "Ya, Terapkan", title: "Terapkan Bulk Fill" });
-                            }
-                          }}
-                          disabled={!focusBulkValue}
-                          style={{ padding: "4px 10px", minHeight: "28px", fontSize: "0.8rem", borderRadius: "6px", display: "flex", alignItems: "center", gap: "4px" }}
-                          title="Terapkan ke semua siswa"
-                        >
-                          <span>✓</span> <span className="hide-on-mobile">Terapkan</span>
-                        </button>
+                    {parentCol && (
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.74rem", fontWeight: "700", color: "var(--text-secondary)" }}>
+                        <span style={{ padding: "3px 8px", borderRadius: "999px", backgroundColor: "var(--bg-primary)", border: "1px solid var(--border-color)" }}>
+                          Bobot {parentCol.bobot}%
+                        </span>
+                        <span style={{ padding: "3px 8px", borderRadius: "999px", backgroundColor: "var(--bg-primary)", border: "1px solid var(--border-color)" }}>
+                          KKM {kkmVal}
+                        </span>
                       </div>
                     )}
                   </div>
+
+                  {!focusColumnSettingsOpen && (
+                    <div
+                      style={{
+                        marginBottom: "12px",
+                        padding: "9px 12px",
+                        borderRadius: "10px",
+                        backgroundColor: "rgba(59, 130, 246, 0.05)",
+                        border: "1px solid rgba(59, 130, 246, 0.2)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "7px",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", flex: "1 1 230px" }}>
+                          <span style={{ fontSize: "0.78rem", fontWeight: "800", color: "var(--primary)", whiteSpace: "nowrap" }}>
+                            ⚡ Isi Sekaligus:
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="0–100"
+                            aria-label="Nilai yang akan diterapkan ke banyak siswa"
+                            value={focusBulkValue}
+                            onChange={(e) => {
+                              let val = e.target.value.replace(/[^0-9]/g, '');
+                              if (val !== "") {
+                                const num = parseInt(val, 10);
+                                if (num > 100) val = val.slice(0, 2);
+                                else val = num.toString();
+                              }
+                              setFocusBulkValue(val);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && focusBulkValue !== "" && bulkTargetCount > 0) {
+                                e.preventDefault();
+                                handleApplyFocusBulk();
+                              }
+                            }}
+                            style={{
+                              width: "66px",
+                              textAlign: "center",
+                              padding: "5px 8px",
+                              minHeight: "32px",
+                              fontSize: "0.84rem",
+                              fontWeight: "700",
+                              borderRadius: "7px",
+                              border: "1.5px solid var(--border-color)",
+                              backgroundColor: "var(--bg-primary)",
+                              color: "var(--text-primary)",
+                            }}
+                          />
+                          <span style={{ fontSize: "0.78rem", fontWeight: "600", color: "var(--text-secondary)" }}>ke</span>
+                          <select
+                            aria-label="Target siswa untuk pengisian nilai sekaligus"
+                            value={focusBulkTarget}
+                            onChange={(e) => setFocusBulkTarget(e.target.value)}
+                            style={{
+                              padding: "5px 8px",
+                              minHeight: "32px",
+                              fontSize: "0.8rem",
+                              fontWeight: "600",
+                              borderRadius: "7px",
+                              border: "1px solid var(--border-color)",
+                              backgroundColor: "var(--bg-primary)",
+                              color: "var(--text-primary)",
+                              outline: "none",
+                              flex: "1 1 135px",
+                              maxWidth: "200px",
+                            }}
+                          >
+                            <option value="empty">Yang Kosong ({emptyStudentCount})</option>
+                            <option value="all">Semua Siswa ({allStudentCount})</option>
+                          </select>
+                        </div>
+
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={handleApplyFocusBulk}
+                          disabled={!focusBulkValue || bulkTargetCount === 0}
+                          style={{
+                            padding: "6px 12px",
+                            minHeight: "32px",
+                            fontSize: "0.8rem",
+                            fontWeight: "700",
+                            borderRadius: "7px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: "5px",
+                            whiteSpace: "nowrap",
+                            flex: "0 1 auto",
+                          }}
+                        >
+                          <span>✓</span>
+                          <span>
+                            {focusBulkValue
+                              ? `Terapkan ${focusBulkValue} (${bulkTargetCount} siswa)`
+                              : `Terapkan (${bulkTargetCount} siswa)`}
+                          </span>
+                        </button>
+                      </div>
+                      <div style={{ fontSize: "0.71rem", color: "var(--text-muted)", lineHeight: 1.35 }}>
+                        {bulkTargetCount === 0 && focusBulkTarget === "empty"
+                          ? "Semua siswa sudah memiliki nilai. Pilih “Semua Siswa” jika ingin menimpa nilai yang ada."
+                          : "Ketik nilai 0–100 lalu tekan Terapkan untuk mengisi banyak siswa sekaligus tanpa mengetik satu per satu."}
+                      </div>
+                    </div>
+                  )}
 
                   {focusColumnSettingsOpen && (
                     <FocusColumnSettingsPanel
