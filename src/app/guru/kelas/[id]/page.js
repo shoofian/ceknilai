@@ -58,6 +58,7 @@ const NormalisasiModal = dynamic(() => import("@/components/NormalisasiModal"), 
 const FocusStudentModal = dynamic(() => import("@/components/FocusStudentModal"), { ssr: false });
 const ExcelImportPreviewModal = dynamic(() => import("@/components/ExcelImportPreviewModal"), { ssr: false });
 const SyncBankDataModal = dynamic(() => import("@/components/SyncBankDataModal"), { ssr: false });
+const FocusColumnSettingsPanel = dynamic(() => import("@/components/FocusColumnSettingsPanel"), { ssr: false });
 
 
 function DetailKelasContent({ params: paramsPromise }) {
@@ -110,6 +111,7 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [namaSiswa, setNamaSiswa] = useState("");
   const [tanggalLahir, setTanggalLahir] = useState("");
   const [focusColumn, setFocusColumn] = useState(null);
+  const [focusColumnSettingsOpen, setFocusColumnSettingsOpen] = useState(false);
   const [focusBulkValue, setFocusBulkValue] = useState("");
   const [focusBulkTarget, setFocusBulkTarget] = useState("all");
   const [quickAddModalOpen, setQuickAddModalOpen] = useState(false);
@@ -1394,6 +1396,7 @@ function DetailKelasContent({ params: paramsPromise }) {
   const handleOpenFocusStudentFromColumn = useCallback((student, col) => {
     setReturnToColumn(col);
     setFocusColumn(null);
+    setFocusColumnSettingsOpen(false);
     setFocusStudent(student);
     if (col && col.type === "presensi") {
       setFocusStudentTab("presensi");
@@ -7786,7 +7789,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                             key={col.id} 
                             className="grade-col-header"
                             rowSpan={hasGroups ? 2 : 1} 
-                            onClick={() => { setFocusColumn({ type: 'nilai', id: col.id, nama: col.nama, maxVal: 100 }); }}
+                            onClick={() => { setFocusColumnSettingsOpen(false); setFocusColumn({ type: 'nilai', id: col.id, nama: col.nama, maxVal: 100 }); }}
                             style={{
                               position: "relative",
                               textAlign: "center",
@@ -7901,7 +7904,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                               <th 
                                 key={sub.id} 
                                 className="grade-subcol-header"
-                                onClick={() => { setFocusColumn({ type: 'nilai', id: sub.id, nama: `${col.nama} - ${sub.nama}`, maxVal: 100 }); }}
+                                onClick={() => { setFocusColumnSettingsOpen(false); setFocusColumn({ type: 'nilai', id: sub.id, nama: `${col.nama} - ${sub.nama}`, maxVal: 100 }); }}
                                 style={{
                                   position: "relative",
                                   textAlign: "center",
@@ -12267,144 +12270,200 @@ function DetailKelasContent({ params: paramsPromise }) {
       {focusColumn && (
         <Modal 
           isOpen={true} 
-          onClose={() => setFocusColumn(null)} 
+          onClose={() => { setFocusColumn(null); setFocusColumnSettingsOpen(false); }} 
           title={`Mode Fokus: ${focusColumn.nama}`}
         >
-          <div style={{ padding: "0 16px 16px 16px" }}>
-            {focusColumn.type === 'nilai' && !kelas.archived && !isLocked && (
-              <div style={{ marginBottom: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-secondary)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", padding: "4px 8px" }}>
-                {(() => {
-                  const parentCol = focusColumn.type === 'nilai' ? kelas.kolomNilai.find(c => c.id === focusColumn.id || (c.isGroup && c.subKolom?.some(s => s.id === focusColumn.id))) : null;
-                  if (!parentCol) return <div />;
-                  return (
-                    <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
-                      <button 
-                        onClick={() => {
-                          setFocusColumn(null);
-                          setQuickEditData(JSON.parse(JSON.stringify(parentCol)));
-                          setQuickEditModalOpen(true);
-                        }}
-                        className="btn"
-                        style={{ padding: "6px 8px", fontSize: "0.85rem", display: "flex", alignItems: "center", gap: "6px", backgroundColor: "transparent", color: "var(--text-secondary)", border: "none", boxShadow: "none" }}
-                        title="Pengaturan Komponen"
-                      >
-                        <span style={{ fontSize: "1.1rem" }}>⚙️</span> <span className="hide-on-mobile" style={{ fontWeight: "600" }}>Pengaturan</span>
-                      </button>
-                      {kelas.skemaPenilaian?.enableRemedial !== false && (
-                      <button 
-                        onClick={() => {
-                          let colToRemedial = null;
-                          if (parentCol.isGroup && parentCol.subKolom) {
-                            const foundSub = parentCol.subKolom.find(s => s.id === focusColumn.id);
-                            if (foundSub) {
-                              colToRemedial = {
-                                ...foundSub,
-                                id: foundSub.id,
-                                nama: `${parentCol.nama} › ${foundSub.nama}`,
-                                subNama: foundSub.nama,
-                                parentNama: parentCol.nama,
-                                parentId: parentCol.id,
-                                parentBobot: parentCol.bobot,
-                                isSub: true
-                              };
-                            }
-                          } else {
-                            colToRemedial = parentCol;
-                          }
-                          if (colToRemedial) {
-                            setFocusColumn(null);
-                            setSelectedRemedialKolom(colToRemedial);
-                            setRemedialModalOpen(true);
-                          }
-                        }}
-                        className="btn"
-                        style={{ padding: "6px 8px", fontSize: "0.85rem", display: "flex", alignItems: "center", gap: "6px", backgroundColor: "transparent", color: "var(--danger, #ef4444)", border: "none", boxShadow: "none", cursor: "pointer" }}
-                        title="Program Remedial & Pengayaan untuk Asesmen ini"
-                      >
-                        <span style={{ fontSize: "1.1rem" }}>✨</span> <span className="hide-on-mobile" style={{ fontWeight: "600" }}>Remedial</span>
-                      </button>
+          <div style={{ padding: 0 }}>
+            {focusColumn.type === 'nilai' && !kelas.archived && !isLocked && (() => {
+              const parentCol = kelas.kolomNilai.find(c => c.id === focusColumn.id || (c.isGroup && c.subKolom?.some(s => s.id === focusColumn.id)));
+              const handleOpenRemedialFromFocus = () => {
+                if (!parentCol) return;
+                let colToRemedial = null;
+                if (parentCol.isGroup && parentCol.subKolom) {
+                  const foundSub = parentCol.subKolom.find(s => s.id === focusColumn.id);
+                  if (foundSub) {
+                    colToRemedial = {
+                      ...foundSub,
+                      id: foundSub.id,
+                      nama: `${parentCol.nama} › ${foundSub.nama}`,
+                      subNama: foundSub.nama,
+                      parentNama: parentCol.nama,
+                      parentId: parentCol.id,
+                      parentBobot: parentCol.bobot,
+                      isSub: true
+                    };
+                  }
+                } else {
+                  colToRemedial = parentCol;
+                }
+                if (colToRemedial) {
+                  setFocusColumn(null);
+                  setFocusColumnSettingsOpen(false);
+                  setSelectedRemedialKolom(colToRemedial);
+                  setRemedialModalOpen(true);
+                }
+              };
+
+              return (
+                <>
+                  <div style={{ marginBottom: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", backgroundColor: "var(--bg-secondary)", borderRadius: "10px", border: "1px solid var(--border-color)", padding: "6px 8px", gap: "8px" }}>
+                    <div style={{ display: "flex", gap: "4px", alignItems: "center", flexWrap: "wrap" }}>
+                      {parentCol && (
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: "2px", backgroundColor: "var(--bg-primary)", padding: "2px", borderRadius: "8px", border: "1px solid var(--border-color)" }}>
+                          <button
+                            type="button"
+                            onClick={() => setFocusColumnSettingsOpen(false)}
+                            style={{
+                              padding: "5px 10px",
+                              borderRadius: "6px",
+                              border: "none",
+                              fontSize: "0.78rem",
+                              fontWeight: "700",
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "5px",
+                              backgroundColor: !focusColumnSettingsOpen ? "var(--primary)" : "transparent",
+                              color: !focusColumnSettingsOpen ? "#ffffff" : "var(--text-secondary)",
+                            }}
+                          >
+                            <span>📊</span>
+                            <span>Input Nilai</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFocusColumnSettingsOpen(true)}
+                            style={{
+                              padding: "5px 10px",
+                              borderRadius: "6px",
+                              border: "none",
+                              fontSize: "0.78rem",
+                              fontWeight: "700",
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "5px",
+                              backgroundColor: focusColumnSettingsOpen ? "var(--primary)" : "transparent",
+                              color: focusColumnSettingsOpen ? "#ffffff" : "var(--text-secondary)",
+                            }}
+                            title="Semua pengaturan terkait nilai komponen ini"
+                          >
+                            <span>⚙️</span>
+                            <span>Pengaturan</span>
+                          </button>
+                        </div>
+                      )}
+                      {parentCol && !focusColumnSettingsOpen && kelas.skemaPenilaian?.enableRemedial !== false && (
+                        <button
+                          type="button"
+                          onClick={handleOpenRemedialFromFocus}
+                          className="btn"
+                          style={{ padding: "5px 9px", fontSize: "0.78rem", display: "inline-flex", alignItems: "center", gap: "5px", backgroundColor: "transparent", color: "var(--danger, #ef4444)", border: "none", boxShadow: "none", cursor: "pointer" }}
+                          title="Program Remedial & Pengayaan untuk Asesmen ini"
+                        >
+                          <span>✨</span> <span className="hide-on-mobile" style={{ fontWeight: "700" }}>Remedial</span>
+                        </button>
                       )}
                     </div>
-                  );
-                })()}
-                <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-                  <span style={{ fontSize: "1rem", marginRight: "2px", opacity: 0.7 }} title="Isi Cepat">⚡</span>
-                  <select
-                    value={focusBulkTarget}
-                    onChange={(e) => setFocusBulkTarget(e.target.value)}
-                    style={{ padding: "4px 8px", minHeight: "28px", fontSize: "0.85rem", borderRadius: "6px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-primary)", color: "var(--text-primary)", outline: "none" }}
-                    title="Target penerapan nilai"
-                  >
-                    <option value="all">Semua Siswa</option>
-                    <option value="empty">Yang Kosong</option>
-                  </select>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="Nilai"
-                    value={focusBulkValue}
-                    onChange={(e) => {
-                      let val = e.target.value.replace(/[^0-9]/g, '');
-                      if (val !== "") {
-                        const num = parseInt(val, 10);
-                        // Hanya izinkan 3 digit jika hasilnya tepat 100; selain itu batasi 2 digit
-                        if (num > 100) val = val.slice(0, 2);
-                        else val = num.toString();
-                      }
-                      setFocusBulkValue(val);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && focusBulkValue !== "") {
-                        e.preventDefault();
-                        const targetText = focusBulkTarget === "all" ? "semua siswa" : "siswa yang nilainya masih kosong";
-                        triggerConfirm(`Terapkan nilai ${focusBulkValue} ke ${targetText}?`, () => {
-                          const newScores = { ...temporaryScores };
-                          sortedStudents.forEach(s => {
-                            const cellKey = `${s.nisn}-${focusColumn.id}`;
-                            const currentVal = temporaryScores[cellKey] !== undefined ? temporaryScores[cellKey] : (s.nilai[focusColumn.id] !== null && s.nilai[focusColumn.id] !== undefined ? s.nilai[focusColumn.id] : "");
-                            if (focusBulkTarget === "all" || currentVal === "") {
-                              newScores[cellKey] = focusBulkValue;
-                              handleGradeBlur(s.nisn, focusColumn.id, focusBulkValue);
+
+                    {!focusColumnSettingsOpen && (
+                      <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                        <span style={{ fontSize: "0.95rem", opacity: 0.7 }} title="Isi Cepat">⚡</span>
+                        <select
+                          value={focusBulkTarget}
+                          onChange={(e) => setFocusBulkTarget(e.target.value)}
+                          style={{ padding: "4px 8px", minHeight: "28px", fontSize: "0.8rem", borderRadius: "6px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-primary)", color: "var(--text-primary)", outline: "none" }}
+                          title="Target penerapan nilai"
+                        >
+                          <option value="all">Semua Siswa</option>
+                          <option value="empty">Yang Kosong</option>
+                        </select>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="Nilai"
+                          value={focusBulkValue}
+                          onChange={(e) => {
+                            let val = e.target.value.replace(/[^0-9]/g, '');
+                            if (val !== "") {
+                              const num = parseInt(val, 10);
+                              if (num > 100) val = val.slice(0, 2);
+                              else val = num.toString();
                             }
-                          });
-                          setTemporaryScores(newScores);
-                          setFocusBulkValue("");
-                        }, { confirmText: "Ya, Terapkan", title: "Terapkan Bulk Fill" });
-                      }
-                    }}
-                    style={{ width: "60px", textAlign: "center", padding: "4px 8px", minHeight: "28px", fontSize: "0.85rem", borderRadius: "6px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-primary)", color: "var(--text-primary)" }}
-                  />
-                  <button
-                    className="btn btn-primary"
-                    onClick={() => {
-                      if (focusBulkValue !== "") {
-                        const targetText = focusBulkTarget === "all" ? "semua siswa" : "siswa yang nilainya masih kosong";
-                        triggerConfirm(`Terapkan nilai ${focusBulkValue} ke ${targetText}?`, () => {
-                          const newScores = { ...temporaryScores };
-                          sortedStudents.forEach(s => {
-                            const cellKey = `${s.nisn}-${focusColumn.id}`;
-                            const currentVal = temporaryScores[cellKey] !== undefined ? temporaryScores[cellKey] : (s.nilai[focusColumn.id] !== null && s.nilai[focusColumn.id] !== undefined ? s.nilai[focusColumn.id] : "");
-                            if (focusBulkTarget === "all" || currentVal === "") {
-                              newScores[cellKey] = focusBulkValue;
-                              handleGradeBlur(s.nisn, focusColumn.id, focusBulkValue);
+                            setFocusBulkValue(val);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && focusBulkValue !== "") {
+                              e.preventDefault();
+                              const targetText = focusBulkTarget === "all" ? "semua siswa" : "siswa yang nilainya masih kosong";
+                              triggerConfirm(`Terapkan nilai ${focusBulkValue} ke ${targetText}?`, () => {
+                                const newScores = { ...temporaryScores };
+                                sortedStudents.forEach(s => {
+                                  const cellKey = `${s.nisn}-${focusColumn.id}`;
+                                  const currentVal = temporaryScores[cellKey] !== undefined ? temporaryScores[cellKey] : (s.nilai[focusColumn.id] !== null && s.nilai[focusColumn.id] !== undefined ? s.nilai[focusColumn.id] : "");
+                                  if (focusBulkTarget === "all" || currentVal === "") {
+                                    newScores[cellKey] = focusBulkValue;
+                                    handleGradeBlur(s.nisn, focusColumn.id, focusBulkValue);
+                                  }
+                                });
+                                setTemporaryScores(newScores);
+                                setFocusBulkValue("");
+                              }, { confirmText: "Ya, Terapkan", title: "Terapkan Bulk Fill" });
                             }
-                          });
-                          setTemporaryScores(newScores);
-                          setFocusBulkValue("");
-                        }, { confirmText: "Ya, Terapkan", title: "Terapkan Bulk Fill" });
-                      }
-                    }}
-                    disabled={!focusBulkValue}
-                    style={{ padding: "4px 10px", minHeight: "28px", fontSize: "0.85rem", borderRadius: "6px", display: "flex", alignItems: "center", gap: "4px" }}
-                    title="Terapkan ke semua siswa"
-                  >
-                    <span>✓</span> <span className="hide-on-mobile">Terapkan</span>
-                  </button>
-                </div>
-              </div>
-            )}
+                          }}
+                          style={{ width: "56px", textAlign: "center", padding: "4px 6px", minHeight: "28px", fontSize: "0.8rem", borderRadius: "6px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-primary)", color: "var(--text-primary)" }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={() => {
+                            if (focusBulkValue !== "") {
+                              const targetText = focusBulkTarget === "all" ? "semua siswa" : "siswa yang nilainya masih kosong";
+                              triggerConfirm(`Terapkan nilai ${focusBulkValue} ke ${targetText}?`, () => {
+                                const newScores = { ...temporaryScores };
+                                sortedStudents.forEach(s => {
+                                  const cellKey = `${s.nisn}-${focusColumn.id}`;
+                                  const currentVal = temporaryScores[cellKey] !== undefined ? temporaryScores[cellKey] : (s.nilai[focusColumn.id] !== null && s.nilai[focusColumn.id] !== undefined ? s.nilai[focusColumn.id] : "");
+                                  if (focusBulkTarget === "all" || currentVal === "") {
+                                    newScores[cellKey] = focusBulkValue;
+                                    handleGradeBlur(s.nisn, focusColumn.id, focusBulkValue);
+                                  }
+                                });
+                                setTemporaryScores(newScores);
+                                setFocusBulkValue("");
+                              }, { confirmText: "Ya, Terapkan", title: "Terapkan Bulk Fill" });
+                            }
+                          }}
+                          disabled={!focusBulkValue}
+                          style={{ padding: "4px 10px", minHeight: "28px", fontSize: "0.8rem", borderRadius: "6px", display: "flex", alignItems: "center", gap: "4px" }}
+                          title="Terapkan ke semua siswa"
+                        >
+                          <span>✓</span> <span className="hide-on-mobile">Terapkan</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {focusColumnSettingsOpen && (
+                    <FocusColumnSettingsPanel
+                      key={focusColumn.id}
+                      kelas={kelas}
+                      focusColumn={focusColumn}
+                      onCancel={() => setFocusColumnSettingsOpen(false)}
+                      onOpenRemedial={handleOpenRemedialFromFocus}
+                      onSaveSuccess={({ kolomNilai, skemaPenilaian, nextFocusNama }) => {
+                        setKelas(prev => (prev ? { ...prev, kolomNilai, skemaPenilaian } : prev));
+                        setFocusColumn(prev => (prev ? { ...prev, nama: nextFocusNama } : prev));
+                        setFocusColumnSettingsOpen(false);
+                      }}
+                    />
+                  )}
+                </>
+              );
+            })()}
             
-            <div style={{ maxHeight: "55vh", overflowY: "auto", margin: "0 -16px", padding: "0 16px" }}>
+            {!(focusColumnSettingsOpen && focusColumn.type === 'nilai' && !kelas.archived && !isLocked) && (
+            <div style={{ maxHeight: "55vh", overflowY: "auto" }}>
               <table className="premium-table" style={{ width: "100%", margin: 0 }}>
                 <thead>
                   <tr>
@@ -12687,6 +12746,7 @@ function DetailKelasContent({ params: paramsPromise }) {
               </tbody>
             </table>
           </div>
+            )}
         </div>
       </Modal>
       )}
