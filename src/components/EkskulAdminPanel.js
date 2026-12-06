@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useConfirm } from "@/components/ConfirmProvider";
 
 export default function EkskulAdminPanel({ targetSekolahId }) {
-  const { confirmAsync, alertAsync, promptAsync } = useConfirm();
+  const { confirmAsync, alertAsync, promptAsync, withLoading } = useConfirm();
 
   const [ekskuls, setEkskuls] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -98,17 +98,19 @@ export default function EkskulAdminPanel({ targetSekolahId }) {
       return;
     }
 
-    try {
-      const res = await fetch(`/api/superadmin/ekskul/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        fetchEkskul();
-      } else {
-        await alertAsync('Gagal menghapus ekskul');
+    await withLoading("Menghapus ekskul...", async () => {
+      try {
+        const res = await fetch(`/api/superadmin/ekskul/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          await fetchEkskul();
+        } else {
+          await alertAsync('Gagal menghapus ekskul');
+        }
+      } catch (err) {
+        console.error(err);
+        await alertAsync('Terjadi kesalahan koneksi server');
       }
-    } catch (err) {
-      console.error(err);
-      await alertAsync('Terjadi kesalahan koneksi server');
-    }
+    });
   };
 
   return (

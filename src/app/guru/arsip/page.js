@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useConfirm } from "@/components/ConfirmProvider";
  
 export default function ArsipKelas() {
-  const { confirmAsync, alertAsync, promptAsync } = useConfirm();
+  const { confirmAsync, alertAsync, promptAsync, withLoading } = useConfirm();
 
   const [loading, setLoading] = useState(true);
   const [kelas, setKelas] = useState([]);
@@ -38,41 +38,47 @@ export default function ArsipKelas() {
  
   const handleRestore = async (id, name) => {
     if (await confirmAsync(`Apakah Anda yakin ingin memulihkan kelas "${name}"? Kelas ini akan kembali muncul di daftar kelas aktif.`)) {
-      try {
-        const response = await fetch(`/api/kelas/${id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ archived: false }),
-        });
-        
-        if (response.ok) {
-          fetchArchivedKelas();
-        } else {
-          const data = await response.json();
-          await alertAsync(data.error || "Gagal memulihkan kelas.");
+      await withLoading("Memulihkan kelas...", async () => {
+        try {
+          const response = await fetch(`/api/kelas/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ archived: false }),
+          });
+          
+          if (response.ok) {
+            await fetchArchivedKelas();
+          } else {
+            const data = await response.json();
+            await alertAsync(data.error || "Gagal memulihkan kelas.");
+          }
+        } catch (err) {
+          console.error("Restore failed", err);
+          await alertAsync("Terjadi kesalahan koneksi.");
         }
-      } catch (err) {
-        console.error("Restore failed", err);
-      }
+      });
     }
   };
  
   const handleDelete = async (id, name) => {
     if (await confirmAsync(`⚠️ PERINGATAN KERAS!\nApakah Anda yakin ingin menghapus kelas "${name}" dari arsip?\nTindakan ini bersifat PERMANEN dan akan menghapus semua data siswa serta nilai di dalamnya secara permanen!`)) {
-      try {
-        const response = await fetch(`/api/kelas/${id}`, {
-          method: "DELETE",
-        });
-        
-        if (response.ok) {
-          fetchArchivedKelas();
-        } else {
-          const data = await response.json();
-          await alertAsync(data.error || "Gagal menghapus kelas.");
+      await withLoading("Menghapus kelas permanen...", async () => {
+        try {
+          const response = await fetch(`/api/kelas/${id}`, {
+            method: "DELETE",
+          });
+          
+          if (response.ok) {
+            await fetchArchivedKelas();
+          } else {
+            const data = await response.json();
+            await alertAsync(data.error || "Gagal menghapus kelas.");
+          }
+        } catch (err) {
+          console.error("Delete failed", err);
+          await alertAsync("Terjadi kesalahan koneksi.");
         }
-      } catch (err) {
-        console.error("Delete failed", err);
-      }
+      });
     }
   };
 

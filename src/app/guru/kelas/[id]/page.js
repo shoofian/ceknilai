@@ -104,6 +104,7 @@ function DetailKelasContent({ params: paramsPromise }) {
   
   // States untuk Siswa
   const [siswaModalOpen, setSiswaModalOpen] = useState(false);
+  const [isSubmittingSiswa, setIsSubmittingSiswa] = useState(false);
   const [selectedNisns, setSelectedNisns] = useState([]);
   const [isEditingSiswa, setIsEditingSiswa] = useState(false);
   const [oldNisn, setOldNisn] = useState("");
@@ -1941,7 +1942,7 @@ function DetailKelasContent({ params: paramsPromise }) {
         });
         
         if (response.ok) {
-           fetchClassDetail();
+           await fetchClassDetail();
         } else {
            const data = await response.json();
            triggerAlert(data.error || "Gagal mengubah status publikasi.", null, { title: "Gagal", isDanger: true });
@@ -2515,6 +2516,7 @@ function DetailKelasContent({ params: paramsPromise }) {
       : nisn.trim();
 
     try {
+      setIsSubmittingSiswa(true);
       const response = await fetch(`/api/kelas/${classId}/siswa${isEditingSiswa ? `/${oldNisn}` : ""}`, {
         method: isEditingSiswa ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -2532,9 +2534,11 @@ function DetailKelasContent({ params: paramsPromise }) {
       }
 
       setSiswaModalOpen(false);
-      fetchClassDetail();
+      await fetchClassDetail();
     } catch (err) {
       setSiswaError(err.message || "Terjadi kesalahan.");
+    } finally {
+      setIsSubmittingSiswa(false);
     }
   };
 
@@ -2726,18 +2730,20 @@ function DetailKelasContent({ params: paramsPromise }) {
             method: "DELETE",
           });
           if (response.ok) {
-            fetchClassDetail();
+            await fetchClassDetail();
           } else {
             const data = await response.json();
             await alertAsync(data.error || "Gagal menghapus siswa.");
           }
         } catch (err) {
           console.error("Delete student failed", err);
+          await alertAsync("Terjadi kesalahan koneksi saat menghapus siswa.");
         }
       },
       {
         title: "🗑️ Hapus Siswa",
         confirmText: "Ya, Hapus",
+        loadingText: "Menghapus siswa...",
         isDanger: true
       }
     );
@@ -2775,14 +2781,14 @@ function DetailKelasContent({ params: paramsPromise }) {
           await Promise.all(deletePromises);
           
           setSelectedNisns([]);
-          fetchClassDetail();
+          await fetchClassDetail();
           triggerConfirm(`Berhasil menghapus ${deletePromises.length} siswa secara sekaligus.`, null, { title: "Sukses", confirmText: "OK", cancelText: "" });
         } catch (err) {
           console.error("Bulk delete failed", err);
           await alertAsync("Gagal melakukan hapus massal.");
         }
       },
-      { title: "⚠️ Hapus Massal Siswa", confirmText: "Hapus Sekaligus", cancelText: "Batal", isDanger: true }
+      { title: "⚠️ Hapus Massal Siswa", confirmText: "Hapus Sekaligus", cancelText: "Batal", loadingText: "Menghapus siswa...", isDanger: true }
     );
   };
 
@@ -2819,7 +2825,7 @@ function DetailKelasContent({ params: paramsPromise }) {
           await Promise.all(transferPromises);
 
           setSelectedNisns([]);
-          fetchClassDetail();
+          await fetchClassDetail();
 
           if (failCount === 0) {
             triggerConfirm(`Berhasil memindahkan ${successCount} siswa ke kelas "${targetClass.nama}".`, null, { title: "Sukses", confirmText: "OK", cancelText: "" });
@@ -2831,7 +2837,7 @@ function DetailKelasContent({ params: paramsPromise }) {
           await alertAsync("Gagal melakukan pemindahan massal.");
         }
       },
-      { title: "🔄 Pindahkan Siswa Massal", confirmText: "Pindahkan", cancelText: "Batal" }
+      { title: "🔄 Pindahkan Siswa Massal", confirmText: "Pindahkan", cancelText: "Batal", loadingText: "Memindahkan siswa..." }
     );
   };
 
@@ -9177,11 +9183,16 @@ function DetailKelasContent({ params: paramsPromise }) {
               )}
 
               <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
-                <button type="button" onClick={() => setSiswaModalOpen(false)} className="btn btn-secondary">
+                <button type="button" onClick={() => setSiswaModalOpen(false)} className="btn btn-secondary" disabled={isSubmittingSiswa}>
                   Batal
                 </button>
-                <button type="submit" className="btn btn-primary">
-                  Simpan
+                <button type="submit" className="btn btn-primary" disabled={isSubmittingSiswa}>
+                  {isSubmittingSiswa ? (
+                    <>
+                      <span className="btn-spinner" />
+                      <span>Menyimpan...</span>
+                    </>
+                  ) : "Simpan"}
                 </button>
               </div>
             </form>
@@ -11791,11 +11802,11 @@ function DetailKelasContent({ params: paramsPromise }) {
                           body: JSON.stringify({ nilai: { _katrol: null } }),
                         });
                         if (!res.ok) throw new Error("Gagal mengembalikan nilai.");
-                        fetchClassDetail();
+                        await fetchClassDetail();
                       } catch (err) {
                         await alertAsync(err.message || "Gagal mengembalikan nilai.");
                       }
-                    }, { confirmText: "Ya, Kembalikan ke Asli", isDanger: true });
+                    }, { confirmText: "Ya, Kembalikan ke Asli", loadingText: "Mengembalikan nilai...", isDanger: true });
                   }}
                   style={{ padding: "10px 16px", cursor: (kelas.archived || isLocked) ? "not-allowed" : "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--danger)", opacity: (kelas.archived || isLocked) ? 0.5 : 1 }}
                   onMouseOver={e => { if(!kelas.archived && !isLocked) e.currentTarget.style.backgroundColor = "rgba(239, 68, 68, 0.08)"; }}
@@ -11818,12 +11829,12 @@ function DetailKelasContent({ params: paramsPromise }) {
                           body: JSON.stringify({ resetPin: true }),
                         });
                         if (!res.ok) throw new Error("Gagal mereset PIN siswa.");
+                        await fetchClassDetail();
                         await alertAsync("PIN pengaman siswa berhasil direset!");
-                        fetchClassDetail();
                       } catch (err) {
                         await alertAsync(err.message || "Gagal mereset PIN siswa.");
                       }
-                    }, { confirmText: "Ya, Reset PIN", isDanger: true });
+                    }, { confirmText: "Ya, Reset PIN", loadingText: "Mereset PIN...", isDanger: true });
                   }}
                   style={{ padding: "10px 16px", cursor: (kelas.archived || isLocked) ? "not-allowed" : "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "#d97706", opacity: (kelas.archived || isLocked) ? 0.5 : 1 }}
                   onMouseOver={e => { if(!kelas.archived && !isLocked) e.currentTarget.style.backgroundColor = "rgba(245, 158, 11, 0.08)"; }}

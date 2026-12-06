@@ -549,7 +549,7 @@ export default function KelolaKelas() {
           });
           
           if (response.ok) {
-            fetchKelas();
+            await fetchKelas();
           } else {
             const data = await response.json();
             triggerConfirm(data.error || "Gagal mengarsipkan kelas.", null, { title: "Galat", confirmText: "OK", cancelText: "" });
@@ -558,7 +558,7 @@ export default function KelolaKelas() {
           console.error("Archive failed", err);
         }
       },
-      { title: "Arsipkan Kelas", confirmText: "Arsipkan", cancelText: "Batal" }
+      { title: "Arsipkan Kelas", confirmText: "Arsipkan", cancelText: "Batal", loadingText: "Mengarsipkan kelas..." }
     );
   };
 
@@ -598,7 +598,7 @@ export default function KelolaKelas() {
           });
           
           if (response.ok) {
-            fetchKelas();
+            await fetchKelas();
           } else {
             const data = await response.json();
             triggerConfirm(data.error || "Gagal menghapus kelas.", null, { title: "Galat", confirmText: "OK", cancelText: "" });
@@ -607,7 +607,7 @@ export default function KelolaKelas() {
           console.error("Delete failed", err);
         }
       },
-      { title: "⚠️ Hapus Kelas", confirmText: "Hapus Permanen", cancelText: "Batal", isDanger: true }
+      { title: "⚠️ Hapus Kelas", confirmText: "Hapus Permanen", cancelText: "Batal", loadingText: "Menghapus kelas...", isDanger: true }
     );
   };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 
 const ConfirmContext = createContext();
 
@@ -13,81 +13,152 @@ export function useConfirm() {
 }
 
 export function ConfirmProvider({ children }) {
+  const activeModalIdRef = useRef(0);
+  const processingRef = useRef(false);
+
+  const [globalLoading, setGlobalLoading] = useState({
+    isOpen: false,
+    message: "Sedang memproses..."
+  });
+
   const [confirmConfig, setConfirmConfig] = useState({
+    modalId: 0,
     isOpen: false,
     title: "",
     message: "",
     confirmText: "OK",
     cancelText: "Batal",
+    loadingText: "Memproses...",
     isDanger: false,
     isAlert: false,
     isPrompt: false,
+    isProcessing: false,
     promptValue: "",
     onConfirm: null,
     onCancel: null
   });
 
+  const startLoading = useCallback((message = "Sedang memproses...") => {
+    setGlobalLoading({ isOpen: true, message });
+  }, []);
+
+  const stopLoading = useCallback(() => {
+    setGlobalLoading(prev => prev.isOpen ? { ...prev, isOpen: false } : prev);
+  }, []);
+
+  const withLoading = useCallback(async (message, asyncFn) => {
+    if (typeof message === 'function') {
+      asyncFn = message;
+      message = "Sedang memproses...";
+    }
+    setGlobalLoading({ isOpen: true, message: message || "Sedang memproses..." });
+    try {
+      return await asyncFn();
+    } finally {
+      setGlobalLoading(prev => prev.isOpen ? { ...prev, isOpen: false } : prev);
+    }
+  }, []);
+
   const triggerConfirm = useCallback((message, onConfirm, options = {}) => {
+    const modalId = ++activeModalIdRef.current;
+    processingRef.current = false;
     setConfirmConfig({
+      modalId,
       isOpen: true,
       title: options.title || "Konfirmasi",
       message: message,
       confirmText: options.confirmText || "OK",
-      cancelText: options.cancelText || "Batal",
+      cancelText: options.cancelText !== undefined ? options.cancelText : "Batal",
+      loadingText: options.loadingText || "Memproses...",
       isDanger: !!options.isDanger,
       isAlert: false,
       isPrompt: false,
+      isProcessing: false,
       promptValue: "",
-      onConfirm: () => {
-        if (onConfirm) onConfirm();
-        setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+      onConfirm: async () => {
+        if (processingRef.current) return;
+        if (!onConfirm) {
+          setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isOpen: false, isProcessing: false } : prev);
+          return;
+        }
+        processingRef.current = true;
+        setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isProcessing: true } : prev);
+        try {
+          await onConfirm();
+        } finally {
+          processingRef.current = false;
+          setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isOpen: false, isProcessing: false } : prev);
+        }
       },
       onCancel: () => {
+        if (processingRef.current) return;
         if (options.onCancel) options.onCancel();
-        setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+        setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isOpen: false, isProcessing: false } : prev);
       }
     });
   }, []);
 
   const triggerAlert = useCallback((message, onConfirm = null, options = {}) => {
+    const modalId = ++activeModalIdRef.current;
+    processingRef.current = false;
     setConfirmConfig({
+      modalId,
       isOpen: true,
       title: options.title || "Informasi",
       message: message,
       confirmText: options.confirmText || "Tutup",
       cancelText: "",
+      loadingText: "Memproses...",
       isDanger: !!options.isDanger,
       isAlert: true,
       isPrompt: false,
+      isProcessing: false,
       promptValue: "",
       onConfirm: () => {
         if (onConfirm) onConfirm();
-        setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+        setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isOpen: false, isProcessing: false } : prev);
       },
       onCancel: () => {
-        setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+        setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isOpen: false, isProcessing: false } : prev);
       }
     });
   }, []);
 
   const triggerPrompt = useCallback((message, onSubmit, options = {}) => {
+    const modalId = ++activeModalIdRef.current;
+    processingRef.current = false;
     setConfirmConfig({
+      modalId,
       isOpen: true,
       title: options.title || "Input",
       message: message,
       confirmText: options.confirmText || "OK",
-      cancelText: options.cancelText || "Batal",
+      cancelText: options.cancelText !== undefined ? options.cancelText : "Batal",
+      loadingText: options.loadingText || "Memproses...",
       isDanger: !!options.isDanger,
       isAlert: false,
       isPrompt: true,
+      isProcessing: false,
       promptValue: options.defaultValue || "",
-      onConfirm: (val) => {
-        if (onSubmit) onSubmit(val);
-        setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+      onConfirm: async (val) => {
+        if (processingRef.current) return;
+        if (!onSubmit) {
+          setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isOpen: false, isProcessing: false } : prev);
+          return;
+        }
+        processingRef.current = true;
+        setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isProcessing: true } : prev);
+        try {
+          await onSubmit(val);
+        } finally {
+          processingRef.current = false;
+          setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isOpen: false, isProcessing: false } : prev);
+        }
       },
       onCancel: () => {
+        if (processingRef.current) return;
         if (options.onCancel) options.onCancel();
-        setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+        setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isOpen: false, isProcessing: false } : prev);
       }
     });
   }, []);
@@ -111,14 +182,83 @@ export function ConfirmProvider({ children }) {
   }, [triggerPrompt]);
 
   return (
-    <ConfirmContext.Provider value={{ triggerConfirm, triggerAlert, triggerPrompt, confirmAsync, alertAsync, promptAsync }}>
+    <ConfirmContext.Provider value={{ triggerConfirm, triggerAlert, triggerPrompt, confirmAsync, alertAsync, promptAsync, startLoading, stopLoading, withLoading }}>
       {children}
+      {globalLoading.isOpen && !confirmConfig.isOpen && (
+        <div
+          className="modal-overlay"
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(0,0,0,0.45)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            zIndex: 999998,
+            padding: "20px"
+          }}
+        >
+          <div
+            className="glass-card animate-fade-in"
+            style={{
+              width: "100%",
+              maxWidth: "340px",
+              padding: "24px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              textAlign: "center",
+              gap: "14px",
+              border: "1px solid var(--border-focus)",
+              boxShadow: "var(--shadow-lg), 0 0 30px rgba(0,0,0,0.2)"
+            }}
+          >
+            <div style={{ position: "relative", width: "44px", height: "44px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <span
+                className="spinner"
+                style={{
+                  width: "40px",
+                  height: "40px",
+                  border: "3px solid rgba(59, 130, 246, 0.2)",
+                  borderTopColor: "var(--primary)",
+                  borderRadius: "50%",
+                  display: "inline-block",
+                  animation: "spin 0.8s linear infinite"
+                }}
+              />
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: "4px", width: "100%" }}>
+              <div style={{ fontSize: "0.95rem", fontWeight: "700", color: "var(--text-primary)" }}>
+                {globalLoading.message}
+              </div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                Mohon tunggu sebentar...
+              </div>
+            </div>
+            <div className="progress-bar-indeterminate" style={{ color: "var(--primary)" }} />
+          </div>
+        </div>
+      )}
       {confirmConfig.isOpen && (
-        <div className="modal-overlay" style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", display: "flex", justifyContent: "center", alignItems: "center", zIndex: 999999 }}>
+        <div className="modal-overlay" style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: confirmConfig.isProcessing ? "blur(3px)" : undefined, display: "flex", justifyContent: "center", alignItems: "center", zIndex: 999999, padding: "20px" }}>
           <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "420px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px", border: confirmConfig.isDanger ? "1px solid rgba(239, 68, 68, 0.3)" : "1px solid var(--border-focus)", boxShadow: "var(--shadow-lg), 0 0 30px rgba(0,0,0,0.2)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
               <div style={{ width: "40px", height: "40px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: confirmConfig.isDanger ? "rgba(239, 68, 68, 0.1)" : "rgba(59, 130, 246, 0.1)", color: confirmConfig.isDanger ? "var(--danger)" : "var(--primary)", fontSize: "1.2rem", flexShrink: 0 }}>
-                {(() => {
+                {confirmConfig.isProcessing ? (
+                  <span
+                    className="spinner"
+                    style={{
+                      width: "20px",
+                      height: "20px",
+                      border: `2.5px solid ${confirmConfig.isDanger ? "rgba(239, 68, 68, 0.25)" : "rgba(59, 130, 246, 0.25)"}`,
+                      borderTopColor: confirmConfig.isDanger ? "var(--danger)" : "var(--primary)",
+                      borderRadius: "50%",
+                      display: "inline-block",
+                      animation: "spin 0.8s linear infinite"
+                    }}
+                  />
+                ) : (() => {
                   const titleLower = (confirmConfig.title || "").toLowerCase();
                   if (confirmConfig.isDanger || titleLower.includes("⚠️") || titleLower.includes("hapus") || titleLower.includes("delete")) return "⚠️";
                   if (titleLower.includes("sukses") || titleLower.includes("berhasil")) return "✅";
@@ -132,7 +272,7 @@ export function ConfirmProvider({ children }) {
               </div>
             </div>
             
-            <p style={{ margin: 0, fontSize: "0.95rem", color: "var(--text-secondary)", lineHeight: "1.5" }}>
+            <p style={{ margin: 0, fontSize: "0.95rem", color: "var(--text-secondary)", lineHeight: "1.5", whiteSpace: "pre-line" }}>
               {confirmConfig.message}
             </p>
             
@@ -141,24 +281,36 @@ export function ConfirmProvider({ children }) {
                 type="text" 
                 value={confirmConfig.promptValue} 
                 onChange={(e) => setConfirmConfig(prev => ({ ...prev, promptValue: e.target.value }))}
+                disabled={confirmConfig.isProcessing}
                 className="form-input" 
                 autoFocus
-                style={{ width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-tertiary)", color: "var(--text-primary)", outline: "none" }}
+                style={{ width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-tertiary)", color: "var(--text-primary)", outline: "none", opacity: confirmConfig.isProcessing ? 0.6 : 1 }}
               />
+            )}
+
+            {confirmConfig.isProcessing && (
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "10px 12px", borderRadius: "8px", backgroundColor: confirmConfig.isDanger ? "rgba(239, 68, 68, 0.06)" : "rgba(59, 130, 246, 0.06)", border: confirmConfig.isDanger ? "1px solid rgba(239, 68, 68, 0.18)" : "1px solid rgba(59, 130, 246, 0.18)" }}>
+                <div style={{ fontSize: "0.82rem", fontWeight: "600", color: confirmConfig.isDanger ? "var(--danger)" : "var(--primary)", display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span>Sedang menjalankan proses di server, mohon tunggu...</span>
+                </div>
+                <div className="progress-bar-indeterminate" style={{ color: confirmConfig.isDanger ? "var(--danger)" : "var(--primary)" }} />
+              </div>
             )}
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "8px" }}>
               {!confirmConfig.isAlert && confirmConfig.cancelText && (
                 <button 
                   onClick={confirmConfig.onCancel}
+                  disabled={confirmConfig.isProcessing}
                   className="btn btn-secondary"
-                  style={{ padding: "8px 16px", fontWeight: "600", color: "var(--text-secondary)", backgroundColor: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "8px", cursor: "pointer" }}
+                  style={{ padding: "8px 16px", fontWeight: "600", color: "var(--text-secondary)", backgroundColor: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "8px", cursor: confirmConfig.isProcessing ? "not-allowed" : "pointer", opacity: confirmConfig.isProcessing ? 0.5 : 1 }}
                 >
                   {confirmConfig.cancelText}
                 </button>
               )}
               <button 
                 onClick={() => confirmConfig.isPrompt ? confirmConfig.onConfirm(confirmConfig.promptValue) : confirmConfig.onConfirm()}
+                disabled={confirmConfig.isProcessing}
                 className={confirmConfig.isDanger ? "btn btn-danger" : "btn btn-primary"}
                 style={{ 
                   padding: "8px 16px", 
@@ -167,10 +319,22 @@ export function ConfirmProvider({ children }) {
                   color: "white",
                   border: confirmConfig.isDanger ? "1px solid var(--danger)" : "1px solid var(--primary)",
                   borderRadius: "8px",
-                  cursor: "pointer"
+                  cursor: confirmConfig.isProcessing ? "not-allowed" : "pointer",
+                  opacity: confirmConfig.isProcessing ? 0.85 : 1,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "6px"
                 }}
               >
-                {confirmConfig.confirmText}
+                {confirmConfig.isProcessing ? (
+                  <>
+                    <span className="btn-spinner" />
+                    <span>{confirmConfig.loadingText}</span>
+                  </>
+                ) : (
+                  confirmConfig.confirmText
+                )}
               </button>
             </div>
           </div>

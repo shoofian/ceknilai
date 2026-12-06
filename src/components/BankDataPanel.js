@@ -4,7 +4,7 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 export default function BankDataPanel({ targetSekolahId }) {
-  const { confirmAsync, alertAsync, promptAsync } = useConfirm();
+  const { confirmAsync, alertAsync, promptAsync, withLoading } = useConfirm();
   const { maskName, maskNisn, maskDob } = usePrivacyMask();
 
   const [bankData, setBankData] = useState([]);
@@ -80,16 +80,18 @@ export default function BankDataPanel({ targetSekolahId }) {
 
   const handleDelete = async (id) => {
     if (!await confirmAsync("Yakin ingin menghapus data siswa ini dari Bank Data?")) return;
-    try {
-      const res = await fetch(`/api/superadmin/bank-siswa?id=${id}`, { method: "DELETE" });
-      if (res.ok) {
-        fetchBankData();
-      } else {
-        await alertAsync("Gagal menghapus data.");
+    await withLoading("Menghapus data siswa...", async () => {
+      try {
+        const res = await fetch(`/api/superadmin/bank-siswa?id=${id}`, { method: "DELETE" });
+        if (res.ok) {
+          await fetchBankData();
+        } else {
+          await alertAsync("Gagal menghapus data.");
+        }
+      } catch (err) {
+        console.error(err);
       }
-    } catch (err) {
-      console.error(err);
-    }
+    });
   };
 
   const handleResetBankData = async () => {

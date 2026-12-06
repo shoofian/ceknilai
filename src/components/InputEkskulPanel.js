@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useConfirm } from "@/components/ConfirmProvider";
 
 export default function InputEkskulPanel({ siswa, tahunAjaran, semester }) {
-  const { confirmAsync, alertAsync, promptAsync } = useConfirm();
+  const { confirmAsync, alertAsync, promptAsync, withLoading } = useConfirm();
 
   const [masterEkskul, setMasterEkskul] = useState([]);
   const [nilaiEkskul, setNilaiEkskul] = useState([]);
@@ -112,16 +112,18 @@ export default function InputEkskulPanel({ siswa, tahunAjaran, semester }) {
 
   const handleDelete = async (id) => {
     if (!await confirmAsync('Apakah Anda yakin ingin menghapus nilai ekskul ini?')) return;
-    try {
-      const res = await fetch(`/api/walikelas/ekskul/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        fetchNilaiEkskul();
-      } else {
-        await alertAsync('Gagal menghapus nilai ekskul');
+    await withLoading("Menghapus nilai ekskul...", async () => {
+      try {
+        const res = await fetch(`/api/walikelas/ekskul/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          await fetchNilaiEkskul();
+        } else {
+          await alertAsync('Gagal menghapus nilai ekskul');
+        }
+      } catch (err) {
+        console.error(err);
       }
-    } catch (err) {
-      console.error(err);
-    }
+    });
   };
 
   return (
