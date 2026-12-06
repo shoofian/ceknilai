@@ -14,7 +14,7 @@ import { useSemesterPhase } from "@/components/SemesterPhaseSelector";
 const QuickStudentCardModal = dynamic(() => import("@/components/QuickStudentCardModal"), { ssr: false });
 
 export default function KelolaKelas() {
-  const { confirmAsync, alertAsync, promptAsync } = useConfirm();
+  const { confirmAsync, alertAsync, promptAsync, showSuccess } = useConfirm();
   const { maskName, maskNisn } = usePrivacyMask();
   const { basePhase } = useSemesterPhase();
 
@@ -529,6 +529,8 @@ export default function KelolaKelas() {
           },
           { title: "🎉 Kelas Berhasil Dibuat!", confirmText: "🚀 Ya, Kelola Kelas", cancelText: "Nanti Saja" }
         );
+      } else if (isEditing) {
+        showSuccess(`Kelas "${payload.nama}" berhasil diperbarui!`);
       }
     } catch (err) {
       setError(err.message || "Terjadi kesalahan.");
@@ -553,12 +555,15 @@ export default function KelolaKelas() {
           } else {
             const data = await response.json();
             triggerConfirm(data.error || "Gagal mengarsipkan kelas.", null, { title: "Galat", confirmText: "OK", cancelText: "" });
+            return false;
           }
         } catch (err) {
           console.error("Archive failed", err);
+          await alertAsync("Terjadi kesalahan koneksi.");
+          return false;
         }
       },
-      { title: "Arsipkan Kelas", confirmText: "Arsipkan", cancelText: "Batal", loadingText: "Mengarsipkan kelas..." }
+      { title: "Arsipkan Kelas", confirmText: "Arsipkan", cancelText: "Batal", loadingText: "Mengarsipkan kelas...", successText: `Kelas "${name}" berhasil diarsipkan.` }
     );
   };
 
@@ -602,12 +607,15 @@ export default function KelolaKelas() {
           } else {
             const data = await response.json();
             triggerConfirm(data.error || "Gagal menghapus kelas.", null, { title: "Galat", confirmText: "OK", cancelText: "" });
+            return false;
           }
         } catch (err) {
           console.error("Delete failed", err);
+          await alertAsync("Terjadi kesalahan koneksi.");
+          return false;
         }
       },
-      { title: "⚠️ Hapus Kelas", confirmText: "Hapus Permanen", cancelText: "Batal", loadingText: "Menghapus kelas...", isDanger: true }
+      { title: "⚠️ Hapus Kelas", confirmText: "Hapus Permanen", cancelText: "Batal", loadingText: "Menghapus kelas...", successText: `Kelas "${name}" berhasil dihapus permanen.`, isDanger: true }
     );
   };
 

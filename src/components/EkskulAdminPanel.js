@@ -103,14 +103,17 @@ export default function EkskulAdminPanel({ targetSekolahId }) {
         const res = await fetch(`/api/superadmin/ekskul/${id}`, { method: 'DELETE' });
         if (res.ok) {
           await fetchEkskul();
+          return true;
         } else {
           await alertAsync('Gagal menghapus ekskul');
+          return false;
         }
       } catch (err) {
         console.error(err);
         await alertAsync('Terjadi kesalahan koneksi server');
+        return false;
       }
-    });
+    }, `Ekskul "${nama}" berhasil dihapus.`);
   };
 
   return (

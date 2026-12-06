@@ -117,13 +117,17 @@ export default function InputEkskulPanel({ siswa, tahunAjaran, semester }) {
         const res = await fetch(`/api/walikelas/ekskul/${id}`, { method: 'DELETE' });
         if (res.ok) {
           await fetchNilaiEkskul();
+          return true;
         } else {
           await alertAsync('Gagal menghapus nilai ekskul');
+          return false;
         }
       } catch (err) {
         console.error(err);
+        await alertAsync('Terjadi kesalahan koneksi.');
+        return false;
       }
-    });
+    }, "Nilai ekskul berhasil dihapus.");
   };
 
   return (

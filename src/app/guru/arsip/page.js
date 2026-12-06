@@ -48,15 +48,18 @@ export default function ArsipKelas() {
           
           if (response.ok) {
             await fetchArchivedKelas();
+            return true;
           } else {
             const data = await response.json();
             await alertAsync(data.error || "Gagal memulihkan kelas.");
+            return false;
           }
         } catch (err) {
           console.error("Restore failed", err);
           await alertAsync("Terjadi kesalahan koneksi.");
+          return false;
         }
-      });
+      }, `Kelas "${name}" berhasil dipulihkan!`);
     }
   };
  
@@ -70,15 +73,18 @@ export default function ArsipKelas() {
           
           if (response.ok) {
             await fetchArchivedKelas();
+            return true;
           } else {
             const data = await response.json();
             await alertAsync(data.error || "Gagal menghapus kelas.");
+            return false;
           }
         } catch (err) {
           console.error("Delete failed", err);
           await alertAsync("Terjadi kesalahan koneksi.");
+          return false;
         }
-      });
+      }, `Kelas "${name}" berhasil dihapus permanen.`);
     }
   };
 

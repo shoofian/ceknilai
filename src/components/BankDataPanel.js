@@ -85,13 +85,17 @@ export default function BankDataPanel({ targetSekolahId }) {
         const res = await fetch(`/api/superadmin/bank-siswa?id=${id}`, { method: "DELETE" });
         if (res.ok) {
           await fetchBankData();
+          return true;
         } else {
           await alertAsync("Gagal menghapus data.");
+          return false;
         }
       } catch (err) {
         console.error(err);
+        await alertAsync("Terjadi kesalahan koneksi.");
+        return false;
       }
-    });
+    }, "Data siswa berhasil dihapus dari Bank Data.");
   };
 
   const handleResetBankData = async () => {

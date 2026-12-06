@@ -500,7 +500,7 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [activeAspectId, setActiveAspectId] = useState(null);
   const [initialHiddenAspek, setInitialHiddenAspek] = useState([]);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
-  const { triggerConfirm, triggerAlert, confirmAsync, alertAsync, promptAsync } = useConfirm();
+  const { triggerConfirm, triggerAlert, confirmAsync, alertAsync, promptAsync, showSuccess } = useConfirm();
   
   // Status penyimpanan otomatis tabel nilai
   const [saveStatus, setSaveStatus] = useState({}); // { [nisn-colId]: 'idle' | 'saving' | 'saved' }
@@ -1946,11 +1946,13 @@ function DetailKelasContent({ params: paramsPromise }) {
         } else {
            const data = await response.json();
            triggerAlert(data.error || "Gagal mengubah status publikasi.", null, { title: "Gagal", isDanger: true });
+           return false;
         }
       } catch (err) {
         triggerAlert("Terjadi kesalahan pada jaringan.", null, { title: "Gagal", isDanger: true });
+        return false;
       }
-    }, { title: newStatus ? "Publikasikan Nilai" : "Tarik Kembali Nilai", confirmText: "Ya, Lanjutkan" });
+    }, { title: newStatus ? "Publikasikan Nilai" : "Tarik Kembali Nilai", confirmText: "Ya, Lanjutkan", successText: newStatus ? "Nilai akhir berhasil dipublikasikan ke siswa!" : "Nilai akhir berhasil ditarik kembali." });
   };
 
   const handleOpenAddPertemuan = () => {
@@ -2008,6 +2010,7 @@ function DetailKelasContent({ params: paramsPromise }) {
         if (response.ok) {
           setKelas({ ...kelas, skemaPenilaian: updatedSkema });
           setPertemuanModalOpen(false);
+          showSuccess("Data pertemuan berhasil diperbarui!");
         } else {
           await alertAsync("Gagal menyimpan pertemuan.");
         }
@@ -2067,6 +2070,7 @@ function DetailKelasContent({ params: paramsPromise }) {
           // Otomatis buka kunci pertemuan baru agar guru bisa langsung mengisi
           setUnlockedPertemuanIds([newPertemuanId]);
           setPertemuanModalOpen(false);
+          showSuccess("Pertemuan baru berhasil ditambahkan!");
         } else {
           await alertAsync("Gagal menambahkan pertemuan.");
         }
@@ -2535,6 +2539,7 @@ function DetailKelasContent({ params: paramsPromise }) {
 
       setSiswaModalOpen(false);
       await fetchClassDetail();
+      showSuccess(isEditingSiswa ? "Biodata siswa berhasil diperbarui!" : "Siswa baru berhasil ditambahkan!");
     } catch (err) {
       setSiswaError(err.message || "Terjadi kesalahan.");
     } finally {
@@ -2734,16 +2739,19 @@ function DetailKelasContent({ params: paramsPromise }) {
           } else {
             const data = await response.json();
             await alertAsync(data.error || "Gagal menghapus siswa.");
+            return false;
           }
         } catch (err) {
           console.error("Delete student failed", err);
           await alertAsync("Terjadi kesalahan koneksi saat menghapus siswa.");
+          return false;
         }
       },
       {
         title: "🗑️ Hapus Siswa",
         confirmText: "Ya, Hapus",
         loadingText: "Menghapus siswa...",
+        successText: `Siswa "${studentName}" berhasil dihapus.`,
         isDanger: true
       }
     );
@@ -2782,10 +2790,11 @@ function DetailKelasContent({ params: paramsPromise }) {
           
           setSelectedNisns([]);
           await fetchClassDetail();
-          triggerConfirm(`Berhasil menghapus ${deletePromises.length} siswa secara sekaligus.`, null, { title: "Sukses", confirmText: "OK", cancelText: "" });
+          showSuccess(`${deletePromises.length} siswa berhasil dihapus.`);
         } catch (err) {
           console.error("Bulk delete failed", err);
           await alertAsync("Gagal melakukan hapus massal.");
+          return false;
         }
       },
       { title: "⚠️ Hapus Massal Siswa", confirmText: "Hapus Sekaligus", cancelText: "Batal", loadingText: "Menghapus siswa...", isDanger: true }
@@ -2828,7 +2837,7 @@ function DetailKelasContent({ params: paramsPromise }) {
           await fetchClassDetail();
 
           if (failCount === 0) {
-            triggerConfirm(`Berhasil memindahkan ${successCount} siswa ke kelas "${targetClass.nama}".`, null, { title: "Sukses", confirmText: "OK", cancelText: "" });
+            showSuccess(`${successCount} siswa berhasil dipindahkan ke kelas "${targetClass.nama}".`);
           } else {
             triggerConfirm(`Selesai memproses pemindahan. Berhasil: ${successCount}, Gagal: ${failCount}.${errorMessage ? `\n\nCatatan Error: ${errorMessage}` : ""}`, null, { title: "Hasil Pemindahan", confirmText: "OK", cancelText: "" });
           }
@@ -3945,6 +3954,8 @@ function DetailKelasContent({ params: paramsPromise }) {
           });
           const reasonLabel = kkmChanged && maxCapChanged ? "KKM & MaxCap" : kkmChanged ? "KKM" : "MaxCap";
           promptRecalculateRemedialIfNeeded(nextSkemaForBobot, reasonLabel, nextAssessmentIds, currentSiswaSnapshot);
+        } else {
+          showSuccess("Komponen & bobot nilai berhasil disimpan!");
         }
       } catch (err) {
         triggerAlert(err.message || "Gagal menyimpan.", null, { title: "Gagal", isDanger: true });
@@ -11805,8 +11816,9 @@ function DetailKelasContent({ params: paramsPromise }) {
                         await fetchClassDetail();
                       } catch (err) {
                         await alertAsync(err.message || "Gagal mengembalikan nilai.");
+                        return false;
                       }
-                    }, { confirmText: "Ya, Kembalikan ke Asli", loadingText: "Mengembalikan nilai...", isDanger: true });
+                    }, { confirmText: "Ya, Kembalikan ke Asli", loadingText: "Mengembalikan nilai...", successText: "Nilai siswa berhasil dikembalikan ke nilai asli.", isDanger: true });
                   }}
                   style={{ padding: "10px 16px", cursor: (kelas.archived || isLocked) ? "not-allowed" : "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--danger)", opacity: (kelas.archived || isLocked) ? 0.5 : 1 }}
                   onMouseOver={e => { if(!kelas.archived && !isLocked) e.currentTarget.style.backgroundColor = "rgba(239, 68, 68, 0.08)"; }}
@@ -11830,11 +11842,11 @@ function DetailKelasContent({ params: paramsPromise }) {
                         });
                         if (!res.ok) throw new Error("Gagal mereset PIN siswa.");
                         await fetchClassDetail();
-                        await alertAsync("PIN pengaman siswa berhasil direset!");
                       } catch (err) {
                         await alertAsync(err.message || "Gagal mereset PIN siswa.");
+                        return false;
                       }
-                    }, { confirmText: "Ya, Reset PIN", loadingText: "Mereset PIN...", isDanger: true });
+                    }, { confirmText: "Ya, Reset PIN", loadingText: "Mereset PIN...", successText: "PIN pengaman portal siswa berhasil direset!", isDanger: true });
                   }}
                   style={{ padding: "10px 16px", cursor: (kelas.archived || isLocked) ? "not-allowed" : "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "#d97706", opacity: (kelas.archived || isLocked) ? 0.5 : 1 }}
                   onMouseOver={e => { if(!kelas.archived && !isLocked) e.currentTarget.style.backgroundColor = "rgba(245, 158, 11, 0.08)"; }}

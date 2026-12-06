@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 
 const ConfirmContext = createContext();
 
@@ -12,13 +12,34 @@ export function useConfirm() {
   return context;
 }
 
+function AnimatedSuccessCheck({ size = 56 }) {
+  return (
+    <div className="success-check-wrapper" style={{ width: size, height: size }}>
+      <div className="success-check-ring" />
+      <svg className="success-check-svg" viewBox="0 0 52 52" style={{ width: size, height: size }}>
+        <circle className="success-check-circle" cx="26" cy="26" r="24" />
+        <path className="success-check-path" d="M15 27 L22.5 34.5 L37.5 18.5" />
+      </svg>
+    </div>
+  );
+}
+
 export function ConfirmProvider({ children }) {
   const activeModalIdRef = useRef(0);
   const processingRef = useRef(false);
+  const successTimerRef = useRef(null);
 
   const [globalLoading, setGlobalLoading] = useState({
     isOpen: false,
     message: "Sedang memproses..."
+  });
+
+  const [successToast, setSuccessToast] = useState({
+    isOpen: false,
+    id: 0,
+    title: "Berhasil!",
+    message: "",
+    duration: 1900
   });
 
   const [confirmConfig, setConfirmConfig] = useState({
@@ -38,6 +59,42 @@ export function ConfirmProvider({ children }) {
     onCancel: null
   });
 
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current) clearTimeout(successTimerRef.current);
+    };
+  }, []);
+
+  const dismissSuccess = useCallback(() => {
+    if (successTimerRef.current) {
+      clearTimeout(successTimerRef.current);
+      successTimerRef.current = null;
+    }
+    setSuccessToast(prev => prev.isOpen ? { ...prev, isOpen: false } : prev);
+  }, []);
+
+  const showSuccess = useCallback((message, options = {}) => {
+    if (successTimerRef.current) {
+      clearTimeout(successTimerRef.current);
+      successTimerRef.current = null;
+    }
+    const duration = options.duration ?? 1900;
+    const toastId = Date.now() + Math.random();
+    setSuccessToast({
+      isOpen: true,
+      id: toastId,
+      title: options.title || "Berhasil!",
+      message: message || "Proses telah selesai dijalankan.",
+      duration
+    });
+    if (duration > 0) {
+      successTimerRef.current = setTimeout(() => {
+        setSuccessToast(prev => prev.id === toastId ? { ...prev, isOpen: false } : prev);
+        successTimerRef.current = null;
+      }, duration);
+    }
+  }, []);
+
   const startLoading = useCallback((message = "Sedang memproses...") => {
     setGlobalLoading({ isOpen: true, message });
   }, []);
@@ -46,18 +103,28 @@ export function ConfirmProvider({ children }) {
     setGlobalLoading(prev => prev.isOpen ? { ...prev, isOpen: false } : prev);
   }, []);
 
-  const withLoading = useCallback(async (message, asyncFn) => {
+  const withLoading = useCallback(async (message, asyncFn, successMessage = null) => {
     if (typeof message === 'function') {
+      successMessage = asyncFn || null;
       asyncFn = message;
       message = "Sedang memproses...";
     }
     setGlobalLoading({ isOpen: true, message: message || "Sedang memproses..." });
+    let result;
+    let hadError = false;
     try {
-      return await asyncFn();
+      result = await asyncFn();
+    } catch (err) {
+      hadError = true;
+      throw err;
     } finally {
       setGlobalLoading(prev => prev.isOpen ? { ...prev, isOpen: false } : prev);
     }
-  }, []);
+    if (!hadError && successMessage && result !== false) {
+      showSuccess(successMessage);
+    }
+    return result;
+  }, [showSuccess]);
 
   const triggerConfirm = useCallback((message, onConfirm, options = {}) => {
     const modalId = ++activeModalIdRef.current;
@@ -83,11 +150,19 @@ export function ConfirmProvider({ children }) {
         }
         processingRef.current = true;
         setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isProcessing: true } : prev);
+        let result;
+        let hadError = false;
         try {
-          await onConfirm();
+          result = await onConfirm();
+        } catch (err) {
+          hadError = true;
+          throw err;
         } finally {
           processingRef.current = false;
           setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isOpen: false, isProcessing: false } : prev);
+        }
+        if (!hadError && options.successText && result !== false && activeModalIdRef.current === modalId) {
+          showSuccess(options.successText);
         }
       },
       onCancel: () => {
@@ -96,7 +171,7 @@ export function ConfirmProvider({ children }) {
         setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isOpen: false, isProcessing: false } : prev);
       }
     });
-  }, []);
+  }, [showSuccess]);
 
   const triggerAlert = useCallback((message, onConfirm = null, options = {}) => {
     const modalId = ++activeModalIdRef.current;
@@ -148,11 +223,19 @@ export function ConfirmProvider({ children }) {
         }
         processingRef.current = true;
         setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isProcessing: true } : prev);
+        let result;
+        let hadError = false;
         try {
-          await onSubmit(val);
+          result = await onSubmit(val);
+        } catch (err) {
+          hadError = true;
+          throw err;
         } finally {
           processingRef.current = false;
           setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isOpen: false, isProcessing: false } : prev);
+        }
+        if (!hadError && options.successText && result !== false && activeModalIdRef.current === modalId) {
+          showSuccess(options.successText);
         }
       },
       onCancel: () => {
@@ -161,7 +244,7 @@ export function ConfirmProvider({ children }) {
         setConfirmConfig(prev => prev.modalId === modalId ? { ...prev, isOpen: false, isProcessing: false } : prev);
       }
     });
-  }, []);
+  }, [showSuccess]);
 
   const confirmAsync = useCallback((message, options = {}) => {
     return new Promise((resolve) => {
@@ -182,7 +265,7 @@ export function ConfirmProvider({ children }) {
   }, [triggerPrompt]);
 
   return (
-    <ConfirmContext.Provider value={{ triggerConfirm, triggerAlert, triggerPrompt, confirmAsync, alertAsync, promptAsync, startLoading, stopLoading, withLoading }}>
+    <ConfirmContext.Provider value={{ triggerConfirm, triggerAlert, triggerPrompt, confirmAsync, alertAsync, promptAsync, startLoading, stopLoading, withLoading, showSuccess, dismissSuccess }}>
       {children}
       {globalLoading.isOpen && !confirmConfig.isOpen && (
         <div
@@ -240,6 +323,57 @@ export function ConfirmProvider({ children }) {
           </div>
         </div>
       )}
+      {successToast.isOpen && !confirmConfig.isOpen && !globalLoading.isOpen && (
+        <div
+          key={successToast.id}
+          style={{
+            position: "fixed",
+            inset: 0,
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            zIndex: 1000000,
+            padding: "20px",
+            pointerEvents: "none"
+          }}
+        >
+          <div
+            onClick={dismissSuccess}
+            className="glass-card success-toast-card"
+            title="Klik untuk menutup"
+            style={{
+              pointerEvents: "auto",
+              cursor: "pointer",
+              width: "100%",
+              maxWidth: "340px",
+              padding: "22px 24px 18px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              textAlign: "center",
+              gap: "12px",
+              border: "1px solid rgba(16, 185, 129, 0.35)",
+              boxShadow: "var(--shadow-lg), 0 12px 35px rgba(16, 185, 129, 0.18)"
+            }}
+          >
+            <AnimatedSuccessCheck size={56} />
+            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+              <div style={{ fontSize: "1.05rem", fontWeight: "800", color: "#10b981" }}>
+                {successToast.title}
+              </div>
+              <div style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--text-primary)", lineHeight: "1.45" }}>
+                {successToast.message}
+              </div>
+            </div>
+            <div className="success-countdown-bar" style={{ marginTop: "4px" }}>
+              <div
+                className="success-countdown-fill"
+                style={{ animationDuration: `${successToast.duration}ms` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
       {confirmConfig.isOpen && (
         <div className="modal-overlay" style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: confirmConfig.isProcessing ? "blur(3px)" : undefined, display: "flex", justifyContent: "center", alignItems: "center", zIndex: 999999, padding: "20px" }}>
           <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "420px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px", border: confirmConfig.isDanger ? "1px solid rgba(239, 68, 68, 0.3)" : "1px solid var(--border-focus)", boxShadow: "var(--shadow-lg), 0 0 30px rgba(0,0,0,0.2)" }}>
@@ -261,7 +395,9 @@ export function ConfirmProvider({ children }) {
                 ) : (() => {
                   const titleLower = (confirmConfig.title || "").toLowerCase();
                   if (confirmConfig.isDanger || titleLower.includes("⚠️") || titleLower.includes("hapus") || titleLower.includes("delete")) return "⚠️";
-                  if (titleLower.includes("sukses") || titleLower.includes("berhasil")) return "✅";
+                  if (titleLower.includes("sukses") || titleLower.includes("berhasil")) {
+                    return <AnimatedSuccessCheck size={40} />;
+                  }
                   return "ℹ️";
                 })()}
               </div>
