@@ -3954,18 +3954,15 @@ function DetailKelasContent({ params: paramsPromise }) {
       return true;
     }
     if (isLocked) {
-      setConfirmConfig({
-        isOpen: true,
-        title: "⚠️ Akses Terkunci",
-        message: guruProfile?.lock_message || "Masa aktif premium/trial Anda telah habis. Silakan perpanjang lisensi Anda untuk mengedit data ini.",
-        isAlert: false,
-        cancelText: "Tutup",
-        confirmText: "🚀 Perpanjang Sekarang",
-        onConfirm: () => {
-          setConfirmConfig(prev => ({ ...prev, isOpen: false }));
-          router.push('/guru/masa-aktif');
+      triggerConfirm(
+        guruProfile?.lock_message || "Masa aktif premium/trial Anda telah habis. Silakan perpanjang lisensi Anda untuk mengedit data ini.",
+        () => router.push('/guru/masa-aktif'),
+        {
+          title: "⚠️ Akses Terkunci",
+          cancelText: "Tutup",
+          confirmText: "🚀 Perpanjang Sekarang",
         }
-      });
+      );
       return true;
     }
     return false;

@@ -13,8 +13,9 @@ if (supabaseUrl && supabaseKey) {
 }
 
 export async function PUT(request, { params }) {
+  let id;
   try {
-    const { id } = await params;
+    ({ id } = await params);
     const body = await request.json();
     const sekolahId = body.sekolah_id;
 
@@ -48,8 +49,9 @@ export async function PUT(request, { params }) {
 }
 
 export async function DELETE(request, { params }) {
+  let id;
   try {
-    const { id } = await params;
+    ({ id } = await params);
     // We don't get sekolah_id in DELETE body typically, so let's fetch the record first
     if (!supabase) throw new Error('Supabase not initialized');
     
@@ -72,7 +74,7 @@ export async function DELETE(request, { params }) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error(`Error in DELETE /api/superadmin/ekskul/${params.id}:`, error);
+    console.error(`Error in DELETE /api/superadmin/ekskul/${id}:`, error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
