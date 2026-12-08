@@ -1940,17 +1940,20 @@ export default function KelolaKelas() {
                 borderLeft: !isSelected ? `4px solid ${accentColor}` : undefined,
                 boxShadow: isSelected ? "0 0 0 3px var(--primary-glow)" : undefined,
                 position: "relative",
-                overflow: "hidden",
+                zIndex: activeDropdownId === k.id ? 60 : 1,
+                overflow: "visible",
                 backgroundImage: "radial-gradient(var(--border-color) 1px, transparent 1px)",
                 backgroundSize: "20px 20px",
                 backgroundPosition: "-10px -10px"
               }}
             >
               {/* School Watermark */}
-              <div style={{ position: "absolute", bottom: "-10px", right: "10px", fontSize: "80px", opacity: 0.04, pointerEvents: "none", zIndex: 0 }}>
-                🏫
+              <div style={{ position: "absolute", inset: 0, overflow: "hidden", borderRadius: "inherit", pointerEvents: "none", zIndex: 0 }}>
+                <div style={{ position: "absolute", bottom: "-10px", right: "10px", fontSize: "80px", opacity: 0.04 }}>
+                  🏫
+                </div>
               </div>
-              <div style={{ position: "relative", zIndex: 1 }}>
+              <div style={{ position: "relative", zIndex: activeDropdownId === k.id ? 30 : 2 }}>
                 <div className="kelas-card-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flex: 1, flexWrap: "wrap" }}>
                     <label
@@ -2005,7 +2008,7 @@ export default function KelolaKelas() {
                       ⋮
                     </button>
                     {activeDropdownId === k.id && (
-                      <div style={{ position: "absolute", right: 0, top: "100%", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", boxShadow: "var(--shadow-lg)", zIndex: 20, display: "flex", flexDirection: "column", minWidth: "150px", overflow: "hidden", marginTop: "4px" }}>
+                      <div style={{ position: "absolute", right: 0, top: "100%", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", boxShadow: "var(--shadow-lg)", zIndex: 50, display: "flex", flexDirection: "column", minWidth: "155px", overflow: "hidden", marginTop: "4px" }}>
                         <button onClick={() => { navigator.clipboard.writeText(k.id); setActiveDropdownId(null); triggerConfirm("Kode Kelas berhasil disalin ke papan klip!", null, { title: "Salin Kode", confirmText: "OK", cancelText: "" }); }} style={{ padding: "9px 12px", background: "none", border: "none", color: "var(--text-primary)", textAlign: "left", fontSize: "0.85rem", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>🔗 Salin Kode</button>
                         <button onClick={() => { handleOpenEdit(k); setActiveDropdownId(null); }} disabled={isLocked} style={{ padding: "9px 12px", background: "none", border: "none", color: "var(--text-primary)", textAlign: "left", fontSize: "0.85rem", cursor: isLocked ? "not-allowed" : "pointer", opacity: isLocked ? 0.5 : 1, display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>✏️ Edit</button>
                         <button onClick={() => { handleDuplicateOpen(k); setActiveDropdownId(null); }} disabled={isLocked} style={{ padding: "9px 12px", background: "none", border: "none", color: "var(--text-primary)", textAlign: "left", fontSize: "0.85rem", cursor: isLocked ? "not-allowed" : "pointer", opacity: isLocked ? 0.5 : 1, display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>📋 Duplikat</button>

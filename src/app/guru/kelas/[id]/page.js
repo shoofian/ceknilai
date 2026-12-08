@@ -59,6 +59,9 @@ const FocusStudentModal = dynamic(() => import("@/components/FocusStudentModal")
 const ExcelImportPreviewModal = dynamic(() => import("@/components/ExcelImportPreviewModal"), { ssr: false });
 const SyncBankDataModal = dynamic(() => import("@/components/SyncBankDataModal"), { ssr: false });
 const FocusColumnSettingsPanel = dynamic(() => import("@/components/FocusColumnSettingsPanel"), { ssr: false });
+const AnalitikTab = dynamic(() => import("@/components/kelas/AnalitikTab"), { ssr: false });
+const KendalaTab = dynamic(() => import("@/components/kelas/KendalaTab"), { ssr: false });
+const PresensiTab = dynamic(() => import("@/components/kelas/PresensiTab"), { ssr: false });
 
 
 function DetailKelasContent({ params: paramsPromise }) {
@@ -1155,7 +1158,7 @@ function DetailKelasContent({ params: paramsPromise }) {
         return { ...s, filteredIssues };
       })
       .filter(s => {
-        if (showStatusNilaiAkhir && s.finalScore < (analyticsData?.kkmVal || 0)) return true;
+        if (showStatusNilaiAkhir && analyticsData?.kkmVal !== null && analyticsData?.kkmVal !== undefined && s.finalScore < analyticsData.kkmVal) return true;
         return s.filteredIssues.length > 0;
       });
   };
@@ -1648,10 +1651,17 @@ function DetailKelasContent({ params: paramsPromise }) {
       return { ...student, finalScore: parseFloat(total.toFixed(2)), complete, predikat, lulus: complete && (kkmVal !== null ? total >= kkmVal : false), attSummary };
     });
 
-    // Ranking: sort descending by finalScore (only complete)
+    // Ranking: sort complete students descending by finalScore; incomplete students placed at end with null rank
+    let nextRank = 1;
     const ranked = [...studentScores]
-      .sort((a, b) => b.finalScore - a.finalScore)
-      .map((s, idx) => ({ ...s, rank: idx + 1 }));
+      .sort((a, b) => {
+        if (a.complete !== b.complete) return a.complete ? -1 : 1;
+        return b.finalScore - a.finalScore;
+      })
+      .map((s) => ({
+        ...s,
+        rank: s.complete ? nextRank++ : null,
+      }));
 
     const completeStudents = studentScores.filter(s => s.complete);
     const classAvg = completeStudents.length > 0
@@ -1671,9 +1681,9 @@ function DetailKelasContent({ params: paramsPromise }) {
       else gradeDist.D++;
     });
 
-    // Per-aspect averages
+    // Per-aspect averages (using studentScores so finalScore tie-breaker works accurately)
     const aspectAvg = kelas.kolomNilai.map(col => {
-      const scores = kelas.siswa
+      const scores = studentScores
         .map(s => {
           const { score, isFilled } = getColScore(s, col, null);
           return { nama: s.nama, finalScore: s.finalScore, val: isFilled ? score : null };
@@ -1723,7 +1733,13 @@ function DetailKelasContent({ params: paramsPromise }) {
       aspectAvg, completeCount: completeStudents.length, totalCount: studentScores.length,
       problematicStudents
     };
-  }, [kelas?.siswa, kelas?.kolomNilai, kelas?.skemaPenilaian, temporaryScores]);
+  }, [kelas?.siswa, kelas?.kolomNilai, kelas?.skemaPenilaian]);
+
+  const sortedPertemuan = useMemo(() => {
+    return [...(kelas?.skemaPenilaian?.pertemuan || [])].sort(
+      (a, b) => new Date(a.tanggal) - new Date(b.tanggal)
+    );
+  }, [kelas?.skemaPenilaian?.pertemuan]);
 
   const presensiStats = useMemo(() => {
     if (!kelas || !kelas.siswa) {
@@ -2296,7 +2312,7 @@ function DetailKelasContent({ params: paramsPromise }) {
 
   const handleSaveScore = async (studentNisn, colId, value) => {
     try {
-      await fetch(`/api/kelas/${classId}/siswa/${studentNisn}`, {
+      const res = await fetch(`/api/kelas/${classId}/siswa/${studentNisn}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -2305,16 +2321,20 @@ function DetailKelasContent({ params: paramsPromise }) {
           }
         }),
       });
+      if (!res.ok) throw new Error("Gagal menyimpan perubahan.");
+      return true;
     } catch (err) {
       console.error("Score save failed", err);
+      return false;
     }
   };
 
   const handleQrMarkPresence = async (studentNisn, pertemuanId, status) => {
     if (!kelas || !kelas.siswa) return;
 
+    const prevSiswa = kelas.siswa;
     // 1. Update state secara lokal langsung agar responsif
-    const updatedSiswa = kelas.siswa.map(s => {
+    const updatedSiswa = prevSiswa.map(s => {
       if (s.nisn === studentNisn) {
         return {
           ...s,
@@ -2330,14 +2350,19 @@ function DetailKelasContent({ params: paramsPromise }) {
     setKelas({ ...kelas, siswa: updatedSiswa });
 
     // 2. Simpan ke backend
-    await handleSaveScore(studentNisn, `_presensi_${pertemuanId}`, status);
+    const ok = await handleSaveScore(studentNisn, `_presensi_${pertemuanId}`, status);
+    if (!ok) {
+      setKelas(prev => (prev ? { ...prev, siswa: prevSiswa } : prev));
+      triggerAlert("Gagal menyimpan presensi QR ke server.", null, { title: "Gagal Menyimpan", isDanger: true });
+    }
   };
 
   const handleBulkPresensi = async (pertemuanId, status) => {
     if (!kelas || !kelas.siswa) return;
 
+    const prevSiswa = kelas.siswa;
     // 1. Update state secara lokal langsung agar responsif
-    const updatedSiswa = kelas.siswa.map(s => ({
+    const updatedSiswa = prevSiswa.map(s => ({
       ...s,
       nilai: {
         ...s.nilai,
@@ -2350,7 +2375,7 @@ function DetailKelasContent({ params: paramsPromise }) {
 
     // 2. Simpan dalam satu bulk-nilai ke backend Supabase
     try {
-      const bulkUpdates = kelas.siswa.map(s => ({
+      const bulkUpdates = prevSiswa.map(s => ({
         nisn: s.nisn,
         nilai: {
           [`_presensi_${pertemuanId}`]: status === "" ? null : status
@@ -2366,11 +2391,17 @@ function DetailKelasContent({ params: paramsPromise }) {
       }
     } catch (err) {
       console.error("Bulk presensi failed", err);
-      await alertAsync("Beberapa data presensi gagal disimpan ke server. Silakan muat ulang halaman.");
+      setKelas(prev => (prev ? { ...prev, siswa: prevSiswa } : prev));
+      await alertAsync("Data presensi massal gagal disimpan ke server dan dikembalikan ke keadaan semula.");
     }
   };
 
-  const handleApplyPresensi = (studentNisn, pertemuanId, nextStatus) => {
+  const handleApplyPresensi = async (studentNisn, pertemuanId, nextStatus) => {
+    const colKey = `_presensi_${pertemuanId}`;
+    const cellKey = `${studentNisn}-${colKey}`;
+    const normalizedNext = nextStatus === "" ? null : nextStatus;
+    const prevValue = kelas?.siswa?.find(s => s.nisn === studentNisn)?.nilai?.[colKey] ?? null;
+
     setKelas(prev => {
       if (!prev || !prev.siswa) return prev;
       return {
@@ -2381,7 +2412,7 @@ function DetailKelasContent({ params: paramsPromise }) {
               ...s,
               nilai: {
                 ...s.nilai,
-                [`_presensi_${pertemuanId}`]: nextStatus === "" ? null : nextStatus
+                [colKey]: normalizedNext
               }
             };
           }
@@ -2389,9 +2420,27 @@ function DetailKelasContent({ params: paramsPromise }) {
         })
       };
     });
-    handleSaveScore(studentNisn, `_presensi_${pertemuanId}`, nextStatus);
     setPresensiRadial(null);
     setRadialHoverStatus(null);
+    setSaveStatus(prev => ({ ...prev, [cellKey]: "saving" }));
+
+    const ok = await handleSaveScore(studentNisn, colKey, nextStatus);
+    if (ok) {
+      setSaveStatus(prev => ({ ...prev, [cellKey]: "saved" }));
+      setTimeout(() => {
+        setSaveStatus(prev => (prev[cellKey] === "saved" ? { ...prev, [cellKey]: "idle" } : prev));
+      }, 1500);
+    } else {
+      setSaveStatus(prev => ({ ...prev, [cellKey]: "failed" }));
+      setKelas(prev => {
+        if (!prev || !prev.siswa) return prev;
+        return {
+          ...prev,
+          siswa: prev.siswa.map(s => (s.nisn === studentNisn ? { ...s, nilai: { ...s.nilai, [colKey]: prevValue } } : s))
+        };
+      });
+      triggerAlert("Gagal menyimpan perubahan presensi ke server. Data dikembalikan ke semula.", null, { title: "Gagal Menyimpan", isDanger: true });
+    }
   };
 
   const handleApplyBulkPresensi = async (studentNisn, pertemuanIds = [], nextStatus = "H") => {
@@ -5550,1334 +5599,86 @@ function DetailKelasContent({ params: paramsPromise }) {
 
       {/* ============= ANALITIK & PERINGKAT TAB ============= */}
       {activeTab === "analitik" && (
-        <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-          {!analyticsData ? (
-            <div className="glass-card" style={{ padding: "40px", textAlign: "center", color: "var(--text-muted)" }}>
-              Tambah siswa dan komponen nilai terlebih dahulu untuk melihat analitik dan peringkat.
-            </div>
-          ) : (
-            <>
-              {/* Header Tab Analitik */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                <h3 style={{ fontSize: "1.2rem", fontWeight: "700", margin: 0 }}>Ringkasan Analitik</h3>
-                <button
-                  onClick={handleDownloadOverview}
-                  disabled={isGeneratingOverview}
-                  className="btn btn-primary"
-                  style={{
-                    padding: "8px 16px",
-                    fontSize: "0.85rem",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "8px",
-                    opacity: isGeneratingOverview ? 0.7 : 1,
-                    cursor: isGeneratingOverview ? "wait" : "pointer"
-                  }}
-                >
-                  {isGeneratingOverview ? "📸 Memproses..." : "📸 Bagikan Overview"}
-                </button>
-              </div>
-
-              {/* Stat Cards Row */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: "16px" }}>
-                {[{
-                  label: "Rata-rata Kelas", value: analyticsData.classAvg !== null ? analyticsData.classAvg : "–", icon: "📊",
-                  color: "var(--primary)", sub: `dari ${analyticsData.completeCount} siswa lengkap`
-                }, {
-                  label: "Persentase Lulus", value: `${analyticsData.passRate}%`, icon: "✅",
-                  color: analyticsData.passRate >= 75 ? "var(--success)" : "var(--warning)", sub: `${analyticsData.passCount} dari ${analyticsData.completeCount} siswa`
-                }, {
-                  label: "Nilai Tertinggi", value: analyticsData.highest?.finalScore ?? "–", icon: "🏆",
-                  color: "#eab308", sub: analyticsData.highest?.nama ?? ""
-                }, {
-                  label: "Nilai Terendah", value: analyticsData.lowest?.finalScore ?? "–", icon: "📉",
-                  color: "var(--danger)", sub: analyticsData.lowest?.nama ?? ""
-                }, {
-                  label: "Total Siswa", value: analyticsData.totalCount, icon: "👥",
-                  color: "var(--text-secondary)", sub: `${analyticsData.completeCount} nilai lengkap`
-                }].map((card, i) => (
-                  <div key={i} className="glass-card" style={{ textAlign: "center", padding: "20px 16px" }}>
-                    <div style={{ fontSize: "1.8rem", marginBottom: "6px" }}>{card.icon}</div>
-                    <div style={{ fontSize: "1.7rem", fontWeight: "900", color: card.color, lineHeight: 1 }}>{card.value}</div>
-                    <div style={{ fontSize: "0.72rem", fontWeight: "700", color: "var(--text-muted)", marginTop: "6px", textTransform: "uppercase" }}>{card.label}</div>
-                    <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "2px" }}>{card.sub}</div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Grade Distribution + Aspect Averages */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "20px" }}>
-
-                {/* Grade Distribution */}
-                <div className="glass-card">
-                  <h5 style={{ fontSize: "1rem", fontWeight: "800", marginBottom: "16px" }}>📊 Distribusi Predikat</h5>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    {[{ label: "Predikat A", key: "A", color: "#3b82f6" },
-                      { label: "Predikat B", key: "B", color: "#10b981" },
-                      { label: "Predikat C", key: "C", color: "#f59e0b" },
-                      { label: "Predikat D", key: "D", color: "#ef4444" }].map(g => {
-                        const count = analyticsData.gradeDist[g.key];
-                        const pct = analyticsData.completeCount > 0 ? Math.round((count / analyticsData.completeCount) * 100) : 0;
-                        return (
-                          <div key={g.key}>
-                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                              <span style={{ fontSize: "0.82rem", fontWeight: "700", color: "var(--text-secondary)" }}>{g.label} <span style={{ color: g.color }}>({kelas.skemaPenilaian?.[`status${g.key}`] || g.key})</span></span>
-                              <span style={{ fontSize: "0.82rem", fontWeight: "800" }}>{count} siswa <span style={{ color: "var(--text-muted)" }}>({pct}%)</span></span>
-                            </div>
-                            <div style={{ height: "8px", backgroundColor: "var(--bg-tertiary)", borderRadius: "99px", overflow: "hidden" }}>
-                              <div style={{ width: `${pct}%`, height: "100%", backgroundColor: g.color, borderRadius: "99px", transition: "width 0.6s ease" }} />
-                            </div>
-                          </div>
-                        );
-                    })}
-                    {analyticsData.completeCount === 0 && <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Belum ada nilai lengkap.</p>}
-                  </div>
-                </div>
-
-                {/* Per-Aspect Averages */}
-                <div className="glass-card">
-                  <h5 style={{ fontSize: "1rem", fontWeight: "800", marginBottom: "16px" }}>🎯 Rata-rata per Aspek</h5>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    {analyticsData.aspectAvg.map((col) => {
-                      const pct = col.avg !== null ? Math.min(col.avg, 100) : 0;
-                      const isGood = col.avg !== null && col.avg >= analyticsData.kkmVal;
-                      return (
-                        <div key={col.id}>
-                          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                            <span style={{ fontSize: "0.82rem", fontWeight: "700", color: "var(--text-secondary)" }}>{col.nama} <span style={{ color: "var(--text-muted)", fontWeight: "500" }}>({col.bobot}%)</span></span>
-                            <span style={{ fontSize: "0.82rem", fontWeight: "800", color: col.avg !== null ? (isGood ? "var(--success)" : "var(--danger)") : "var(--text-muted)" }}>
-                              {col.avg !== null ? col.avg : "–"} <span style={{ fontWeight: "500", color: "var(--text-muted)" }}>({col.filled}/{analyticsData.totalCount})</span>
-                            </span>
-                          </div>
-                          <div style={{ height: "8px", backgroundColor: "var(--bg-tertiary)", borderRadius: "99px", overflow: "hidden" }}>
-                            <div style={{ width: `${pct}%`, height: "100%", backgroundColor: isGood ? "var(--success)" : col.avg !== null ? "var(--danger)" : "transparent", borderRadius: "99px", transition: "width 0.6s ease" }} />
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {analyticsData.aspectAvg.length === 0 && <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Belum ada komponen nilai.</p>}
-                  </div>
-                </div>
-              </div>
-
-              {/* ============= PERINGKAT SISWA TABLE ============= */}
-              <div className="glass-card" style={{ padding: 0, overflow: "hidden" }}>
-                <div style={{ padding: "20px 24px 16px 24px" }}>
-                  <h4 style={{ fontSize: "1.25rem", fontWeight: "800" }}>🏆 Peringkat Siswa</h4>
-                  <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                    Urutan berdasarkan nilai akhir tertinggi. Hanya siswa dengan semua komponen terisi yang diperingkatkan.
-                  </p>
-                </div>
-                <div className="table-container" style={{ margin: 0, borderRadius: 0, borderLeft: "none", borderRight: "none" }}>
-                  <table className="premium-table " style={{ width: "100%" }}>
-                    <thead>
-                      <tr>
-                        <th style={{ width: "60px", textAlign: "center" }}>Rank</th>
-                        <th>Nama Siswa</th>
-                        <th style={{ textAlign: "center" }}>NISN</th>
-                        <th style={{ textAlign: "center" }}>Nilai Akhir</th>
-                        <th style={{ textAlign: "center" }}>Predikat</th>
-                        <th style={{ textAlign: "center" }}>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {analyticsData.ranked.map((s) => (
-                        <tr key={s.nisn} style={{ backgroundColor: s.rank === 1 ? "rgba(234,179,8,0.06)" : s.rank === 2 ? "rgba(148,163,184,0.05)" : s.rank === 3 ? "rgba(180,83,9,0.05)" : "" }}>
-                          <td data-label="Rank" style={{ textAlign: "center" }}>
-                            <span style={{ fontWeight: "900", fontSize: "1.1rem", color: s.rank === 1 ? "#eab308" : s.rank === 2 ? "#94a3b8" : s.rank === 3 ? "#b45309" : "var(--text-muted)" }}>
-                              {s.rank === 1 ? "🥇" : s.rank === 2 ? "🥈" : s.rank === 3 ? "🥉" : `#${s.rank}`}
-                            </span>
-                          </td>
-                          <td data-label="Nama Siswa" style={{ fontWeight: "700" }}>{maskName(s.nama)}</td>
-                          <td data-label="NISN" style={{ textAlign: "center", fontFamily: "monospace", fontSize: "0.85rem" }}>{maskNisn(s.nisn)}</td>
-                          <td data-label="Nilai Akhir" style={{ textAlign: "center" }}>
-                            {s.complete ? (
-                              <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: "2px" }}>
-                                <span style={{ fontWeight: "800", fontSize: "1.1rem", color: s.finalScore >= analyticsData.kkmVal ? "var(--success)" : "var(--danger)" }}>{s.finalScore}</span>
-                                {s.nilai?._norm ? (
-                                  <span style={{ 
-                                    fontSize: "0.62rem", 
-                                    backgroundColor: "rgba(139, 92, 246, 0.15)", 
-                                    color: "#a78bfa", 
-                                    border: "1px solid rgba(139, 92, 246, 0.3)", 
-                                    padding: "0 4px", 
-                                    borderRadius: "3px",
-                                    fontWeight: "700" 
-                                  }} title="Penyesuaian Normalisasi Kelas">
-                                    📐 {Number(s.nilai._norm) > 0 ? `+${s.nilai._norm}` : s.nilai._norm}
-                                  </span>
-                                ) : null}
-                                {s.nilai?._katrol ? (
-                                  <span style={{ 
-                                    fontSize: "0.62rem", 
-                                    backgroundColor: "rgba(16, 185, 129, 0.15)", 
-                                    color: "#34d399", 
-                                    border: "1px solid rgba(16, 185, 129, 0.25)", 
-                                    padding: "0 4px", 
-                                    borderRadius: "3px",
-                                    fontWeight: "700" 
-                                  }} title="Nilai Katrol (Rahasia)">
-                                    🔒 {Number(s.nilai._katrol) > 0 ? `+${s.nilai._katrol}` : s.nilai._katrol}
-                                  </span>
-                                ) : null}
-                              </div>
-                            ) : (
-                              <span style={{ color: "var(--text-muted)", fontSize: "0.8rem", fontStyle: "italic" }}>Belum Lengkap</span>
-                            )}
-                          </td>
-                          <td data-label="Predikat" style={{ textAlign: "center" }}>
-                            <span className={`badge ${s.predikat === (kelas.skemaPenilaian?.statusA || "A") || s.predikat === (kelas.skemaPenilaian?.statusB || "B") ? "badge-success" : s.predikat === (kelas.skemaPenilaian?.statusC || "C") ? "badge-warning" : "badge-danger"}`} style={{ fontSize: "0.7rem" }}>
-                              {s.predikat}
-                            </span>
-                          </td>
-                          <td data-label="Status" style={{ textAlign: "center" }}>
-                            {s.complete ? (
-                              <span className={`badge ${s.lulus ? "badge-success" : "badge-danger"}`} style={{ fontSize: "0.7rem" }}>{s.lulus ? "LULUS" : "TIDAK LULUS"}</span>
-                            ) : (
-                              <span className="badge badge-warning" style={{ fontSize: "0.7rem" }}>–</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
+        <AnalitikTab
+          kelas={kelas}
+          analyticsData={analyticsData}
+          maskName={maskName}
+          maskNisn={maskNisn}
+          isGeneratingOverview={isGeneratingOverview}
+          handleDownloadOverview={handleDownloadOverview}
+          onOpenFocusStudent={(s) => handleOpenFocusStudent(s, "nilai")}
+          onOpenFocusColumn={(col, target) => {
+            setFocusColumnSettingsOpen(false);
+            const targetName = col.isGroup ? `${col.nama} - ${target.nama}` : target.nama;
+            setFocusColumn({ type: "nilai", id: target.id, nama: targetName, maxVal: 100 });
+          }}
+        />
       )}
 
       {/* ============= TINDAK LANJUT TAB ============= */}
       {activeTab === "tindak-lanjut" && (
-        <div className="glass-card animate-fade-in" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", borderBottom: "1px solid var(--border-color)", paddingBottom: "16px" }}>
-            <div>
-              <h4 style={{ fontSize: "1.25rem", fontWeight: "800", color: "var(--text-primary)" }}>📢 Laporan Tindak Lanjut Wali Kelas</h4>
-              <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginTop: "4px", maxWidth: "600px" }}>
-                Daftar siswa yang memiliki nilai kosong atau di bawah KKM ({analyticsData?.kkmVal}). Laporan ini aman dibagikan karena tidak menampilkan angka nilai secara spesifik.
-              </p>
-            </div>
-            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
-              {/* Filter Checkbox Dropdown Komponen & Status */}
-              <div style={{ position: "relative" }} ref={filterKendalaRef}>
-                <button
-                  type="button"
-                  onClick={() => setIsFilterKendalaOpen(!isFilterKendalaOpen)}
-                  className="btn"
-                  style={{
-                    padding: "6px 12px",
-                    fontSize: "0.82rem",
-                    fontWeight: "700",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    borderRadius: "var(--radius-sm)",
-                    border: isFilterKendalaActive ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
-                    backgroundColor: isFilterKendalaActive ? "rgba(59, 130, 246, 0.08)" : "var(--bg-secondary)",
-                    color: isFilterKendalaActive ? "var(--primary)" : "var(--text-primary)",
-                    cursor: "pointer",
-                    transition: "all 0.15s ease"
-                  }}
-                  title="Pilih komponen nilai & status yang ingin ditampilkan di laporan"
-                >
-                  <span>⚙️ Filter Laporan</span>
-                  <span style={{
-                    fontSize: "0.72rem",
-                    backgroundColor: isFilterKendalaActive ? "var(--primary)" : "var(--bg-tertiary)",
-                    color: isFilterKendalaActive ? "#ffffff" : "var(--text-secondary)",
-                    padding: "1px 6px",
-                    borderRadius: "10px",
-                    fontWeight: "800"
-                  }}>
-                    {activeKendalaKomponenIds.length}/{allKendalaKomponen.length}
-                  </span>
-                  <span style={{ fontSize: "0.65rem", opacity: 0.7 }}>{isFilterKendalaOpen ? "▲" : "▼"}</span>
-                </button>
-
-                {isFilterKendalaOpen && (
-                  <div
-                    style={{
-                      position: "absolute",
-                      top: "calc(100% + 6px)",
-                      left: 0,
-                      width: "min(320px, calc(100vw - 32px))",
-                      maxWidth: "calc(100vw - 32px)",
-                      maxHeight: "min(460px, 75vh)",
-                      overflowY: "auto",
-                      backgroundColor: "var(--bg-primary)",
-                      border: "1px solid var(--border-color)",
-                      borderRadius: "12px",
-                      boxShadow: "0 14px 35px -5px rgba(0,0,0,0.25), 0 0 1px 1px rgba(0,0,0,0.05)",
-                      zIndex: 100,
-                      padding: "14px",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "10px",
-                      boxSizing: "border-box"
-                    }}
-                  >
-                    {/* Header Filter */}
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>
-                      <span style={{ fontWeight: "800", fontSize: "0.82rem", color: "var(--text-primary)" }}>
-                        🎯 Filter Komponen & Status
-                      </span>
-                      <div style={{ display: "flex", gap: "8px" }}>
-                        <button
-                          type="button"
-                          onClick={selectAllKendalaKomponen}
-                          style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "0.72rem", fontWeight: "700", cursor: "pointer", padding: 0 }}
-                        >
-                          Pilih Semua
-                        </button>
-                        <span style={{ color: "var(--text-muted)", fontSize: "0.72rem" }}>•</span>
-                        <button
-                          type="button"
-                          onClick={deselectAllKendalaKomponen}
-                          style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "0.72rem", fontWeight: "600", cursor: "pointer", padding: 0 }}
-                        >
-                          Hapus
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Opsi Tampilkan Status Nilai Akhir */}
-                    <div style={{
-                      backgroundColor: showStatusNilaiAkhir ? "rgba(59, 130, 246, 0.05)" : "var(--bg-secondary)",
-                      border: showStatusNilaiAkhir ? "1px solid rgba(59, 130, 246, 0.25)" : "1px solid var(--border-color)",
-                      borderRadius: "6px",
-                      padding: "8px"
-                    }}>
-                      <label style={{ display: "flex", alignItems: "flex-start", gap: "8px", cursor: "pointer", fontSize: "0.8rem", fontWeight: "700", color: "var(--text-primary)" }}>
-                        <input
-                          type="checkbox"
-                          checked={showStatusNilaiAkhir}
-                          onChange={(e) => setShowStatusNilaiAkhir(e.target.checked)}
-                          style={{ cursor: "pointer", width: "15px", height: "15px", accentColor: "var(--primary)", marginTop: "2px" }}
-                        />
-                        <div>
-                          <div>Tampilkan Status Nilai Akhir</div>
-                          <div style={{ fontSize: "0.7rem", color: "var(--text-secondary)", fontWeight: "normal", marginTop: "1px" }}>
-                            Header status (Aman Tuntas KKM / Kurang Belum Tuntas)
-                          </div>
-                        </div>
-                      </label>
-                    </div>
-
-                    {/* Daftar Checkbox Komponen Nilai */}
-                    <div>
-                      <div style={{ fontSize: "0.72rem", fontWeight: "800", textTransform: "uppercase", color: "var(--text-muted)", letterSpacing: "0.05em", marginBottom: "6px" }}>
-                        Pilih Komponen Nilai:
-                      </div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "3px", maxHeight: "180px", overflowY: "auto", paddingRight: "4px" }}>
-                        {allKendalaKomponen.length === 0 ? (
-                          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontStyle: "italic", padding: "6px 0" }}>Belum ada komponen nilai</div>
-                        ) : (
-                          allKendalaKomponen.map((k) => {
-                            const isChecked = activeKendalaKomponenIds.includes(k.id);
-                            return (
-                              <label
-                                key={k.id}
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: "8px",
-                                  padding: "5px 6px",
-                                  borderRadius: "4px",
-                                  cursor: "pointer",
-                                  fontSize: "0.8rem",
-                                  backgroundColor: isChecked ? "rgba(59, 130, 246, 0.04)" : "transparent",
-                                  color: isChecked ? "var(--text-primary)" : "var(--text-secondary)"
-                                }}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => toggleKendalaKomponen(k.id)}
-                                  style={{ cursor: "pointer", width: "14px", height: "14px", accentColor: "var(--primary)" }}
-                                />
-                                <span style={{ fontWeight: isChecked ? "600" : "400", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={k.label}>
-                                  {k.label}
-                                </span>
-                              </label>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Footer Dropdown */}
-                    <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                        {activeKendalaKomponenIds.length} dari {allKendalaKomponen.length} dipilih
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setIsFilterKendalaOpen(false)}
-                        className="btn btn-primary"
-                        style={{ padding: "3px 10px", fontSize: "0.72rem", borderRadius: "4px" }}
-                      >
-                        Selesai
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Mode Format Laporan: Detail vs Ringkas */}
-              <div
-                role="group"
-                aria-label="Format laporan kendala akademik"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  padding: "3px",
-                  borderRadius: "var(--radius-sm)",
-                  backgroundColor: "var(--bg-tertiary)",
-                  border: "1px solid var(--border-color)",
-                  gap: "2px",
-                }}
-              >
-                {[
-                  { id: "detail", label: "📋 Detail" },
-                  { id: "ringkas", label: "🔢 Ringkas (Nama & Jumlah)" },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setLaporanKendalaMode(opt.id)}
-                    className="btn"
-                    style={{
-                      padding: "4px 10px",
-                      fontSize: "0.75rem",
-                      fontWeight: "700",
-                      borderRadius: "4px",
-                      border: "none",
-                      cursor: "pointer",
-                      backgroundColor: laporanKendalaMode === opt.id ? "var(--primary)" : "transparent",
-                      color: laporanKendalaMode === opt.id ? "#ffffff" : "var(--text-secondary)",
-                      transition: "all 0.15s ease",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              {laporanKendalaMode === "detail" ? (
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginRight: "4px" }}>
-                  <input type="checkbox" id="showKehadiranToggle" checked={showKehadiran} onChange={(e) => setShowKehadiran(e.target.checked)} style={{ cursor: "pointer", width: "16px", height: "16px", accentColor: "var(--primary)" }} />
-                  <label htmlFor="showKehadiranToggle" style={{ fontSize: "0.85rem", color: "var(--text-secondary)", cursor: "pointer", fontWeight: "600" }}>Kehadiran</label>
-                </div>
-              ) : (
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginRight: "4px" }}>
-                  <input type="checkbox" id="showRingkasStatusToggle" checked={showStatusNilaiAkhir} onChange={(e) => setShowStatusNilaiAkhir(e.target.checked)} style={{ cursor: "pointer", width: "16px", height: "16px", accentColor: "var(--primary)" }} />
-                  <label htmlFor="showRingkasStatusToggle" style={{ fontSize: "0.85rem", color: "var(--text-secondary)", cursor: "pointer", fontWeight: "600", whiteSpace: "nowrap" }}>Status Nilai Akhir</label>
-                </div>
-              )}
-
-              {/* Theme Toggle Selector */}
-              <div style={{ display: "flex", alignItems: "center", gap: "4px", marginRight: "8px", backgroundColor: "var(--bg-tertiary)", padding: "4px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)" }}>
-                {['light', 'dark'].map((theme) => (
-                  <button
-                    key={theme}
-                    type="button"
-                    onClick={() => setLaporanTheme(theme)}
-                    className="btn"
-                    style={{
-                      padding: "4px 10px",
-                      fontSize: "0.75rem",
-                      fontWeight: "700",
-                      borderRadius: "4px",
-                      border: "none",
-                      cursor: "pointer",
-                      backgroundColor: laporanTheme === theme ? (theme === 'dark' ? 'var(--bg-primary)' : '#ffffff') : 'transparent',
-                      color: laporanTheme === theme ? 'var(--text-primary)' : 'var(--text-secondary)',
-                      boxShadow: laporanTheme === theme ? 'var(--shadow-sm)' : 'none',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    {theme === 'dark' ? '🌙 Dark' : '☀️ Light'}
-                  </button>
-                ))}
-              </div>
-
-              <button onClick={async () => {
-                const visibleStudentsForWa = getVisibleProblematicStudents();
-
-                const bodyText = visibleStudentsForWa.length === 0
-                  ? "Semua siswa telah tuntas dan melampaui KKM untuk komponen yang dipilih. 🎉"
-                  : laporanKendalaMode === "ringkas"
-                    ? visibleStudentsForWa
-                        .map((s, idx) => {
-                          const finalStatusText = showStatusNilaiAkhir
-                            ? ` • _${totalBobot !== 100 ? "Nilai Akhir: Belum Lengkap (Bobot < 100%) ⚠️" : (s.finalScore >= analyticsData?.kkmVal ? "Nilai Akhir: Tuntas KKM ✅" : "Nilai Akhir: Belum Tuntas ❌")}_`
-                            : "";
-                          return `${idx + 1}. *${maskName(s.nama)}* — ${s.filteredIssues.length} nilai belum tuntas${finalStatusText}`;
-                        })
-                        .join('\n')
-                    : visibleStudentsForWa.map((s, idx) => {
-                        let str = `*${idx + 1}. ${maskName(s.nama)}*`;
-                        if (showStatusNilaiAkhir) {
-                          str += `\n_Status Nilai Akhir: ${totalBobot !== 100 ? `Belum Lengkap (Bobot < 100%) ⚠️` : (s.finalScore >= analyticsData?.kkmVal ? `Sudah Tuntas KKM ✅` : `Belum Tuntas ❌`)}_`;
-                        }
-                        if (showKehadiran) {
-                          str += `\n_Kehadiran: H:${s.attSummary.H} I:${s.attSummary.I} S:${s.attSummary.S} A:${s.attSummary.A}_`;
-                        }
-                        if (s.filteredIssues.length > 0) {
-                          str += `\n${s.filteredIssues.map(i => `- ${i.komponen || i.aspek}: ${i.status}`).join('\n')}`;
-                        }
-                        return str;
-                      }).join('\n\n');
-
-                const introPortalNotice =
-                  `💡 _Siswa dapat mengecek rincian nilainya secara mandiri dan privat di ceknilaimu.vercel.app. Mohon bantuan Bapak/Ibu Wali Kelas untuk mendorong siswa berikut mengecek nilainya secara mandiri._\n✅ _Siswa yang namanya tidak tercantum di bawah ini berarti nilai komponen/tugas dan nilai akhirnya sudah memenuhi KKM._\n\n`;
-
-                const headerText = laporanKendalaMode === "ringkas"
-                  ? `*Laporan Ringkas Kendala Akademik*\nMata Pelajaran: ${kelas.mataPelajaran}\nKelas: ${kelas.nama}\nGuru Pengampu: ${guruProfile?.nama || "-"}\nKKM: ${analyticsData?.kkmVal}\n_(Hitungan mencakup nilai kosong, 0, atau di bawah KKM)_\n\n${introPortalNotice}`
-                  : `*Laporan Kendala Akademik (Otomatis)*\nMata Pelajaran: ${kelas.mataPelajaran}\nKelas: ${kelas.nama}\nGuru Pengampu: ${guruProfile?.nama || "-"}\nKKM: ${analyticsData?.kkmVal}\n\n${introPortalNotice}`;
-
-                const text =
-                  headerText +
-                  bodyText +
-                  `\n\n_Terima kasih atas perhatian dan kerja sama Bapak/Ibu Wali Kelas._`;
-                navigator.clipboard.writeText(text);
-                await alertAsync("Teks laporan berhasil disalin! Silakan paste di WhatsApp Wali Kelas.");
-              }} className="btn btn-outline" style={{ fontSize: "0.85rem", padding: "8px 16px" }}>
-                📋 Salin Teks WhatsApp
-              </button>
-              <button onClick={async () => {
-                const element = document.getElementById("laporan-wali-kelas-export");
-                if (!element) return;
-                
-                // Backup styles before modifying
-                const originalStyle = element.getAttribute("style");
-                // Temporarily increase size and padding to make the image look like a neat ticket
-                element.style.padding = "40px";
-                element.style.width = "800px";
-                
-                const canvas = await html2canvas(element, { scale: 2, backgroundColor: laporanTheme === "dark" ? "#0f172a" : "#ffffff" });
-                
-                // Restore styles
-                element.setAttribute("style", originalStyle);
-                
-                const link = document.createElement("a");
-                link.download = `Laporan_Wali_Kelas_${kelas.nama.replace(/\s+/g, "_")}.png`;
-                link.href = canvas.toDataURL("image/png");
-                link.click();
-              }} className="btn btn-primary" style={{ fontSize: "0.85rem", padding: "8px 16px" }}>
-                📸 Unduh Gambar
-              </button>
-            </div>
-          </div>
-          {(() => {
-            const isDark = laporanTheme === "dark";
-
-            // Filter siswa dan kendala sesuai mode & pilihan komponen guru
-            const visibleProblematicStudents = getVisibleProblematicStudents();
-
-            const colors = {
-              bg: isDark ? "#0f172a" : "#ffffff",
-              textPrimary: isDark ? "#f8fafc" : "#0f172a",
-              textSecondary: isDark ? "#94a3b8" : "#475569",
-              textMuted: isDark ? "#64748b" : "#64748b",
-              headerTitle: isDark ? "#38bdf8" : "#0284c7",
-              subTitleGuru: isDark ? "#cbd5e1" : "#1e293b",
-              borderDash: isDark ? "rgba(255,255,255,0.2)" : "rgba(15,23,42,0.15)",
-              cardBg: isDark ? "rgba(255,255,255,0.02)" : "#f8fafc",
-              cardBorder: isDark ? "rgba(255,255,255,0.05)" : "rgba(15,23,42,0.06)",
-              tuntasBg: isDark ? "rgba(16, 185, 129, 0.03)" : "rgba(16, 185, 129, 0.04)",
-              tuntasBorder: isDark ? "rgba(52, 211, 153, 0.15)" : "rgba(16, 185, 129, 0.2)",
-              tuntasHeaderBg: isDark ? "rgba(16, 185, 129, 0.08)" : "rgba(16, 185, 129, 0.1)",
-              tuntasText: isDark ? "#34d399" : "#059669",
-              belumTuntasBg: isDark ? "rgba(239, 68, 68, 0.03)" : "rgba(239, 68, 68, 0.04)",
-              belumTuntasBorder: isDark ? "rgba(248, 113, 113, 0.15)" : "rgba(239, 68, 68, 0.2)",
-              belumTuntasHeaderBg: isDark ? "rgba(239, 68, 68, 0.08)" : "rgba(239, 68, 68, 0.1)",
-              belumTuntasText: isDark ? "#fca5a5" : "#dc2626",
-              listBorder: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(15, 23, 42, 0.08)",
-              attBg: isDark ? "rgba(0,0,0,0.25)" : "rgba(15,23,42,0.04)",
-              attText: isDark ? "#94a3b8" : "#475569",
-              kosongBg: isDark ? "rgba(251,191,36,0.08)" : "rgba(245,158,11,0.08)",
-              kosongBorder: isDark ? "#fbbf24" : "#d97706",
-              kosongText: isDark ? "#fcd34d" : "#b45309",
-              kurangBg: isDark ? "rgba(239,68,68,0.12)" : "rgba(239,68,68,0.08)",
-              kurangBorder: isDark ? "#ef4444" : "#dc2626",
-              kurangText: isDark ? "#fca5a5" : "#b91c1c",
-            };
-            
-            return (
-              <div id="laporan-wali-kelas-export" style={{ backgroundColor: colors.bg, padding: "24px", borderRadius: "var(--radius-md)", color: colors.textPrimary, width: "100%", maxWidth: "800px", margin: "0 auto", border: isDark ? "none" : "1px solid var(--border-color)", boxShadow: isDark ? "none" : "var(--shadow-md)" }}>
-                <div style={{ textAlign: "center", marginBottom: "24px", borderBottom: `1px dashed ${colors.borderDash}`, paddingBottom: "16px" }}>
-                  <h2 style={{ fontSize: "1.5rem", fontWeight: "800", margin: "0 0 8px 0", color: colors.headerTitle }}>Laporan Kendala Akademik</h2>
-                  <p style={{ margin: 0, fontSize: "0.9rem", color: colors.textSecondary, marginBottom: "6px" }}>{kelas.mataPelajaran} • Kelas {kelas.nama}</p>
-                  <p style={{ margin: 0, fontSize: "0.85rem", color: colors.textMuted }}>Guru Pengampu: <strong style={{ color: colors.subTitleGuru }}>{guruProfile?.nama || "-"}</strong> • KKM: <strong style={{ color: colors.subTitleGuru }}>{analyticsData?.kkmVal}</strong></p>
-                  {laporanKendalaMode === "ringkas" && (
-                    <p style={{ margin: "6px 0 0 0", fontSize: "0.76rem", color: colors.textMuted, fontStyle: "italic" }}>
-                      Format Ringkas: Nama &amp; jumlah nilai belum tuntas (kosong, 0, atau di bawah KKM)
-                    </p>
-                  )}
-                </div>
-
-                {visibleProblematicStudents.length > 0 && (
-                  <div
-                    style={{
-                      marginBottom: "16px",
-                      padding: "10px 14px",
-                      borderRadius: "8px",
-                      backgroundColor: isDark ? "rgba(56, 189, 248, 0.08)" : "rgba(2, 132, 199, 0.06)",
-                      border: `1px solid ${isDark ? "rgba(56, 189, 248, 0.25)" : "rgba(2, 132, 199, 0.2)"}`,
-                      fontSize: "0.82rem",
-                      color: colors.textSecondary,
-                      lineHeight: 1.45,
-                      textAlign: "center",
-                    }}
-                  >
-                    <div>
-                      💡 Siswa dapat mengecek rincian nilainya secara <strong>mandiri &amp; privat</strong> melalui{" "}
-                      <strong style={{ color: colors.headerTitle }}>ceknilaimu.vercel.app</strong>. Mohon bantuan
-                      Bapak/Ibu Wali Kelas mendorong siswa di bawah ini untuk mengecek nilainya secara mandiri.
-                    </div>
-                    <div style={{ marginTop: "6px", fontSize: "0.78rem", color: colors.tuntasText, fontWeight: "700" }}>
-                      ✅ Siswa yang namanya tidak tercantum di daftar ini berarti nilai komponen/tugas dan nilai akhirnya sudah memenuhi KKM.
-                    </div>
-                  </div>
-                )}
-
-                {visibleProblematicStudents.length === 0 ? (
-                  <div style={{ textAlign: "center", padding: "40px 20px" }}>
-                    <span style={{ fontSize: "3rem" }}>🎉</span>
-                    <h3 style={{ fontSize: "1.2rem", fontWeight: "700", marginTop: "16px", color: "#10b981" }}>Luar Biasa! Semua Siswa Tuntas</h3>
-                    <p style={{ color: colors.textSecondary, fontSize: "0.9rem", marginTop: "8px" }}>Tidak ada siswa dengan kendala pada komponen nilai yang dipilih.</p>
-                  </div>
-                ) : laporanKendalaMode === "ringkas" ? (
-                  <div style={{ border: `1px solid ${colors.cardBorder}`, borderRadius: "8px", overflow: "hidden", backgroundColor: colors.cardBg }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        padding: "10px 16px",
-                        borderBottom: `1px solid ${colors.listBorder}`,
-                        fontSize: "0.74rem",
-                        fontWeight: "800",
-                        textTransform: "uppercase",
-                        letterSpacing: "0.05em",
-                        color: colors.textSecondary,
-                      }}
-                    >
-                      <span>Nama Siswa ({visibleProblematicStudents.length})</span>
-                      <span>{showStatusNilaiAkhir ? "Status & Nilai Belum Tuntas" : "Nilai Belum Tuntas"}</span>
-                    </div>
-                    {visibleProblematicStudents.map((s, i) => {
-                      const isIncompleteWeight = totalBobot !== 100;
-                      const isTuntasFinal = s.finalScore >= (analyticsData?.kkmVal || 0);
-                      return (
-                        <div
-                          key={s.nisn}
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            flexWrap: "wrap",
-                            gap: "8px 12px",
-                            padding: "11px 16px",
-                            borderBottom: i < visibleProblematicStudents.length - 1 ? `1px solid ${colors.listBorder}` : "none",
-                          }}
-                        >
-                          <span style={{ fontSize: "0.95rem", fontWeight: "700", color: colors.textPrimary }}>
-                            {i + 1}. {maskName(s.nama)}
-                          </span>
-                          <div style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
-                            {showStatusNilaiAkhir && (
-                              <span
-                                style={{
-                                  fontSize: "0.74rem",
-                                  fontWeight: "800",
-                                  padding: "3px 9px",
-                                  borderRadius: "999px",
-                                  backgroundColor: isIncompleteWeight
-                                    ? colors.kosongBg
-                                    : isTuntasFinal
-                                    ? colors.tuntasBg
-                                    : colors.belumTuntasBg,
-                                  border: `1px solid ${
-                                    isIncompleteWeight
-                                      ? colors.kosongBorder
-                                      : isTuntasFinal
-                                      ? colors.tuntasBorder
-                                      : colors.belumTuntasBorder
-                                  }`,
-                                  color: isIncompleteWeight
-                                    ? colors.kosongText
-                                    : isTuntasFinal
-                                    ? colors.tuntasText
-                                    : colors.belumTuntasText,
-                                  whiteSpace: "nowrap",
-                                }}
-                                title={
-                                  isIncompleteWeight
-                                    ? "Bobot komponen belum 100%"
-                                    : isTuntasFinal
-                                    ? "Status Nilai Akhir: Tuntas KKM"
-                                    : "Status Nilai Akhir: Belum Tuntas KKM"
-                                }
-                              >
-                                {isIncompleteWeight
-                                  ? "⚠️ Bobot < 100%"
-                                  : isTuntasFinal
-                                  ? "✅ Akhir Tuntas"
-                                  : "❌ Akhir < KKM"}
-                              </span>
-                            )}
-                            <span
-                              style={{
-                                fontSize: "0.8rem",
-                                fontWeight: "800",
-                                padding: "4px 10px",
-                                borderRadius: "999px",
-                                backgroundColor: s.filteredIssues.length === 0 ? colors.tuntasBg : colors.kurangBg,
-                                border: `1px solid ${s.filteredIssues.length === 0 ? colors.tuntasBorder : colors.kurangBorder}`,
-                                color: s.filteredIssues.length === 0 ? colors.tuntasText : colors.kurangText,
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              {s.filteredIssues.length} nilai belum tuntas
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                    {visibleProblematicStudents.map((s, i) => (
-                      <div key={s.nisn} style={{ backgroundColor: colors.cardBg, border: `1px solid ${colors.cardBorder}`, padding: "16px", borderRadius: "8px", borderLeft: "4px solid #ef4444" }}>
-                        <h4 style={{ fontSize: "1.1rem", fontWeight: "800", margin: "0 0 12px 0", color: colors.textPrimary }}>{i + 1}. {maskName(s.nama)}</h4>
-                        
-                        {/* Status & Detail Kendala Box */}
-                        <div style={{
-                          backgroundColor: totalBobot !== 100 ? "rgba(245, 158, 11, 0.03)" : (s.finalScore >= analyticsData?.kkmVal ? colors.tuntasBg : colors.belumTuntasBg),
-                          border: `1px solid ${totalBobot !== 100 ? "rgba(245, 158, 11, 0.15)" : (s.finalScore >= analyticsData?.kkmVal ? colors.tuntasBorder : colors.belumTuntasBorder)}`,
-                          borderRadius: "8px",
-                          overflow: "hidden"
-                        }}>
-                          {/* Final Score Status Header (Tampilkan jika dicentang guru) */}
-                          {showStatusNilaiAkhir && (
-                            <div style={{ 
-                              display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", fontSize: "0.85rem", fontWeight: "600",
-                              backgroundColor: totalBobot !== 100 ? "rgba(245, 158, 11, 0.08)" : (s.finalScore >= analyticsData?.kkmVal ? colors.tuntasHeaderBg : colors.belumTuntasHeaderBg),
-                              color: totalBobot !== 100 ? (isDark ? "#fcd34d" : "#b45309") : (s.finalScore >= analyticsData?.kkmVal ? colors.tuntasText : colors.belumTuntasText),
-                              borderBottom: `1px solid ${totalBobot !== 100 ? "rgba(245, 158, 11, 0.15)" : (s.finalScore >= analyticsData?.kkmVal ? colors.tuntasBorder : colors.belumTuntasBorder)}`
-                            }}>
-                              <span>{totalBobot !== 100 ? "⚠️" : (s.finalScore >= analyticsData?.kkmVal ? "✅" : "⚠️")}</span>
-                              <span>Status Nilai Akhir: {totalBobot !== 100 ? "Belum Lengkap (Bobot Komponen Belum 100%)" : (s.finalScore >= analyticsData?.kkmVal ? "Aman (Tuntas KKM)" : "Kurang (Belum Tuntas)")}</span>
-                            </div>
-                          )}
-
-                          {/* Rincian Kendala Komponen (Nested inside status box) */}
-                          <div style={{ padding: "14px", display: "flex", flexDirection: "column", gap: "8px" }}>
-                            <div style={{ fontSize: "0.75rem", color: colors.textSecondary, fontWeight: "700", textTransform: "uppercase", letterSpacing: "0.05em", display: "flex", alignItems: "center", gap: "6px" }}>
-                              <span>↳</span> Rincian Detail Kendala Komponen:
-                            </div>
-                            
-                            <div style={{ paddingLeft: "12px", borderLeft: `2px solid ${colors.listBorder}`, display: "flex", flexDirection: "column", gap: "6px" }}>
-                              {showKehadiran && (
-                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.82rem", backgroundColor: colors.attBg, padding: "7px 12px", borderRadius: "4px", borderLeft: "3px solid #475569" }}>
-                                  <span style={{ color: colors.attText, fontWeight: "600" }}>📋 Kehadiran</span>
-                                  <span style={{ fontWeight: "700", fontSize: "0.75rem", color: colors.attText }}>
-                                    H: {s.attSummary.H} | I: {s.attSummary.I} | S: {s.attSummary.S} | <span style={{ color: s.attSummary.A > 0 ? (isDark ? "#fca5a5" : "#dc2626") : "inherit" }}>A: {s.attSummary.A}</span>
-                                  </span>
-                                </div>
-                              )}
-                              {s.filteredIssues.length === 0 ? (
-                                <div style={{ fontSize: "0.8rem", color: colors.tuntasText, fontStyle: "italic", padding: "6px 4px" }}>
-                                  ✓ Semua komponen nilai yang dipilih tuntas.
-                                </div>
-                              ) : (
-                                s.filteredIssues.map((issue, idx) => {
-                                  const isKosong = issue.status.includes("Kosong");
-                                  return (
-                                    <div key={idx} style={{
-                                      display: "flex", justifyContent: "space-between", alignItems: "center",
-                                      fontSize: "0.82rem", padding: "7px 12px", borderRadius: "4px",
-                                      backgroundColor: isKosong ? colors.kosongBg : colors.kurangBg,
-                                      borderLeft: `3px solid ${isKosong ? colors.kosongBorder : colors.kurangBorder}`
-                                    }}>
-                                      <span style={{ color: colors.textPrimary, fontWeight: "600", display: "flex", alignItems: "center", gap: "6px" }}>
-                                        <span style={{ color: isKosong ? colors.kosongBorder : colors.kurangBorder }}>•</span> {issue.komponen || issue.aspek}
-                                      </span>
-                                      <span style={{ 
-                                        fontWeight: "700", fontSize: "0.75rem",
-                                        color: isKosong ? colors.kosongText : colors.kurangText
-                                      }}>
-                                        {issue.status}
-                                      </span>
-                                    </div>
-                                  );
-                                })
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                
-                <div style={{ marginTop: "24px", paddingTop: "14px", borderTop: `1px dashed ${colors.borderDash}`, textAlign: "center", fontSize: "0.75rem", color: colors.textMuted }}>
-                  Dihasilkan otomatis oleh CekNilai App • {new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-                </div>
-              </div>
-            );
-          })()}
-        </div>
+        <KendalaTab
+          kelas={kelas}
+          analyticsData={analyticsData}
+          guruProfile={guruProfile}
+          totalBobot={totalBobot}
+          maskName={maskName}
+          laporanKendalaMode={laporanKendalaMode}
+          setLaporanKendalaMode={setLaporanKendalaMode}
+          allKendalaKomponen={allKendalaKomponen}
+          activeKendalaKomponenIds={activeKendalaKomponenIds}
+          isFilterKendalaActive={isFilterKendalaActive}
+          isFilterKendalaOpen={isFilterKendalaOpen}
+          setIsFilterKendalaOpen={setIsFilterKendalaOpen}
+          filterKendalaRef={filterKendalaRef}
+          toggleKendalaKomponen={toggleKendalaKomponen}
+          selectAllKendalaKomponen={selectAllKendalaKomponen}
+          deselectAllKendalaKomponen={deselectAllKendalaKomponen}
+          showStatusNilaiAkhir={showStatusNilaiAkhir}
+          setShowStatusNilaiAkhir={setShowStatusNilaiAkhir}
+          showKehadiran={showKehadiran}
+          setShowKehadiran={setShowKehadiran}
+          laporanTheme={laporanTheme}
+          setLaporanTheme={setLaporanTheme}
+          getVisibleProblematicStudents={getVisibleProblematicStudents}
+          onOpenFocusStudent={(s) => handleOpenFocusStudent(s, "nilai")}
+          onOpenSkemaSettings={handleOpenKolomModal}
+          alertAsync={alertAsync}
+        />
       )}
 
       {/* ============= PRESENSI TAB ============= */}
       {activeTab === "presensi" && (
-        <div className="animate-fade-in" style={{ padding: "24px 0", display: "flex", flexDirection: "column", gap: "20px" }}>
-          <div style={{ padding: "0 24px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-            <div>
-              <h4 style={{ fontSize: "1.25rem", fontWeight: "800" }}>📅 Tabel Presensi (Kehadiran)</h4>
-              <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                Kelola kehadiran siswa. Klik pada sel untuk mengubah status: <strong style={{color:"var(--success)"}}>H</strong> (Hadir), <strong style={{color:"#3b82f6"}}>I</strong> (Izin), <strong style={{color:"var(--warning)"}}>S</strong> (Sakit), <strong style={{color:"#8b5cf6"}}>D</strong> (Dispensasi), <strong style={{color:"var(--danger)"}}>A</strong> (Alpha).
-              </p>
-            </div>
-            <div className="presensi-actions-grid" style={{
-              display: "flex",
-              gap: "6px",
-              flexWrap: "wrap",
-              alignItems: "center"
-            }}>
-              <button 
-                onClick={async () => {
-                  if (!kelas.skemaPenilaian?.pertemuan || kelas.skemaPenilaian.pertemuan.length === 0) {
-                    await alertAsync("Belum ada pertemuan. Silakan buat pertemuan terlebih dahulu dengan tombol 'Tambah Pertemuan' sebelum menggunakan pemindai QR.");
-                    return;
-                  }
-                  setQrModalOpen(true);
-                }} 
-                className="btn" 
-                style={{ 
-                  fontSize: "0.74rem", 
-                  padding: "6px 2px",
-                  backgroundColor: "rgba(59, 130, 246, 0.08)",
-                  color: "#3b82f6",
-                  border: "1px solid rgba(59, 130, 246, 0.2)",
-                  borderRadius: "6px",
-                  cursor: "pointer",
-                  fontWeight: "700",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  whiteSpace: "nowrap",
-                  transition: "all 0.2s"
-                }}
-              >
-                📷 Scan
-              </button>
-              <button 
-                onClick={() => setAgendaModalOpen(true)} 
-                className="btn" 
-                style={{ 
-                  fontSize: "0.74rem", 
-                  padding: "6px 2px",
-                  backgroundColor: "var(--bg-secondary)",
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border-color)",
-                  borderRadius: "6px",
-                  cursor: "pointer",
-                  fontWeight: "700",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  whiteSpace: "nowrap"
-                }}
-              >
-                📖 Jurnal
-              </button>
-              <button 
-                onClick={handleOpenAddPertemuan} 
-                className="btn btn-primary" 
-                style={{ 
-                  fontSize: "0.74rem", 
-                  padding: "6px 2px", 
-                  fontWeight: "700",
-                  borderRadius: "6px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  whiteSpace: "nowrap"
-                }}
-              >
-                ➕ Tambah
-              </button>
-            </div>
-          </div>
-
-          {/* Panel Presensi Massal Cepat removed from page, integrated directly inside pertemuan modals */}
-
-          {/* Pengaturan Perhitungan Persentase Kehadiran */}
-          {(() => {
-            const statusHitung = kelas.skemaPenilaian?.presensi?.statusHitung || ['H'];
-            const allStatus = [
-              { id: 'H', label: 'Hadir', color: 'var(--success)' },
-              { id: 'I', label: 'Izin', color: '#3b82f6' },
-              { id: 'S', label: 'Sakit', color: 'var(--warning)' },
-              { id: 'D', label: 'Dispensasi', color: '#8b5cf6' },
-            ];
-            const toggleStatus = async (statusId) => {
-              if (handleLockedAction()) return;
-              const current = kelas.skemaPenilaian?.presensi?.statusHitung || ['H'];
-              let next;
-              if (current.includes(statusId)) {
-                if (current.length === 1) return; // minimal 1 status harus dipilih
-                next = current.filter(s => s !== statusId);
-              } else {
-                next = [...current, statusId];
-              }
-              const updatedSkema = {
-                ...kelas.skemaPenilaian,
-                presensi: { ...(kelas.skemaPenilaian?.presensi || {}), statusHitung: next }
-              };
-              setKelas({ ...kelas, skemaPenilaian: updatedSkema });
-              try {
-                await fetch(`/api/kelas/${kelas.id}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ skemaPenilaian: updatedSkema })
-                });
-              } catch (err) {
-                console.error('Gagal menyimpan pengaturan presensi', err);
-              }
-            };
-            return (
-              <div style={{ padding: "0 24px" }}>
-                <div style={{
-                  background: "var(--bg-secondary)",
-                  border: "1px solid var(--border-color)",
-                  borderRadius: "12px",
-                  padding: "14px 16px",
-                  display: "flex",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "12px"
-                }}>
-                  <div style={{ flex: "0 0 auto" }}>
-                    <div style={{ fontSize: "0.78rem", fontWeight: "700", color: "var(--text-secondary)", marginBottom: "2px" }}>⚙️ DIANGGAP HADIR DALAM %</div>
-                    <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Status yang dihitung sebagai kehadiran</div>
-                  </div>
-                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                    {allStatus.map(s => {
-                      const active = statusHitung.includes(s.id);
-                      return (
-                        <button
-                          key={s.id}
-                          onClick={() => toggleStatus(s.id)}
-                          title={active ? `Klik untuk tidak menghitung ${s.label} sebagai hadir` : `Klik untuk menghitung ${s.label} sebagai hadir`}
-                          style={{
-                            padding: "5px 12px",
-                            borderRadius: "20px",
-                            border: `2px solid ${active ? s.color : 'var(--border-color)'}`,
-                            background: active ? `${s.color}22` : 'transparent',
-                            color: active ? s.color : 'var(--text-muted)',
-                            fontWeight: "700",
-                            fontSize: "0.78rem",
-                            cursor: "pointer",
-                            transition: "all 0.18s",
-                            userSelect: "none"
-                          }}
-                        >
-                          {active ? '✓ ' : ''}{s.id} – {s.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontStyle: "italic", marginLeft: "auto" }}>
-                    Alpha tidak bisa dianggap hadir
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Ringkasan Statistik Presensi */}
-          {kelas.skemaPenilaian?.pertemuan?.length > 0 && (
-            <div className="presensi-stats-grid hide-on-mobile">
-              <div className="glass-card presensi-stats-card">
-                <div style={{ fontSize: "1.8rem" }}>📅</div>
-                <div>
-                  <div style={{ fontSize: "1.3rem", fontWeight: "800", color: "var(--primary)", lineHeight: 1.2 }}>{presensiStats.totalPertemuan}</div>
-                  <div style={{ fontSize: "0.7rem", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginTop: "2px" }}>Total Pertemuan</div>
-                </div>
-              </div>
-
-              <div className="glass-card presensi-stats-card">
-                <div style={{ fontSize: "1.8rem" }}>📈</div>
-                <div>
-                  <div style={{ fontSize: "1.3rem", fontWeight: "800", color: presensiStats.avgAttendance >= 85 ? "var(--success)" : "var(--warning)", lineHeight: 1.2 }}>{presensiStats.avgAttendance}%</div>
-                  <div style={{ fontSize: "0.7rem", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginTop: "2px" }}>Rata-Rata Kehadiran ({(kelas.skemaPenilaian?.presensi?.statusHitung || ['H']).join('+')})</div>
-                </div>
-              </div>
-
-              <div className="glass-card presensi-stats-card presensi-accum-card">
-                <div style={{ fontSize: "1.8rem" }}>📊</div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
-                    <div>
-                      <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--success)" }}>{presensiStats.totalH}</span>
-                      <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Hadir</span>
-                    </div>
-                    <div>
-                      <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "#3b82f6" }}>{presensiStats.totalI}</span>
-                      <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Izin</span>
-                    </div>
-                    <div>
-                      <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--warning)" }}>{presensiStats.totalS}</span>
-                      <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Sakit</span>
-                    </div>
-                    <div>
-                      <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--danger)" }}>{presensiStats.totalA}</span>
-                      <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Alpha</span>
-                    </div>
-                    <div>
-                      <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "#8b5cf6" }}>{presensiStats.totalD}</span>
-                      <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Dispensasi</span>
-                    </div>
-                  </div>
-                  <div style={{ fontSize: "0.7rem", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginTop: "4px" }}>Akumulasi Kehadiran Kelas</div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Collapsible Jurnal Agenda Pembelajaran telah dipindahkan ke Modal */}
-
-          {/* Hint scroll horizontal pada mobile */}
-          {kelas.skemaPenilaian?.pertemuan?.length > 0 && (
-            <div className="mobile-scroll-hint">
-              ↔️ Geser tabel ke kanan untuk melihat rekap kehadiran
-            </div>
-          )}
-
-          <div className="table-container" style={{ margin: 0, borderRadius: 0, borderRight: "none", borderLeft: "none", overflowX: "auto" }}>
-            <table className="premium-table crosshair-highlight" style={{ width: "100%", minWidth: "600px" }}>
-              <thead>
-                <tr>
-                  <th style={{ width: "50px", minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)" }}>
-                    <input
-                      type="checkbox"
-                      checked={kelas.siswa.length > 0 && selectedNisns.length === kelas.siswa.length}
-                      onChange={handleSelectAllStudents}
-                      style={{ cursor: "pointer", width: "16px", height: "16px" }}
-                    />
-                  </th>
-                  <th style={{ width: "40px", minWidth: "40px", textAlign: "center", backgroundColor: "var(--bg-tertiary)" }}>
-                    No
-                  </th>
-                  <th className="sticky-nama" style={{ position: "sticky", left: 0, zIndex: 22, backgroundColor: "var(--bg-tertiary)", boxShadow: "2px 0 5px rgba(0,0,0,0.05)" }}>Nama Siswa</th>
-                  {([...(kelas.skemaPenilaian?.pertemuan || [])].sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal))).map((p, idx) => (
-                    <th key={p.id} style={{ 
-                      minWidth: "90px", 
-                      textAlign: "center", 
-                      backgroundColor: "var(--bg-tertiary)", 
-                      position: "relative",
-                      opacity: unlockedPertemuanIds.length > 0 && !unlockedPertemuanIds.includes(p.id) ? 0.35 : 1,
-                      transition: "opacity 0.2s ease"
-                    }}>
-                      <div 
-                        style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px", cursor: "pointer" }}
-                        onClick={() => { setFocusColumn({ type: 'presensi', id: p.id, nama: p.nama, kegiatan: p.kegiatan }); }}
-                        title="Klik untuk masuk ke Mode Fokus"
-                      >
-                        <span style={{ fontSize: "0.85rem", fontWeight: "800", color: "var(--text-primary)" }} title={p.nama}>
-                          {p.nama.replace(/Pertemuan/i, "Pert.")}
-                        </span>
-                        <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "600" }}>{p.tanggal}</div>
-                        {true && (
-                          <span style={{ position: "absolute", top: "4px", right: "6px", color: "var(--primary)", opacity: 0.8, display: "flex", alignItems: "center", justifyContent: "center" }} title="Mode Fokus">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
-                          </span>
-                        )}
-                        {p.materi && (
-                          <div 
-                            style={{ 
-                              fontSize: "0.68rem", 
-                              color: "var(--text-secondary)", 
-                              fontWeight: "500", 
-                              maxWidth: "100px", 
-                              whiteSpace: "nowrap", 
-                              overflow: "hidden", 
-                              textOverflow: "ellipsis",
-                              marginTop: "2px",
-                              fontStyle: "italic"
-                            }} 
-                            title={`Materi: ${p.materi}`}
-                          >
-                            {p.materi}
-                          </div>
-                        )}
-                        {p.kegiatan && (
-                          <div 
-                            style={{ 
-                              fontSize: "0.68rem", 
-                              color: "var(--text-secondary)", 
-                              fontWeight: "500", 
-                              maxWidth: "100px", 
-                              whiteSpace: "nowrap", 
-                              overflow: "hidden", 
-                              textOverflow: "ellipsis",
-                              marginTop: "1px",
-                              fontStyle: "italic"
-                            }} 
-                            title={`Kegiatan: ${p.kegiatan}`}
-                          >
-                            {p.kegiatan}
-                          </div>
-                        )}
-                      </div>
-
-                      <div style={{ display: "flex", gap: "6px", justifyContent: "center", marginTop: "8px" }}>
-                        <button onClick={(e) => { e.currentTarget.blur(); handleOpenEditPertemuan(p); }} title="Ubah Pertemuan" style={{ background: "rgba(59, 130, 246, 0.1)", borderRadius: "4px", padding: "4px 6px", border: "none", color: "var(--primary)", cursor: "pointer", fontSize: "0.85rem", display: "flex", alignItems: "center", justifyContent: "center" }}>✏️</button>
-                        <button onClick={(e) => {
-                          e.currentTarget.blur();
-                          triggerConfirm(
-                            `Apakah Anda yakin ingin menghapus "${p.nama}"? Seluruh data kehadiran untuk pertemuan ini akan ikut terhapus secara permanen.`,
-                            async () => {
-                              const updatedSkema = { ...kelas.skemaPenilaian, pertemuan: kelas.skemaPenilaian.pertemuan.filter(pt => pt.id !== p.id) };
-                              setKelas({ ...kelas, skemaPenilaian: updatedSkema });
-                              try {
-                                 await fetch(`/api/kelas/${kelas.id}`, { method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ skemaPenilaian: updatedSkema }) });
-                              } catch {}
-                            },
-                            {
-                              title: "Hapus Pertemuan",
-                              confirmText: "Ya, Hapus",
-                              isDanger: true
-                            }
-                          );
-                        }} title="Hapus Pertemuan" style={{ background: "rgba(239, 68, 68, 0.1)", borderRadius: "4px", padding: "4px 6px", border: "none", color: "var(--danger)", cursor: "pointer", fontSize: "0.85rem", display: "flex", alignItems: "center", justifyContent: "center" }}>🗑️</button>
-                        <button 
-                          onClick={(e) => { e.currentTarget.blur(); togglePertemuanLock(p.id); }} 
-                          style={{
-                            background: unlockedPertemuanIds.includes(p.id) ? "rgba(239, 68, 68, 0.2)" : "rgba(30, 41, 59, 0.8)",
-                            border: unlockedPertemuanIds.includes(p.id) ? "1px solid #ef4444" : "1px solid var(--border-color)",
-                            borderRadius: "4px",
-                            padding: "4px 6px",
-                            color: unlockedPertemuanIds.includes(p.id) ? "#ef4444" : "var(--text-muted)",
-                            cursor: "pointer",
-                            fontSize: "0.85rem",
-                            display: "flex", alignItems: "center", justifyContent: "center",
-                            transition: "all 0.2s"
-                          }}
-                          title={unlockedPertemuanIds.includes(p.id) ? "Klik untuk mengunci kolom ini" : "Klik untuk membuka kunci kolom ini"}
-                        >
-                          {unlockedPertemuanIds.includes(p.id) ? "🔓" : "🔒"}
-                        </button>
-                      </div>
-                    </th>
-                  ))}
-                  {(!kelas.skemaPenilaian?.pertemuan || kelas.skemaPenilaian.pertemuan.length === 0) && (
-                    <th style={{ color: "var(--text-muted)", fontWeight: "500", fontStyle: "italic", textAlign: "center" }}>Belum ada pertemuan. Klik "Tambah Pertemuan".</th>
-                  )}
-                  {kelas.skemaPenilaian?.pertemuan?.length > 0 && (
-                    <>
-                      <th style={{ minWidth: "60px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "var(--success)", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>H</th>
-                      <th style={{ minWidth: "60px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "var(--warning)", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>I</th>
-                      <th style={{ minWidth: "60px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "#3b82f6", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>S</th>
-                      <th style={{ minWidth: "60px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "var(--danger)", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>A</th>
-                      <th style={{ minWidth: "60px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "#8b5cf6", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>D</th>
-                      <th style={{ minWidth: "90px", textAlign: "center", backgroundColor: "var(--bg-secondary)", color: "var(--primary)", fontWeight: "800", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>% Hadir</th>
-                    </>
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {kelas.siswa.length === 0 ? (
-                  <tr>
-                    <td colSpan={kelas.skemaPenilaian?.pertemuan?.length > 0 ? (kelas.skemaPenilaian.pertemuan.length + 9) : 4} style={{ padding: "20px" }}>
-                      {renderQuickStartWizard()}
-                    </td>
-                  </tr>
-                ) : kelas.siswa.map((siswa, sIdx) => (
-                  <tr key={siswa.nisn} style={{ backgroundColor: sIdx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
-                    <td style={{ width: "50px", minWidth: "50px", textAlign: "center", backgroundColor: sIdx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
-                      <input
-                        type="checkbox"
-                        checked={selectedNisns.includes(siswa.nisn)}
-                        onChange={() => handleSelectStudent(siswa.nisn)}
-                        style={{ cursor: "pointer", width: "16px", height: "16px" }}
-                      />
-                    </td>
-                    <td style={{ width: "40px", minWidth: "40px", textAlign: "center", color: "var(--text-secondary)", fontWeight: "bold", backgroundColor: sIdx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
-                      {sIdx + 1}
-                    </td>
-                    <td 
-                      className={`sticky-nama ${isNamaColumnExpanded ? 'expanded-active' : ''}`}
-                      onClick={toggleNamaExpand}
-                      title="Klik untuk melihat nama lengkap"
-                      style={{ position: "sticky", left: 0, zIndex: 12, fontWeight: "600", backgroundColor: sIdx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)", cursor: "pointer", boxShadow: "2px 0 5px rgba(0,0,0,0.05)" }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px", width: "100%", overflow: "hidden" }}>
-                        <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", width: "100%", display: "block" }}>{formatNameForMobile(siswa.nama, isNamaColumnExpanded)}</span>
-                      </div>
-                    </td>
-                    {([...(kelas.skemaPenilaian?.pertemuan || [])].sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal))).map(p => {
-                      const val = siswa.nilai[`_presensi_${p.id}`] || "";
-                      const isUnlocked = unlockedPertemuanIds.includes(p.id);
-                      const isDimmed = unlockedPertemuanIds.length > 0 && !isUnlocked;
-                      return (
-                        <td key={p.id} style={{ 
-                          textAlign: "center", 
-                          padding: "6px",
-                          opacity: isDimmed ? 0.35 : 1,
-                          transition: "opacity 0.2s ease"
-                        }}>
-                          <button 
-                            onClick={(e) => handlePresensiCellClick(e, siswa.nisn, siswa.nama, p.id, val, isUnlocked)}
-                            onContextMenu={(e) => handlePresensiContextMenu(e, siswa.nisn, siswa.nama, p.id, val, isUnlocked)}
-                            onTouchStart={(e) => {
-                              if (!isUnlocked) return;
-                              const targetEl = e.currentTarget;
-                              touchTimerRef.current = setTimeout(() => {
-                                openRadialMenu(targetEl, siswa.nisn, siswa.nama, p.id, val);
-                              }, 450);
-                            }}
-                            onTouchEnd={() => {
-                              if (touchTimerRef.current) {
-                                clearTimeout(touchTimerRef.current);
-                                touchTimerRef.current = null;
-                              }
-                            }}
-                            onTouchMove={() => {
-                              if (touchTimerRef.current) {
-                                clearTimeout(touchTimerRef.current);
-                                touchTimerRef.current = null;
-                              }
-                            }}
-                            title={!isUnlocked ? "Kolom terkunci. Klik ikon gembok di atas/bawah kolom untuk mengedit." : "Klik 1x untuk Hadir (H). Klik lagi / klik kanan / tahan untuk membuka pilihan kehadiran (H/I/S/A/D/Reset)"}
-                            style={{
-                              width: "42px", 
-                              height: "42px", 
-                              borderRadius: "10px", 
-                              fontWeight: "800", 
-                              cursor: !isUnlocked ? "not-allowed" : "pointer", 
-                              fontSize: val === "" ? "1.1rem" : "1.05rem",
-                              backgroundColor: val === 'H' ? "#10b981" : val === 'I' ? "#f59e0b" : val === 'S' ? "#3b82f6" : val === 'A' ? "#ef4444" : val === 'D' ? "#8b5cf6" : (isUnlocked ? "rgba(59, 130, 246, 0.08)" : "var(--bg-tertiary)"),
-                              color: val !== "" ? "#ffffff" : (isUnlocked ? "var(--primary)" : "var(--text-muted)"),
-                              border: val !== "" ? "none" : (isUnlocked ? "1.5px dashed var(--primary)" : "1px dashed var(--border-color)"),
-                              boxShadow: val !== "" ? "0 2px 6px rgba(0,0,0,0.18)" : "none",
-                              transition: "all 0.2s ease",
-                              opacity: !isUnlocked && val === "" ? 0.4 : 1,
-                              position: "relative"
-                            }}>
-                            {val || (isUnlocked ? "+" : "-")}
-                            {isUnlocked && val !== "" && (
-                              <span style={{
-                                position: "absolute",
-                                top: "3px",
-                                right: "4px",
-                                width: "5px",
-                                height: "5px",
-                                borderRadius: "50%",
-                                backgroundColor: "rgba(255, 255, 255, 0.75)"
-                              }} />
-                            )}
-                          </button>
-                        </td>
-                      )
-                    })}
-                    {(!kelas.skemaPenilaian?.pertemuan || kelas.skemaPenilaian.pertemuan.length === 0) && (
-                      <td></td>
-                    )}
-                    {kelas.skemaPenilaian?.pertemuan?.length > 0 && (() => {
-                      let countH = 0, countI = 0, countS = 0, countA = 0, countD = 0;
-                      (kelas.skemaPenilaian?.pertemuan || []).forEach(p => {
-                        const status = siswa.nilai[`_presensi_${p.id}`];
-                        if (status === 'H') countH++;
-                        else if (status === 'I') countI++;
-                        else if (status === 'S') countS++;
-                        else if (status === 'A') countA++;
-                        else if (status === 'D') countD++;
-                      });
-                      const totalP = kelas.skemaPenilaian.pertemuan.length;
-                      const statusDianggapHadir = kelas.skemaPenilaian?.presensi?.statusHitung || ['H'];
-                      const countDianggapHadir = (kelas.skemaPenilaian?.pertemuan || []).filter(p => {
-                        const st = siswa.nilai[`_presensi_${p.id}`];
-                        return st && statusDianggapHadir.includes(st);
-                      }).length;
-                      const persentase = totalP > 0 ? Math.round((countDianggapHadir / totalP) * 100) : 0;
-                      const summaryOpacity = unlockedPertemuanIds.length > 0 ? 0.35 : 1;
-                      return (
-                        <>
-                          <td style={{ textAlign: "center", fontWeight: "700", color: "var(--success)", backgroundColor: "rgba(16, 185, 129, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countH}</td>
-                          <td style={{ textAlign: "center", fontWeight: "700", color: "var(--warning)", backgroundColor: "rgba(245, 158, 11, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countI}</td>
-                          <td style={{ textAlign: "center", fontWeight: "700", color: "#3b82f6", backgroundColor: "rgba(59, 130, 246, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countS}</td>
-                          <td style={{ textAlign: "center", fontWeight: "700", color: "var(--danger)", backgroundColor: "rgba(239, 68, 68, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countA}</td>
-                          <td style={{ textAlign: "center", fontWeight: "700", color: "#8b5cf6", backgroundColor: "rgba(139, 92, 246, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countD}</td>
-                          <td style={{ textAlign: "center", fontWeight: "800", color: "var(--primary)", backgroundColor: "rgba(59, 130, 246, 0.05)", fontSize: "1rem", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>
-                            {persentase}%
-                          </td>
-                        </>
-                      );
-                    })()}
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr style={{ backgroundColor: "var(--bg-tertiary)", borderTop: "2px solid var(--border-color)" }}>
-                  <td colSpan={3} style={{ textAlign: "right", fontWeight: "700", padding: "10px 16px", color: "var(--text-secondary)", fontSize: "0.8rem" }}>
-                    Status Kunci:
-                  </td>
-                  {([...(kelas.skemaPenilaian?.pertemuan || [])].sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal))).map(p => (
-                    <td key={p.id} style={{ 
-                      textAlign: "center", 
-                      padding: "8px",
-                      opacity: unlockedPertemuanIds.length > 0 && !unlockedPertemuanIds.includes(p.id) ? 0.35 : 1,
-                      transition: "opacity 0.2s ease"
-                    }}>
-                      <button 
-                        onClick={() => togglePertemuanLock(p.id)} 
-                        style={{
-                          background: unlockedPertemuanIds.includes(p.id) ? "rgba(239, 68, 68, 0.2)" : "rgba(30, 41, 59, 0.8)",
-                          border: unlockedPertemuanIds.includes(p.id) ? "1px solid #ef4444" : "1px solid var(--border-color)",
-                          borderRadius: "4px",
-                          padding: "2px 6px",
-                          color: unlockedPertemuanIds.includes(p.id) ? "#ef4444" : "var(--text-muted)",
-                          cursor: "pointer",
-                          fontSize: "0.68rem",
-                          fontWeight: "bold",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "4px",
-                          transition: "all 0.2s",
-                          marginLeft: "auto",
-                          marginRight: "auto"
-                        }}
-                        title={unlockedPertemuanIds.includes(p.id) ? "Klik untuk mengunci kolom ini" : "Klik untuk membuka kunci kolom ini"}
-                      >
-                        {unlockedPertemuanIds.includes(p.id) ? "🔓" : "🔒"}
-                      </button>
-                    </td>
-                  ))}
-                  {kelas.skemaPenilaian?.pertemuan?.length > 0 && (
-                    <td colSpan={6} style={{ opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}></td>
-                  )}
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px", padding: "0 24px", marginTop: "10px" }}>
-            <div style={{ display: "flex", gap: "20px", fontSize: "0.85rem", color: "var(--text-secondary)", flexWrap: "wrap" }}>
-              <span style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: "600" }}><div style={{ width: "16px", height: "16px", borderRadius: "4px", backgroundColor: "var(--success)" }}></div> Hadir (100)</span>
-              <span style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: "600" }}><div style={{ width: "16px", height: "16px", borderRadius: "4px", backgroundColor: "#3b82f6" }}></div> Sakit (0)</span>
-              <span style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: "600" }}><div style={{ width: "16px", height: "16px", borderRadius: "4px", backgroundColor: "var(--warning)" }}></div> Izin (0)</span>
-              <span style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: "600" }}><div style={{ width: "16px", height: "16px", borderRadius: "4px", backgroundColor: "var(--danger)" }}></div> Alpha (0)</span>
-              <span style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: "600" }}><div style={{ width: "16px", height: "16px", borderRadius: "4px", backgroundColor: "#8b5cf6" }}></div> Dispensasi (0)</span>
-            </div>
-          </div>
-        </div>
+        <PresensiTab
+          kelas={kelas}
+          setKelas={setKelas}
+          sortedStudents={sortedStudents}
+          sortedPertemuan={sortedPertemuan}
+          presensiStats={presensiStats}
+          saveStatus={saveStatus}
+          selectedNisns={selectedNisns}
+          handleSelectAllStudents={handleSelectAllStudents}
+          handleSelectStudent={handleSelectStudent}
+          isNamaColumnExpanded={isNamaColumnExpanded}
+          toggleNamaExpand={toggleNamaExpand}
+          formatNameForMobile={formatNameForMobile}
+          unlockedPertemuanIds={unlockedPertemuanIds}
+          togglePertemuanLock={togglePertemuanLock}
+          handleLockedAction={handleLockedAction}
+          handleOpenAddPertemuan={handleOpenAddPertemuan}
+          handleOpenEditPertemuan={handleOpenEditPertemuan}
+          handlePresensiCellClick={handlePresensiCellClick}
+          handlePresensiContextMenu={handlePresensiContextMenu}
+          openRadialMenu={openRadialMenu}
+          touchTimerRef={touchTimerRef}
+          setQrModalOpen={setQrModalOpen}
+          setAgendaModalOpen={setAgendaModalOpen}
+          setFocusColumn={setFocusColumn}
+          alertAsync={alertAsync}
+          triggerConfirm={triggerConfirm}
+          triggerAlert={triggerAlert}
+          renderQuickStartWizard={renderQuickStartWizard}
+        />
       )}
 
       {/* ============= NILAI TAB (existing gradebook) ============= */}

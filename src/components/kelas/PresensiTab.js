@@ -1,0 +1,827 @@
+"use client";
+
+import { useState } from "react";
+
+/**
+ * Tab Presensi (Kehadiran) terisolasi dengan sticky columns yang konsisten,
+ * kontrol sentuh ramah Fitts's Law, rollback error otomatis, dan ringkasan mobile.
+ */
+export default function PresensiTab({
+  kelas,
+  setKelas,
+  sortedStudents,
+  sortedPertemuan,
+  presensiStats,
+  saveStatus = {},
+  selectedNisns,
+  handleSelectAllStudents,
+  handleSelectStudent,
+  isNamaColumnExpanded,
+  toggleNamaExpand,
+  formatNameForMobile,
+  unlockedPertemuanIds,
+  togglePertemuanLock,
+  handleLockedAction,
+  handleOpenAddPertemuan,
+  handleOpenEditPertemuan,
+  handlePresensiCellClick,
+  handlePresensiContextMenu,
+  openRadialMenu,
+  touchTimerRef,
+  setQrModalOpen,
+  setAgendaModalOpen,
+  setFocusColumn,
+  alertAsync,
+  triggerConfirm,
+  triggerAlert,
+  renderQuickStartWizard,
+}) {
+  const [settingsExpanded, setSettingsExpanded] = useState(false);
+
+  const statusHitung = kelas.skemaPenilaian?.presensi?.statusHitung || ["H"];
+  const allStatus = [
+    { id: "H", label: "Hadir", color: "var(--success)" },
+    { id: "I", label: "Izin", color: "#3b82f6" },
+    { id: "S", label: "Sakit", color: "var(--warning)" },
+    { id: "D", label: "Dispensasi", color: "#8b5cf6" },
+  ];
+
+  const activeStatusLabels = allStatus
+    .filter((s) => statusHitung.includes(s.id))
+    .map((s) => s.id)
+    .join("+");
+
+  const toggleStatus = async (statusId) => {
+    if (handleLockedAction()) return;
+    const prevSkema = kelas.skemaPenilaian;
+    const current = prevSkema?.presensi?.statusHitung || ["H"];
+    let next;
+    if (current.includes(statusId)) {
+      if (current.length === 1) return;
+      next = current.filter((s) => s !== statusId);
+    } else {
+      next = [...current, statusId];
+    }
+    const updatedSkema = {
+      ...prevSkema,
+      presensi: { ...(prevSkema?.presensi || {}), statusHitung: next },
+    };
+    setKelas((prev) => ({ ...prev, skemaPenilaian: updatedSkema }));
+    try {
+      const res = await fetch(`/api/kelas/${kelas.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ skemaPenilaian: updatedSkema }),
+      });
+      if (!res.ok) throw new Error("Gagal menyimpan pengaturan persentase kehadiran.");
+    } catch (err) {
+      console.error("Gagal menyimpan pengaturan presensi", err);
+      setKelas((prev) => ({ ...prev, skemaPenilaian: prevSkema }));
+      triggerAlert?.(
+        "Pengaturan persentase kehadiran gagal disimpan ke server dan dikembalikan ke semula.",
+        null,
+        { title: "Gagal Menyimpan", isDanger: true }
+      );
+    }
+  };
+
+  const handleOpenLastPertemuan = () => {
+    if (sortedPertemuan.length === 0) return;
+    const latest = sortedPertemuan[sortedPertemuan.length - 1];
+    if (!unlockedPertemuanIds.includes(latest.id)) {
+      togglePertemuanLock(latest.id);
+    }
+  };
+
+  const studentsToRender = sortedStudents && sortedStudents.length > 0 ? sortedStudents : (kelas.siswa || []);
+  const latestPertemuan = sortedPertemuan.length > 0 ? sortedPertemuan[sortedPertemuan.length - 1] : null;
+
+  return (
+    <div className="animate-fade-in" style={{ padding: "20px 0", display: "flex", flexDirection: "column", gap: "16px" }}>
+      <style jsx>{`
+        .presensi-mobile-strip {
+          display: none;
+        }
+        .presensi-table .col-select {
+          position: sticky;
+          left: 0;
+          z-index: 35;
+        }
+        .presensi-table .col-no {
+          position: sticky;
+          left: 44px;
+          z-index: 35;
+        }
+        .presensi-table .sticky-nama {
+          left: 84px !important;
+          z-index: 25 !important;
+        }
+        .presensi-table tbody .col-select,
+        .presensi-table tbody .col-no {
+          z-index: 6;
+        }
+        @media (max-width: 768px) {
+          .presensi-header-wrap {
+            padding: 0 14px !important;
+          }
+          .presensi-mobile-strip {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin: 0 14px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background-color: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            font-size: 0.76rem;
+          }
+          .presensi-table .col-select,
+          .presensi-table .col-no {
+            position: static !important;
+            left: auto !important;
+          }
+          .presensi-table .sticky-nama {
+            left: 0 !important;
+          }
+        }
+      `}</style>
+
+      {/* Header & Main Actions */}
+      <div className="presensi-header-wrap" style={{ padding: "0 24px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+        <div>
+          <h4 style={{ fontSize: "1.25rem", fontWeight: "800", margin: 0 }}>📅 Tabel Presensi (Kehadiran)</h4>
+          <p style={{ fontSize: "0.84rem", color: "var(--text-secondary)", marginTop: "4px", marginBottom: 0 }}>
+            <strong style={{ color: "var(--success)" }}>H</strong> (Hadir) •{" "}
+            <strong style={{ color: "#3b82f6" }}>I</strong> (Izin) •{" "}
+            <strong style={{ color: "var(--warning)" }}>S</strong> (Sakit) •{" "}
+            <strong style={{ color: "#8b5cf6" }}>D</strong> (Dispensasi) •{" "}
+            <strong style={{ color: "var(--danger)" }}>A</strong> (Alpha)
+          </p>
+        </div>
+
+        <div className="presensi-actions-grid" style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!sortedPertemuan.length) {
+                await alertAsync("Belum ada pertemuan. Silakan buat pertemuan terlebih dahulu dengan tombol 'Tambah' sebelum menggunakan pemindai QR.");
+                return;
+              }
+              setQrModalOpen(true);
+            }}
+            className="btn"
+            style={{
+              fontSize: "0.78rem",
+              padding: "8px 12px",
+              backgroundColor: "rgba(59, 130, 246, 0.08)",
+              color: "#3b82f6",
+              border: "1px solid rgba(59, 130, 246, 0.25)",
+              borderRadius: "8px",
+              cursor: "pointer",
+              fontWeight: "700",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "5px",
+              whiteSpace: "nowrap",
+              minHeight: "36px",
+            }}
+          >
+            📷 Scan QR
+          </button>
+          <button
+            type="button"
+            onClick={() => setAgendaModalOpen(true)}
+            className="btn"
+            style={{
+              fontSize: "0.78rem",
+              padding: "8px 12px",
+              backgroundColor: "var(--bg-secondary)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-color)",
+              borderRadius: "8px",
+              cursor: "pointer",
+              fontWeight: "700",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "5px",
+              whiteSpace: "nowrap",
+              minHeight: "36px",
+            }}
+          >
+            📖 Jurnal
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenAddPertemuan}
+            className="btn btn-primary"
+            style={{
+              fontSize: "0.78rem",
+              padding: "8px 12px",
+              fontWeight: "700",
+              borderRadius: "8px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "5px",
+              whiteSpace: "nowrap",
+              minHeight: "36px",
+            }}
+          >
+            ➕ Tambah Pertemuan
+          </button>
+        </div>
+      </div>
+
+      {/* Collapsible Settings Strip (% Hadir) */}
+      <div className="presensi-header-wrap" style={{ padding: "0 24px" }}>
+        <div
+          style={{
+            background: "var(--bg-secondary)",
+            border: "1px solid var(--border-color)",
+            borderRadius: "10px",
+            padding: "10px 14px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "10px",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setSettingsExpanded((prev) => !prev)}
+            aria-expanded={settingsExpanded}
+            style={{
+              background: "none",
+              border: "none",
+              padding: 0,
+              cursor: "pointer",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "10px",
+              width: "100%",
+              textAlign: "left",
+              color: "var(--text-primary)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <span style={{ fontSize: "0.78rem", fontWeight: "700", color: "var(--text-secondary)" }}>
+                ⚙️ Hitungan % Hadir:
+              </span>
+              <span
+                style={{
+                  fontSize: "0.74rem",
+                  fontWeight: "800",
+                  padding: "2px 8px",
+                  borderRadius: "999px",
+                  backgroundColor: "var(--primary-glow)",
+                  color: "var(--primary)",
+                }}
+              >
+                {activeStatusLabels}
+              </span>
+            </div>
+            <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", fontWeight: "600", whiteSpace: "nowrap" }}>
+              {settingsExpanded ? "Tutup ▲" : "Ubah ▼"}
+            </span>
+          </button>
+
+          {settingsExpanded && (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", paddingTop: "8px", borderTop: "1px dashed var(--border-color)" }}>
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                {allStatus.map((s) => {
+                  const active = statusHitung.includes(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => toggleStatus(s.id)}
+                      title={active ? `Klik untuk tidak menghitung ${s.label} sebagai hadir` : `Klik untuk menghitung ${s.label} sebagai hadir`}
+                      style={{
+                        padding: "5px 12px",
+                        borderRadius: "20px",
+                        border: `2px solid ${active ? s.color : "var(--border-color)"}`,
+                        background: active ? `${s.color}22` : "transparent",
+                        color: active ? s.color : "var(--text-muted)",
+                        fontWeight: "700",
+                        fontSize: "0.78rem",
+                        cursor: "pointer",
+                        transition: "all 0.18s",
+                        userSelect: "none",
+                      }}
+                    >
+                      {active ? "✓ " : ""}
+                      {s.id} – {s.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontStyle: "italic" }}>
+                Alpha tidak bisa dianggap hadir
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Ringkasan Statistik Presensi (Desktop) */}
+      {sortedPertemuan.length > 0 && (
+        <>
+          <div className="presensi-stats-grid hide-on-mobile">
+            <div className="glass-card presensi-stats-card">
+              <div style={{ fontSize: "1.8rem" }}>📅</div>
+              <div>
+                <div style={{ fontSize: "1.3rem", fontWeight: "800", color: "var(--primary)", lineHeight: 1.2 }}>{presensiStats.totalPertemuan}</div>
+                <div style={{ fontSize: "0.7rem", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginTop: "2px" }}>Total Pertemuan</div>
+              </div>
+            </div>
+
+            <div className="glass-card presensi-stats-card">
+              <div style={{ fontSize: "1.8rem" }}>📈</div>
+              <div>
+                <div style={{ fontSize: "1.3rem", fontWeight: "800", color: presensiStats.avgAttendance >= 85 ? "var(--success)" : "var(--warning)", lineHeight: 1.2 }}>{presensiStats.avgAttendance}%</div>
+                <div style={{ fontSize: "0.7rem", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginTop: "2px" }}>Rata-Rata Kehadiran ({activeStatusLabels})</div>
+              </div>
+            </div>
+
+            <div className="glass-card presensi-stats-card presensi-accum-card">
+              <div style={{ fontSize: "1.8rem" }}>📊</div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
+                  <div>
+                    <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--success)" }}>{presensiStats.totalH}</span>
+                    <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Hadir</span>
+                  </div>
+                  <div>
+                    <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "#3b82f6" }}>{presensiStats.totalI}</span>
+                    <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Izin</span>
+                  </div>
+                  <div>
+                    <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--warning)" }}>{presensiStats.totalS}</span>
+                    <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Sakit</span>
+                  </div>
+                  <div>
+                    <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--danger)" }}>{presensiStats.totalA}</span>
+                    <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Alpha</span>
+                  </div>
+                  <div>
+                    <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "#8b5cf6" }}>{presensiStats.totalD}</span>
+                    <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Dispensasi</span>
+                  </div>
+                </div>
+                <div style={{ fontSize: "0.7rem", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginTop: "4px" }}>Akumulasi Kehadiran Kelas</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Ringkasan Strip Kompak Mobile */}
+          <div className="presensi-mobile-strip">
+            <div style={{ display: "flex", gap: "10px", alignItems: "center", fontWeight: "700" }}>
+              <span>📅 {presensiStats.totalPertemuan} Pert.</span>
+              <span style={{ color: presensiStats.avgAttendance >= 85 ? "var(--success)" : "var(--warning)" }}>
+                📈 {presensiStats.avgAttendance}% Hadir
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: "8px", fontWeight: "700", fontSize: "0.72rem" }}>
+              <span style={{ color: "var(--success)" }}>H:{presensiStats.totalH}</span>
+              <span style={{ color: "#3b82f6" }}>I:{presensiStats.totalI}</span>
+              <span style={{ color: "var(--warning)" }}>S:{presensiStats.totalS}</span>
+              <span style={{ color: "var(--danger)" }}>A:{presensiStats.totalA}</span>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Panduan Pengisian Cepat + Tombol Buka Pertemuan Terakhir */}
+      {sortedPertemuan.length > 0 && (
+        <div className="presensi-header-wrap" style={{ padding: "0 24px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+          {unlockedPertemuanIds.length === 0 ? (
+            <div style={{ flex: 1, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(245, 158, 11, 0.08)", border: "1px solid rgba(245, 158, 11, 0.25)", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+              <span>🔒 Kolom pertemuan terkunci untuk mencegah salah ketuk. Buka 🔓 pertemuan untuk mengabsen.</span>
+              {latestPertemuan && (
+                <button
+                  type="button"
+                  onClick={handleOpenLastPertemuan}
+                  className="btn btn-secondary"
+                  style={{ padding: "4px 10px", fontSize: "0.74rem", fontWeight: "700" }}
+                >
+                  🔓 Buka {latestPertemuan.nama.replace(/Pertemuan/i, "Pert.")}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div style={{ fontSize: "0.76rem", color: "var(--primary)", fontWeight: "600" }}>
+              💡 Ketuk sel kosong = langsung <strong>Hadir (H)</strong> • Tahan atau klik ulang sel untuk menu <strong>H / I / S / A / D</strong>.
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tabel Presensi */}
+      <div className="table-container" style={{ margin: 0, borderRadius: 0, borderRight: "none", borderLeft: "none", overflowX: "auto" }}>
+        <table className="premium-table crosshair-highlight presensi-table" style={{ width: "100%", minWidth: "600px" }}>
+          <thead style={{ position: "sticky", top: 0, zIndex: 20 }}>
+            <tr>
+              <th className="col-select" style={{ width: "44px", minWidth: "44px", textAlign: "center", backgroundColor: "var(--bg-tertiary)" }}>
+                <input
+                  type="checkbox"
+                  checked={studentsToRender.length > 0 && selectedNisns.length === studentsToRender.length}
+                  onChange={handleSelectAllStudents}
+                  style={{ cursor: "pointer", width: "16px", height: "16px" }}
+                  aria-label="Pilih semua siswa"
+                />
+              </th>
+              <th className="col-no" style={{ width: "40px", minWidth: "40px", textAlign: "center", backgroundColor: "var(--bg-tertiary)" }}>
+                No
+              </th>
+              <th className="sticky-nama" style={{ position: "sticky", top: 0, zIndex: 30, backgroundColor: "var(--bg-tertiary)", boxShadow: "4px 0 8px rgba(0,0,0,0.05)" }}>
+                Nama Siswa
+              </th>
+
+              {sortedPertemuan.map((p) => {
+                const isUnlocked = unlockedPertemuanIds.includes(p.id);
+                const isDimmed = unlockedPertemuanIds.length > 0 && !isUnlocked;
+                return (
+                  <th
+                    key={p.id}
+                    style={{
+                      minWidth: "96px",
+                      textAlign: "center",
+                      backgroundColor: "var(--bg-tertiary)",
+                      position: "relative",
+                      opacity: isDimmed ? 0.35 : 1,
+                      transition: "opacity 0.2s ease",
+                    }}
+                  >
+                    <div
+                      style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px", cursor: "pointer" }}
+                      onClick={() => setFocusColumn({ type: "presensi", id: p.id, nama: p.nama, kegiatan: p.kegiatan })}
+                      title="Klik untuk masuk ke Mode Fokus Pertemuan"
+                    >
+                      <span style={{ fontSize: "0.84rem", fontWeight: "800", color: "var(--text-primary)", paddingRight: "14px" }} title={p.nama}>
+                        {p.nama.replace(/Pertemuan/i, "Pert.")}
+                      </span>
+                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "600" }}>{p.tanggal}</div>
+                      <span style={{ position: "absolute", top: "4px", right: "6px", color: "var(--primary)", opacity: 0.8, display: "flex", alignItems: "center", justifyContent: "center" }} title="Mode Fokus">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                      </span>
+                      {p.materi && (
+                        <div style={{ fontSize: "0.66rem", color: "var(--text-secondary)", fontWeight: "500", maxWidth: "100px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: "2px", fontStyle: "italic" }} title={`Materi: ${p.materi}`}>
+                          {p.materi}
+                        </div>
+                      )}
+                      {p.kegiatan && (
+                        <div style={{ fontSize: "0.66rem", color: "var(--text-secondary)", fontWeight: "500", maxWidth: "100px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: "1px", fontStyle: "italic" }} title={`Kegiatan: ${p.kegiatan}`}>
+                          {p.kegiatan}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Aksi Header Pertemuan — target sentuh min 30px & jarak aman sebelum Hapus */}
+                    <div style={{ display: "flex", gap: "6px", justifyContent: "center", alignItems: "center", marginTop: "8px" }}>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.currentTarget.blur(); handleOpenEditPertemuan(p); }}
+                        title="Ubah Pertemuan"
+                        aria-label={`Ubah ${p.nama}`}
+                        style={{ background: "rgba(59, 130, 246, 0.1)", borderRadius: "6px", minWidth: "30px", minHeight: "30px", padding: "4px", border: "none", color: "var(--primary)", cursor: "pointer", fontSize: "0.82rem", display: "flex", alignItems: "center", justifyContent: "center" }}
+                      >
+                        ✏️
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.currentTarget.blur(); togglePertemuanLock(p.id); }}
+                        aria-label={isUnlocked ? `Kunci ${p.nama}` : `Buka kunci ${p.nama}`}
+                        style={{
+                          background: isUnlocked ? "rgba(239, 68, 68, 0.18)" : "var(--bg-secondary)",
+                          border: isUnlocked ? "1px solid #ef4444" : "1px solid var(--border-color)",
+                          borderRadius: "6px",
+                          minWidth: "30px",
+                          minHeight: "30px",
+                          padding: "4px",
+                          color: isUnlocked ? "#ef4444" : "var(--text-muted)",
+                          cursor: "pointer",
+                          fontSize: "0.82rem",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          transition: "all 0.2s",
+                        }}
+                        title={isUnlocked ? "Klik untuk mengunci kolom ini" : "Klik untuk membuka kunci kolom ini"}
+                      >
+                        {isUnlocked ? "🔓" : "🔒"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          triggerConfirm(
+                            `Apakah Anda yakin ingin menghapus "${p.nama}"? Seluruh data kehadiran untuk pertemuan ini akan ikut terhapus secara permanen.`,
+                            async () => {
+                              const prevSkema = kelas.skemaPenilaian;
+                              const updatedSkema = {
+                                ...prevSkema,
+                                pertemuan: (prevSkema?.pertemuan || []).filter((pt) => pt.id !== p.id),
+                              };
+                              setKelas((prev) => ({ ...prev, skemaPenilaian: updatedSkema }));
+                              try {
+                                const res = await fetch(`/api/kelas/${kelas.id}`, {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ skemaPenilaian: updatedSkema }),
+                                });
+                                if (!res.ok) throw new Error("Gagal menghapus pertemuan");
+                              } catch (err) {
+                                console.error(err);
+                                setKelas((prev) => ({ ...prev, skemaPenilaian: prevSkema }));
+                                triggerAlert?.("Gagal menghapus pertemuan di server. Data dikembalikan ke semula.", null, { title: "Gagal Menghapus", isDanger: true });
+                              }
+                            },
+                            { title: "Hapus Pertemuan", confirmText: "Ya, Hapus", isDanger: true }
+                          );
+                        }}
+                        title="Hapus Pertemuan"
+                        aria-label={`Hapus ${p.nama}`}
+                        style={{ marginLeft: "4px", background: "rgba(239, 68, 68, 0.1)", borderRadius: "6px", minWidth: "30px", minHeight: "30px", padding: "4px", border: "none", color: "var(--danger)", cursor: "pointer", fontSize: "0.82rem", display: "flex", alignItems: "center", justifyContent: "center" }}
+                      >
+                        🗑️
+                      </button>
+                    </div>
+                  </th>
+                );
+              })}
+
+              {sortedPertemuan.length === 0 && (
+                <th style={{ color: "var(--text-muted)", fontWeight: "500", fontStyle: "italic", textAlign: "center" }}>
+                  Belum ada pertemuan. Klik &ldquo;Tambah Pertemuan&rdquo;.
+                </th>
+              )}
+
+              {sortedPertemuan.length > 0 && (
+                <>
+                  <th style={{ minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "var(--success)", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>H</th>
+                  <th style={{ minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "var(--warning)", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>I</th>
+                  <th style={{ minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "#3b82f6", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>S</th>
+                  <th style={{ minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "var(--danger)", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>A</th>
+                  <th style={{ minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "#8b5cf6", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>D</th>
+                  <th style={{ minWidth: "78px", textAlign: "center", backgroundColor: "var(--bg-secondary)", color: "var(--primary)", fontWeight: "800", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>% Hadir</th>
+                </>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {studentsToRender.length === 0 ? (
+              <tr>
+                <td colSpan={sortedPertemuan.length > 0 ? sortedPertemuan.length + 9 : 4} style={{ padding: "20px" }}>
+                  {renderQuickStartWizard()}
+                </td>
+              </tr>
+            ) : (
+              studentsToRender.map((siswa, sIdx) => (
+                <tr key={siswa.nisn} style={{ backgroundColor: sIdx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
+                  <td className="col-select" style={{ width: "44px", minWidth: "44px", textAlign: "center", backgroundColor: sIdx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
+                    <input
+                      type="checkbox"
+                      checked={selectedNisns.includes(siswa.nisn)}
+                      onChange={() => handleSelectStudent(siswa.nisn)}
+                      style={{ cursor: "pointer", width: "16px", height: "16px" }}
+                      aria-label={`Pilih ${siswa.nama}`}
+                    />
+                  </td>
+                  <td className="col-no" style={{ width: "40px", minWidth: "40px", textAlign: "center", color: "var(--text-secondary)", fontWeight: "bold", backgroundColor: sIdx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
+                    {siswa.absenNo || sIdx + 1}
+                  </td>
+                  <td
+                    className={`sticky-nama ${isNamaColumnExpanded ? "expanded-active" : ""}`}
+                    onClick={toggleNamaExpand}
+                    title="Klik untuk melihat nama lengkap"
+                    style={{ position: "sticky", zIndex: 12, fontWeight: "600", backgroundColor: sIdx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)", cursor: "pointer", boxShadow: "4px 0 8px rgba(0,0,0,0.05)" }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", width: "100%", overflow: "hidden" }}>
+                      <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", width: "100%", display: "block" }}>
+                        {formatNameForMobile(siswa.nama, isNamaColumnExpanded)}
+                      </span>
+                    </div>
+                  </td>
+
+                  {sortedPertemuan.map((p) => {
+                    const val = siswa.nilai?.[`_presensi_${p.id}`] || "";
+                    const isUnlocked = unlockedPertemuanIds.includes(p.id);
+                    const isDimmed = unlockedPertemuanIds.length > 0 && !isUnlocked;
+                    const cellSaveStatus = saveStatus[`${siswa.nisn}-_presensi_${p.id}`];
+
+                    return (
+                      <td
+                        key={p.id}
+                        style={{
+                          textAlign: "center",
+                          padding: "6px",
+                          opacity: isDimmed ? 0.35 : 1,
+                          transition: "opacity 0.2s ease",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => handlePresensiCellClick(e, siswa.nisn, siswa.nama, p.id, val, isUnlocked)}
+                          onContextMenu={(e) => handlePresensiContextMenu(e, siswa.nisn, siswa.nama, p.id, val, isUnlocked)}
+                          onTouchStart={(e) => {
+                            if (!isUnlocked) return;
+                            const targetEl = e.currentTarget;
+                            touchTimerRef.current = setTimeout(() => {
+                              openRadialMenu(targetEl, siswa.nisn, siswa.nama, p.id, val);
+                            }, 450);
+                          }}
+                          onTouchEnd={() => {
+                            if (touchTimerRef.current) {
+                              clearTimeout(touchTimerRef.current);
+                              touchTimerRef.current = null;
+                            }
+                          }}
+                          onTouchMove={() => {
+                            if (touchTimerRef.current) {
+                              clearTimeout(touchTimerRef.current);
+                              touchTimerRef.current = null;
+                            }
+                          }}
+                          title={!isUnlocked ? "Kolom terkunci. Klik ikon gembok di atas/bawah kolom untuk mengedit." : "Klik 1x untuk Hadir (H). Klik lagi / klik kanan / tahan untuk membuka pilihan kehadiran (H/I/S/A/D/Reset)"}
+                          style={{
+                            width: "42px",
+                            height: "42px",
+                            borderRadius: "10px",
+                            fontWeight: "800",
+                            cursor: !isUnlocked ? "not-allowed" : "pointer",
+                            fontSize: val === "" ? "1.1rem" : "1.05rem",
+                            backgroundColor:
+                              val === "H"
+                                ? "#10b981"
+                                : val === "I"
+                                ? "#f59e0b"
+                                : val === "S"
+                                ? "#3b82f6"
+                                : val === "A"
+                                ? "#ef4444"
+                                : val === "D"
+                                ? "#8b5cf6"
+                                : isUnlocked
+                                ? "rgba(59, 130, 246, 0.08)"
+                                : "var(--bg-tertiary)",
+                            color: val !== "" ? "#ffffff" : isUnlocked ? "var(--primary)" : "var(--text-muted)",
+                            border:
+                              cellSaveStatus === "failed"
+                                ? "2px solid #dc2626"
+                                : cellSaveStatus === "saving"
+                                ? "2px solid var(--primary)"
+                                : val !== ""
+                                ? "none"
+                                : isUnlocked
+                                ? "1.5px dashed var(--primary)"
+                                : "1px dashed var(--border-color)",
+                            boxShadow: val !== "" ? "0 2px 6px rgba(0,0,0,0.18)" : "none",
+                            transition: "all 0.2s ease",
+                            opacity: !isUnlocked && val === "" ? 0.4 : cellSaveStatus === "saving" ? 0.75 : 1,
+                            position: "relative",
+                          }}
+                        >
+                          {val || (isUnlocked ? "+" : "-")}
+                          {isUnlocked && val !== "" && (
+                            <span
+                              style={{
+                                position: "absolute",
+                                top: "3px",
+                                right: "4px",
+                                width: "5px",
+                                height: "5px",
+                                borderRadius: "50%",
+                                backgroundColor: cellSaveStatus === "saved" ? "#ffffff" : "rgba(255, 255, 255, 0.75)",
+                              }}
+                            />
+                          )}
+                        </button>
+                      </td>
+                    );
+                  })}
+
+                  {sortedPertemuan.length === 0 && <td></td>}
+
+                  {sortedPertemuan.length > 0 &&
+                    (() => {
+                      let countH = 0,
+                        countI = 0,
+                        countS = 0,
+                        countA = 0,
+                        countD = 0;
+                      sortedPertemuan.forEach((p) => {
+                        const status = siswa.nilai?.[`_presensi_${p.id}`];
+                        if (status === "H") countH++;
+                        else if (status === "I") countI++;
+                        else if (status === "S") countS++;
+                        else if (status === "A") countA++;
+                        else if (status === "D") countD++;
+                      });
+                      const totalP = sortedPertemuan.length;
+                      const countDianggapHadir = sortedPertemuan.filter((p) => {
+                        const st = siswa.nilai?.[`_presensi_${p.id}`];
+                        return st && statusHitung.includes(st);
+                      }).length;
+                      const persentase = totalP > 0 ? Math.round((countDianggapHadir / totalP) * 100) : 0;
+                      const summaryOpacity = unlockedPertemuanIds.length > 0 ? 0.35 : 1;
+                      return (
+                        <>
+                          <td style={{ textAlign: "center", fontWeight: "700", color: "var(--success)", backgroundColor: "rgba(16, 185, 129, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countH}</td>
+                          <td style={{ textAlign: "center", fontWeight: "700", color: "var(--warning)", backgroundColor: "rgba(245, 158, 11, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countI}</td>
+                          <td style={{ textAlign: "center", fontWeight: "700", color: "#3b82f6", backgroundColor: "rgba(59, 130, 246, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countS}</td>
+                          <td style={{ textAlign: "center", fontWeight: "700", color: "var(--danger)", backgroundColor: "rgba(239, 68, 68, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countA}</td>
+                          <td style={{ textAlign: "center", fontWeight: "700", color: "#8b5cf6", backgroundColor: "rgba(139, 92, 246, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countD}</td>
+                          <td style={{ textAlign: "center", fontWeight: "800", color: "var(--primary)", backgroundColor: "rgba(59, 130, 246, 0.05)", fontSize: "1rem", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{persentase}%</td>
+                        </>
+                      );
+                    })()}
+                </tr>
+              ))
+            )}
+          </tbody>
+          <tfoot>
+            <tr style={{ backgroundColor: "var(--bg-tertiary)", borderTop: "2px solid var(--border-color)" }}>
+              <td colSpan={3} style={{ textAlign: "right", fontWeight: "700", padding: "10px 16px", color: "var(--text-secondary)", fontSize: "0.8rem" }}>
+                Status Kunci:
+              </td>
+              {sortedPertemuan.map((p) => {
+                const isUnlocked = unlockedPertemuanIds.includes(p.id);
+                const isDimmed = unlockedPertemuanIds.length > 0 && !isUnlocked;
+                return (
+                  <td
+                    key={p.id}
+                    style={{
+                      textAlign: "center",
+                      padding: "8px",
+                      opacity: isDimmed ? 0.35 : 1,
+                      transition: "opacity 0.2s ease",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => togglePertemuanLock(p.id)}
+                      aria-label={isUnlocked ? `Kunci ${p.nama}` : `Buka kunci ${p.nama}`}
+                      style={{
+                        background: isUnlocked ? "rgba(239, 68, 68, 0.2)" : "var(--bg-secondary)",
+                        border: isUnlocked ? "1px solid #ef4444" : "1px solid var(--border-color)",
+                        borderRadius: "6px",
+                        minWidth: "32px",
+                        minHeight: "32px",
+                        padding: "4px 8px",
+                        color: isUnlocked ? "#ef4444" : "var(--text-muted)",
+                        cursor: "pointer",
+                        fontSize: "0.78rem",
+                        fontWeight: "bold",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: "4px",
+                        transition: "all 0.2s",
+                      }}
+                      title={isUnlocked ? "Klik untuk mengunci kolom ini" : "Klik untuk membuka kunci kolom ini"}
+                    >
+                      {isUnlocked ? "🔓" : "🔒"}
+                    </button>
+                  </td>
+                );
+              })}
+              {sortedPertemuan.length > 0 && (
+                <td colSpan={6} style={{ opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}></td>
+              )}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      {/* Dynamic Legend Reflecting Active % Attendance Settings */}
+      <div className="presensi-header-wrap" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", padding: "0 24px", marginTop: "4px" }}>
+        <div style={{ display: "flex", gap: "16px", fontSize: "0.82rem", color: "var(--text-secondary)", flexWrap: "wrap" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600" }}>
+            <span style={{ width: "14px", height: "14px", borderRadius: "4px", backgroundColor: "var(--success)", display: "inline-block" }}></span>
+            Hadir ({statusHitung.includes("H") ? "100" : "0"})
+          </span>
+          <span style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600" }}>
+            <span style={{ width: "14px", height: "14px", borderRadius: "4px", backgroundColor: "#3b82f6", display: "inline-block" }}></span>
+            Sakit ({statusHitung.includes("S") ? "100" : "0"})
+          </span>
+          <span style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600" }}>
+            <span style={{ width: "14px", height: "14px", borderRadius: "4px", backgroundColor: "var(--warning)", display: "inline-block" }}></span>
+            Izin ({statusHitung.includes("I") ? "100" : "0"})
+          </span>
+          <span style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600" }}>
+            <span style={{ width: "14px", height: "14px", borderRadius: "4px", backgroundColor: "var(--danger)", display: "inline-block" }}></span>
+            Alpha (0)
+          </span>
+          <span style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600" }}>
+            <span style={{ width: "14px", height: "14px", borderRadius: "4px", backgroundColor: "#8b5cf6", display: "inline-block" }}></span>
+            Dispensasi ({statusHitung.includes("D") ? "100" : "0"})
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
