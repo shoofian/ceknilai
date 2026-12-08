@@ -6,11 +6,13 @@ import { useRouter } from 'next/navigation';
 import { FileText, Printer, Search, Users, CheckCircle, AlertTriangle, ArrowLeft, Download, Upload, Loader2 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { usePrivacyMask } from '@/components/PrivacyMaskContext';
+import { useConfirm } from '@/components/ConfirmProvider';
 
 export default function ERaporDashboard() {
   const router = useRouter();
   const fileInputRef = useRef(null);
   const { maskName, maskNisn, maskDob } = usePrivacyMask();
+  const { confirmAsync } = useConfirm();
   
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -72,6 +74,26 @@ export default function ERaporDashboard() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const incompleteBiodataStudents = React.useMemo(
+    () => students.filter((s) => s.status_pengisian !== "Selesai"),
+    [students]
+  );
+
+  const handlePrintAllGuard = async () => {
+    if (incompleteBiodataStudents.length > 0) {
+      const ok = await confirmAsync(
+        `⚠️ Pre-Flight Check e-Rapor:\nMasih ada ${incompleteBiodataStudents.length} dari ${students.length} siswa yang biodatanya belum lengkap (Status: Belum Selesai).\n\nApakah Anda tetap ingin melanjutkan ke halaman Cetak Semua Rapor?`,
+        {
+          title: "⚠️ Biodata Belum Lengkap",
+          confirmText: "Ya, Tetap Cetak",
+          cancelText: "Lengkapi Dulu",
+        }
+      );
+      if (!ok) return;
+    }
+    router.push(`/guru/erapor/cetak-semua?semester=${selectedSemester}`);
   };
 
   useEffect(() => {
@@ -379,6 +401,38 @@ export default function ERaporDashboard() {
         </div>
       </div>
 
+      {/* Pre-Flight Readiness Banner */}
+      {students.length > 0 && incompleteBiodataStudents.length > 0 && (
+        <div
+          className="glass-card"
+          style={{
+            padding: "14px 18px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "12px",
+            borderLeft: "4px solid #f59e0b",
+            backgroundColor: "rgba(245, 158, 11, 0.08)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "0.88rem" }}>
+            <AlertTriangle size={20} style={{ color: "#d97706", flexShrink: 0 }} />
+            <span>
+              <strong>Pre-Flight e-Rapor:</strong> {incompleteBiodataStudents.length} dari {students.length} siswa masih memiliki biodata yang belum lengkap sebelum cetak rapor.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowBiodataModal(true)}
+            className="btn btn-secondary"
+            style={{ padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700" }}
+          >
+            Periksa Kelengkapan →
+          </button>
+        </div>
+      )}
+
       {/* Table Section */}
       <div className="glass-card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "16px" }}>
@@ -397,9 +451,14 @@ export default function ERaporDashboard() {
               <button onClick={() => setShowBiodataModal(true)} className="btn btn-secondary" style={{ padding: "6px 16px", fontSize: "0.85rem", gap: "6px" }}>
                 <FileText size={16} /> Detail Kelengkapan
               </button>
-              <Link href={`/guru/erapor/cetak-semua?semester=${selectedSemester}`} className="btn btn-primary" style={{ padding: "6px 16px", fontSize: "0.85rem", gap: "6px" }}>
+              <button
+                type="button"
+                onClick={handlePrintAllGuard}
+                className="btn btn-primary"
+                style={{ padding: "6px 16px", fontSize: "0.85rem", gap: "6px" }}
+              >
                 <Printer size={16} /> Cetak Semua Rapor
-              </Link>
+              </button>
             </div>
           </div>
           

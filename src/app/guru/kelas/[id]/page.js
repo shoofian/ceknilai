@@ -1930,9 +1930,32 @@ function DetailKelasContent({ params: paramsPromise }) {
 
   const handleTogglePublish = async () => {
     const newStatus = !kelas.isNilaiAkhirGenerated;
-    const confirmMsg = newStatus 
-      ? "🚀 Apakah Anda yakin ingin MENAMPILKAN dan MEMPUBLIKASIKAN Nilai Akhir? Siswa akan bisa melihat nilai akhir aktual dan status kelulusan mereka." 
-      : "🔒 Apakah Anda yakin ingin MENARIK KEMBALI Nilai Akhir? Nilai akhir akan kembali disembunyikan dari siswa.";
+    let confirmMsg = "🔒 Apakah Anda yakin ingin MENARIK KEMBALI Nilai Akhir? Nilai akhir akan kembali disembunyikan dari siswa.";
+
+    if (newStatus) {
+      const siswaList = kelas?.siswa || [];
+      const rankedList = analyticsData?.ranked || [];
+      const incompleteCount = rankedList.length > 0
+        ? rankedList.filter(s => !s.complete).length
+        : siswaList.filter(s => (kelas?.kolomNilai || []).some(col => {
+            const val = s.nilai?.[col.id];
+            return !col.isGroup && !col.isPresensi && (val === undefined || val === null || val === "");
+          })).length;
+      const belowKkmCount = analyticsData?.kkmVal !== null && analyticsData?.kkmVal !== undefined
+        ? rankedList.filter(s => s.complete && s.finalScore < analyticsData.kkmVal).length
+        : 0;
+      const tempNisnCount = siswaList.filter(s => isTemporaryNisn(s.nisn)).length;
+
+      const warnings = [];
+      if (incompleteCount > 0) warnings.push(`• ${incompleteCount} siswa masih memiliki komponen nilai yang belum lengkap`);
+      if (belowKkmCount > 0) warnings.push(`• ${belowKkmCount} siswa memiliki nilai akhir di bawah KKM (${analyticsData.kkmVal})`);
+      if (tempNisnCount > 0) warnings.push(`• ${tempNisnCount} siswa masih memakai NISN sementara (TMP)`);
+
+      confirmMsg = warnings.length > 0
+        ? `⚠️ Pemeriksaan Sebelum Publikasi:\n${warnings.join("\n")}\n\nApakah Anda tetap ingin mempublikasikan Nilai Akhir ke portal siswa?`
+        : "🚀 Semua komponen nilai terisi penuh & siap!\nApakah Anda yakin ingin MENAMPILKAN dan MEMPUBLIKASIKAN Nilai Akhir ke portal siswa?";
+    }
+
     triggerConfirm(confirmMsg, async () => {
       try {
         const response = await fetch(`/api/kelas/${classId}`, {
