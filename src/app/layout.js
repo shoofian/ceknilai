@@ -1,6 +1,7 @@
 import "./globals.css";
 import { ClientProviders } from "@/components/ClientProviders";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
+import CraftedCredit from "@/components/CraftedCredit";
 
 export const metadata = {
   title: "Cek Nilai - Sistem Penilaian Online Guru & Siswa",
@@ -35,7 +36,7 @@ export default function RootLayout({ children }) {
           </div>
           <PwaInstallPrompt />
           <footer className="no-print" style={{ textAlign: "center", padding: "16px", color: "var(--text-secondary)", fontSize: "0.85rem", borderTop: "1px solid var(--border-color)", backgroundColor: "var(--bg-primary)" }}>
-            Crafted by <strong style={{ color: "var(--primary)" }}>NIAL</strong>
+            <CraftedCredit size="0.85rem" />
           </footer>
         </ClientProviders>
       </body>

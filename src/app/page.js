@@ -1,5 +1,6 @@
 "use client";
 import { useConfirm } from "@/components/ConfirmProvider";
+import CraftedCredit from "@/components/CraftedCredit";
 
 
 import { useState, useEffect, Fragment, Suspense } from "react";
@@ -501,9 +502,8 @@ function StudentPortalContent() {
             <h2 style={{ fontSize: "clamp(1.75rem, 5vw, 2.8rem)", fontWeight: "800", letterSpacing: "-0.04em", lineHeight: 1.15, background: "linear-gradient(135deg, var(--text-primary) 30%, var(--primary))", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
               Pantau Hasil Belajar Kamu Secara Transparan
             </h2>
-            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.85rem", color: "var(--text-muted)", marginTop: "4px" }}>
-              <span>Crafted by</span>
-              <span style={{ fontWeight: "700", color: "var(--text-secondary)" }}>NIAL</span>
+            <div style={{ marginTop: "4px" }}>
+              <CraftedCredit size="0.86rem" />
             </div>
           </div>
 

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import CraftedCredit from "@/components/CraftedCredit";
 import { useConfirm } from "@/components/ConfirmProvider";
 
 export default function LoginGuru() {
@@ -159,9 +160,8 @@ export default function LoginGuru() {
             <h2 style={{ fontSize: "clamp(1.75rem, 5vw, 2.8rem)", fontWeight: "800", letterSpacing: "-0.04em", lineHeight: 1.15, background: "linear-gradient(135deg, var(--text-primary) 30%, var(--primary))", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
               Kelola Kelas dan Skema Penilaian Anda
             </h2>
-            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.85rem", color: "var(--text-muted)", marginTop: "4px" }}>
-              <span>Crafted by</span>
-              <span style={{ fontWeight: "700", color: "var(--text-secondary)" }}>NIAL</span>
+            <div style={{ marginTop: "4px" }}>
+              <CraftedCredit size="0.86rem" />
             </div>
           </div>
 

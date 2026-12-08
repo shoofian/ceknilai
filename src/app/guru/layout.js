@@ -5,6 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import GuruAIAssistant from "@/components/GuruAIAssistant";
 import PromoModal from "@/components/PromoModal";
+import CraftedCredit from "@/components/CraftedCredit";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { PrivacyMaskProvider, usePrivacyMask } from "@/components/PrivacyMaskContext";
 
@@ -837,8 +838,8 @@ export default function GuruLayout({ children }) {
               >
                 🚪 Keluar Sistem
               </button>
-              <div style={{ textAlign: "center", fontSize: "0.72rem", color: "var(--text-muted)", paddingTop: "4px", letterSpacing: "0.02em" }}>
-                Crafted by <strong style={{ color: "var(--text-secondary)", fontWeight: "700" }}>NIAL</strong>
+              <div style={{ textAlign: "center", paddingTop: "4px" }}>
+                <CraftedCredit size="0.74rem" />
               </div>
             </>
           )}
