@@ -522,24 +522,31 @@ div[style*="position: fixed"] > .glass-card:hover,
   font-size: 0.78rem !important;
 }
 
+.premium-table.table-density-small .col-select {
+  width: 38px !important;
+  min-width: 38px !important;
+  left: 0 !important;
+}
+
 .premium-table.table-density-small .col-no {
   width: 32px !important;
   min-width: 32px !important;
+  left: 38px !important;
 }
 
 .premium-table.table-density-small .sticky-nama {
-  left: 32px !important;
-  max-width: 120px !important;
-  min-width: 120px !important;
-  width: 120px !important;
+  left: 70px !important;
+  max-width: 132px !important;
+  min-width: 132px !important;
+  width: 132px !important;
   font-size: 0.76rem !important;
   padding: 4px 6px !important;
 }
 
 .premium-table.table-density-small .sticky-nama.expanded-active {
-  max-width: 190px !important;
-  min-width: 190px !important;
-  width: 190px !important;
+  max-width: 195px !important;
+  min-width: 195px !important;
+  width: 195px !important;
 }
 
 .premium-table.table-density-small .col-add {
@@ -564,6 +571,7 @@ div[style*="position: fixed"] > .glass-card:hover,
 }
 
 @media (max-width: 768px) {
+  .premium-table.table-density-small .col-select,
   .premium-table.table-density-small .col-no {
     position: static !important;
     left: auto !important;
@@ -575,18 +583,18 @@ div[style*="position: fixed"] > .glass-card:hover,
   .buku-nilai-focus-card .premium-table.table-density-small .sticky-nama,
   .buku-nilai-focus-card .premium-table.table-density-small th.sticky-nama {
     left: 0 !important;
-    max-width: 76px !important;
-    min-width: 76px !important;
-    width: 76px !important;
-    font-size: 0.68rem !important;
-    padding: 4px 5px !important;
+    max-width: 112px !important;
+    min-width: 112px !important;
+    width: 112px !important;
+    font-size: 0.74rem !important;
+    padding: 5px 6px !important;
   }
 
   .premium-table.table-density-small .sticky-nama.expanded-active,
   .buku-nilai-focus-card .premium-table.table-density-small .sticky-nama.expanded-active {
-    max-width: 130px !important;
-    min-width: 130px !important;
-    width: 130px !important;
+    max-width: 180px !important;
+    min-width: 180px !important;
+    width: 180px !important;
   }
 
   .premium-table.table-density-small .col-add button {

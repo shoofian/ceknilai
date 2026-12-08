@@ -5056,7 +5056,7 @@ function DetailKelasContent({ params: paramsPromise }) {
 
   return (
     <>
-      <div style={{ display: "flex", flexDirection: "column", gap: "28px", paddingBottom: "40px" }}>
+      <div className="kelas-detail-stack" style={{ display: "flex", flexDirection: "column", gap: "24px", paddingBottom: "40px" }}>
       
       {/* Breadcrumbs */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
@@ -5361,27 +5361,44 @@ function DetailKelasContent({ params: paramsPromise }) {
             )}
 
           </h2>
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "8px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "8px", flexWrap: "wrap" }}>
             <p style={{ color: "var(--text-secondary)", margin: 0, fontWeight: "500", fontSize: "0.85rem" }}>
               {kelas.mataPelajaran} &bull; {kelas.tahunAjaran} ({kelas.semester || "Ganjil"})
             </p>
+            {totalBobot === 100 && (
+              <span
+                className="badge badge-success"
+                style={{ fontSize: "0.68rem", padding: "2px 8px", fontWeight: "700" }}
+                title="Total bobot seluruh komponen sudah tepat 100%"
+              >
+                ✓ Bobot 100%
+              </span>
+            )}
           </div>
         </div>
 
-        {/* Weights overview */}
-        <div style={{ display: "flex", alignItems: "flex-end", gap: "16px", flex: "0 0 auto" }}>
-          <div className="mobile-compact-stats" style={{ textAlign: "right", backgroundColor: "var(--bg-tertiary)", padding: "12px 16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
-            <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: "700" }}>TOTAL PERSENTASE BOBOT</span>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", justifyContent: "flex-end", marginTop: "4px", flexWrap: "wrap" }}>
-              <span style={{ fontSize: "1.5rem", fontWeight: "800", color: totalBobot === 100 ? "var(--success)" : "var(--warning)", lineHeight: "1" }}>
-                {totalBobot}%
-              </span>
-              <span className={`badge ${totalBobot === 100 ? "badge-success" : "badge-warning"}`} style={{ fontSize: "0.65rem" }}>
-                {totalBobot === 100 ? "Lengkap" : "Harus 100%"}
-              </span>
-            </div>
+        {/* Weights warning overview — hanya menonjol bila bobot belum 100% (Management by Exception) */}
+        {totalBobot !== 100 && (
+          <div style={{ display: "flex", alignItems: "flex-end", gap: "16px", flex: "0 0 auto" }}>
+            <button
+              type="button"
+              onClick={handleOpenKolomModal}
+              className="mobile-compact-stats"
+              style={{ textAlign: "right", backgroundColor: "rgba(245, 158, 11, 0.08)", padding: "10px 14px", borderRadius: "var(--radius-md)", border: "1px solid rgba(245, 158, 11, 0.35)", cursor: "pointer" }}
+              title="Klik untuk menyesuaikan bobot komponen agar totalnya tepat 100%"
+            >
+              <span style={{ fontSize: "0.7rem", color: "#d97706", fontWeight: "800", display: "block" }}>⚠️ TOTAL BOBOT BELUM 100%</span>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", justifyContent: "flex-end", marginTop: "3px", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "1.35rem", fontWeight: "800", color: "var(--warning)", lineHeight: "1" }}>
+                  {totalBobot}%
+                </span>
+                <span className="badge badge-warning" style={{ fontSize: "0.65rem" }}>
+                  Atur Bobot →
+                </span>
+              </div>
+            </button>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Alert Komponen Nilai Belum Diatur */}
@@ -5456,7 +5473,7 @@ function DetailKelasContent({ params: paramsPromise }) {
           border: "1px solid var(--border-color)",
           width: "100%"
         }}>
-          {[{ id: "nilai", label: "📊 Nilai" }, { id: "presensi", label: "📅 Presensi" }, { id: "analitik", label: "📈 Analitik" }, { id: "tindak-lanjut", label: "📢 Lanjutan" }].map(tab => (
+          {[{ id: "nilai", label: "📊 Nilai" }, { id: "presensi", label: "📅 Presensi" }, { id: "analitik", label: "📈 Analitik" }, { id: "tindak-lanjut", label: "📢 Kendala" }].map(tab => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
@@ -5504,7 +5521,7 @@ function DetailKelasContent({ params: paramsPromise }) {
             { id: "nilai", icon: "📊", title: "Manajemen Nilai", desc: "Kelola kolom, aspek penilaian, dan daftar nilai siswa." },
             { id: "presensi", icon: "📅", title: "Presensi Siswa", desc: "Isi dan pantau kehadiran siswa untuk mapel Anda." },
             { id: "analitik", icon: "📈", title: "Analitik Kelas", desc: "Lihat statistik, peringkat, dan tren nilai." },
-            { id: "tindak-lanjut", label: "📢 Lanjutan", icon: "📢", title: "Tindak Lanjut & e-Rapor", desc: "Kirim rapor mini, kelola e-Rapor, dan rekap aksi." }
+            { id: "tindak-lanjut", label: "📢 Kendala", icon: "📢", title: "Kendala & Tindak Lanjut", desc: "Daftar siswa perlu perhatian, laporan wali kelas, dan rekap aksi." }
           ].map(menu => (
             <div 
               key={menu.id}
@@ -6319,15 +6336,14 @@ function DetailKelasContent({ params: paramsPromise }) {
             <div>
               <h4 style={{ fontSize: "1.25rem", fontWeight: "800" }}>📅 Tabel Presensi (Kehadiran)</h4>
               <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                Kelola kehadiran siswa. Klik pada sel untuk mengubah status: <strong style={{color:"var(--success)"}}>H</strong> (Hadir), <strong style={{color:"var(--warning)"}}>I</strong> (Izin), <strong style={{color:"#3b82f6"}} >S</strong> (Sakit), <strong style={{color:"#8b5cf6"}}>D</strong> (Dispensasi), <strong style={{color:"var(--danger)"}}>A</strong> (Alpha).
+                Kelola kehadiran siswa. Klik pada sel untuk mengubah status: <strong style={{color:"var(--success)"}}>H</strong> (Hadir), <strong style={{color:"#3b82f6"}}>I</strong> (Izin), <strong style={{color:"var(--warning)"}}>S</strong> (Sakit), <strong style={{color:"#8b5cf6"}}>D</strong> (Dispensasi), <strong style={{color:"var(--danger)"}}>A</strong> (Alpha).
               </p>
             </div>
-            <div style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(3, 1fr)",
-              gap: "4px",
-              width: "100%",
-              marginTop: "4px"
+            <div className="presensi-actions-grid" style={{
+              display: "flex",
+              gap: "6px",
+              flexWrap: "wrap",
+              alignItems: "center"
             }}>
               <button 
                 onClick={async () => {
@@ -6402,8 +6418,8 @@ function DetailKelasContent({ params: paramsPromise }) {
             const statusHitung = kelas.skemaPenilaian?.presensi?.statusHitung || ['H'];
             const allStatus = [
               { id: 'H', label: 'Hadir', color: 'var(--success)' },
-              { id: 'I', label: 'Izin', color: 'var(--warning)' },
-              { id: 'S', label: 'Sakit', color: '#3b82f6' },
+              { id: 'I', label: 'Izin', color: '#3b82f6' },
+              { id: 'S', label: 'Sakit', color: 'var(--warning)' },
               { id: 'D', label: 'Dispensasi', color: '#8b5cf6' },
             ];
             const toggleStatus = async (statusId) => {
@@ -6509,11 +6525,11 @@ function DetailKelasContent({ params: paramsPromise }) {
                       <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Hadir</span>
                     </div>
                     <div>
-                      <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--warning)" }}>{presensiStats.totalI}</span>
+                      <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "#3b82f6" }}>{presensiStats.totalI}</span>
                       <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Izin</span>
                     </div>
                     <div>
-                      <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "#3b82f6" }}>{presensiStats.totalS}</span>
+                      <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--warning)" }}>{presensiStats.totalS}</span>
                       <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginLeft: "4px", fontWeight: "600" }}>Sakit</span>
                     </div>
                     <div>
@@ -6890,20 +6906,43 @@ function DetailKelasContent({ params: paramsPromise }) {
         
         <div className="buku-nilai-header" style={{ padding: "0 24px 16px 24px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", flexShrink: 0 }}>
           <div className="buku-nilai-title" style={{ flex: "1 1 200px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-              <h4 style={{ fontSize: "1.25rem", fontWeight: "800", margin: 0 }}>📊 Buku Nilai Kelas</h4>
-              {isFocusCard && (
-                <span style={{ fontSize: "0.75rem", padding: "2px 8px", borderRadius: "12px", backgroundColor: "var(--primary-glow)", color: "var(--primary)", fontWeight: "700" }}>
-                  Mode Fokus
-                </span>
-              )}
-            </div>
-            <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", margin: 0 }}>
-              Ketik nilai pada tabel. Terkunci otomatis saat kursor berpindah.
-            </p>
+            {(() => {
+              const vals = Object.values(saveStatus || {});
+              const savingCount = vals.filter(v => v === "saving").length;
+              const failedCount = vals.filter(v => v === "failed").length;
+              const savedAny = vals.some(v => v === "saved");
+              return (
+                <>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
+                    <h4 style={{ fontSize: "1.25rem", fontWeight: "800", margin: 0 }}>📊 Buku Nilai Kelas</h4>
+                    {isFocusCard && (
+                      <span style={{ fontSize: "0.72rem", padding: "2px 8px", borderRadius: "12px", backgroundColor: "var(--primary-glow)", color: "var(--primary)", fontWeight: "700" }}>
+                        Mode Fokus
+                      </span>
+                    )}
+                    {savingCount > 0 ? (
+                      <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(59, 130, 246, 0.12)", color: "#2563eb", fontWeight: "700" }}>
+                        ⏳ Menyimpan ({savingCount})...
+                      </span>
+                    ) : failedCount > 0 ? (
+                      <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(239, 68, 68, 0.14)", color: "#dc2626", fontWeight: "800" }}>
+                        ⚠️ {failedCount} sel gagal simpan
+                      </span>
+                    ) : savedAny ? (
+                      <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(16, 185, 129, 0.12)", color: "#059669", fontWeight: "700" }}>
+                        ✓ Tersimpan otomatis
+                      </span>
+                    ) : null}
+                  </div>
+                  <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", margin: 0 }}>
+                    Ketik nilai pada tabel. Tersimpan otomatis saat pindah sel.
+                  </p>
+                </>
+              );
+            })()}
           </div>
           
-          {/* Action Toolbar */}
+          {/* Action Toolbar — Posisi kontrol inti konsisten di semua fase */}
           <div className="buku-nilai-actions" style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", overflow: "visible", paddingBottom: "4px" }}>
             {isFocusCard && (
               <button
@@ -6915,12 +6954,26 @@ function DetailKelasContent({ params: paramsPromise }) {
                 ✕ <span className="hide-on-mobile">Keluar Fokus</span>
               </button>
             )}
-            {effectiveClassPhase.phase === "akhir" ? (
+            <button 
+              onClick={() => { setKelolaSiswaTab('tambah'); setKelolaSiswaModalOpen(true); }}
+              className={`hide-on-mobile ${(!kelas?.siswa || kelas.siswa.length === 0) ? "btn btn-primary" : "btn btn-outline"}`} 
+              style={{ width: "auto", padding: "6px 11px", fontSize: "0.78rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap", boxShadow: (!kelas?.siswa || kelas.siswa.length === 0) ? "0 0 0 4px rgba(59,130,246,0.2)" : "none", animation: (!kelas?.siswa || kelas.siswa.length === 0) ? "pulse-soft 2s infinite" : "none" }}
+            >
+              + Siswa
+            </button>
+            <button 
+              onClick={() => { handleOpenKolomModal(); }} 
+              className={`hide-on-mobile ${(!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "btn btn-primary" : "btn btn-outline"}`} 
+              style={{ width: "auto", padding: "6px 11px", fontSize: "0.78rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap", boxShadow: (!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "0 0 0 4px rgba(59,130,246,0.2)" : "none", animation: (!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "pulse-soft 2s infinite" : "none" }}
+            >
+              + Komponen
+            </button>
+            {effectiveClassPhase.phase === "akhir" && (
               <>
                 <button
                   onClick={() => { setCetakEksporTab('laporan'); setCetakEksporModalOpen(true); }}
                   className="hide-on-mobile btn btn-primary"
-                  style={{ width: "auto", padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap" }}
+                  style={{ width: "auto", padding: "6px 12px", fontSize: "0.78rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap" }}
                   title="Cetak laporan, kartu, integrasi e-Rapor & ekspor Excel"
                 >
                   🖨️ Cetak &amp; Ekspor
@@ -6929,27 +6982,10 @@ function DetailKelasContent({ params: paramsPromise }) {
                   onClick={() => setNormModalOpen(true)}
                   disabled={kelas.archived}
                   className="hide-on-mobile btn btn-outline"
-                  style={{ width: "auto", padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", opacity: kelas.archived ? 0.5 : 1 }}
+                  style={{ width: "auto", padding: "6px 11px", fontSize: "0.78rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", opacity: kelas.archived ? 0.5 : 1 }}
                   title="Buka Normalisasi Nilai Akhir"
                 >
                   ⚖️ Normalisasi
-                </button>
-              </>
-            ) : (
-              <>
-                <button 
-                  onClick={() => { setKelolaSiswaTab('tambah'); setKelolaSiswaModalOpen(true); }}
-                  className={`hide-on-mobile ${(!kelas?.siswa || kelas.siswa.length === 0) ? "btn btn-primary" : "btn btn-outline"}`} 
-                  style={{ width: "auto", padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", boxShadow: (!kelas?.siswa || kelas.siswa.length === 0) ? "0 0 0 4px rgba(59,130,246,0.2)" : "none", animation: (!kelas?.siswa || kelas.siswa.length === 0) ? "pulse-soft 2s infinite" : "none" }}
-                >
-                  + Siswa
-                </button>
-                <button 
-                  onClick={() => { handleOpenKolomModal(); }} 
-                  className={`hide-on-mobile ${(!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "btn btn-primary" : "btn btn-outline"}`} 
-                  style={{ width: "auto", padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", boxShadow: (!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "0 0 0 4px rgba(59,130,246,0.2)" : "none", animation: (!kelas?.kolomNilai || kelas.kolomNilai.length === 0) ? "pulse-soft 2s infinite" : "none" }}
-                >
-                  + Komponen
                 </button>
               </>
             )}
@@ -7393,6 +7429,51 @@ function DetailKelasContent({ params: paramsPromise }) {
                   </div>
                 )}
 
+                {/* Quick Vertical 1-Column Input Mode Trigger (Eliminates 2D Mobile Scroll) */}
+                {(() => {
+                  const assessmentCols = flatGradeComponents.filter(c => !c.isPresensi);
+                  if (assessmentCols.length === 0) return null;
+                  return (
+                    <select
+                      aria-label="Input nilai 1 komponen secara vertikal"
+                      value=""
+                      onChange={(e) => {
+                        const target = assessmentCols.find(c => c.id === e.target.value);
+                        if (target) {
+                          setFocusColumnSettingsOpen(false);
+                          setFocusColumn({
+                            type: 'nilai',
+                            id: target.id,
+                            nama: target.fullName || target.nama,
+                            maxVal: 100
+                          });
+                        }
+                      }}
+                      title="Pilih 1 komponen untuk mengisi nilai ke bawah tanpa geser kanan-kiri (nyaman di HP)"
+                      style={{
+                        padding: "6px 10px",
+                        borderRadius: "8px",
+                        border: "1px solid rgba(59, 130, 246, 0.35)",
+                        backgroundColor: "rgba(59, 130, 246, 0.08)",
+                        color: "var(--primary)",
+                        fontSize: "0.78rem",
+                        fontWeight: "700",
+                        cursor: "pointer",
+                        outline: "none",
+                        whiteSpace: "nowrap",
+                        maxWidth: "165px",
+                      }}
+                    >
+                      <option value="" disabled>🎯 Input 1 Kolom...</option>
+                      {assessmentCols.map(c => (
+                        <option key={c.id} value={c.id}>
+                          {c.fullName || c.nama}
+                        </option>
+                      ))}
+                    </select>
+                  );
+                })()}
+
                 {/* Dropdown Mode Tabel: Reguler vs Remedial/Pengayaan */}
                 {isRemedialEnabled && (
                   <select
@@ -7758,7 +7839,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                 <table className={`premium-table crosshair-highlight ${tableDensity === "small" ? "table-density-small" : ""}`} style={{ width: "100%", minWidth: compactInputMode ? "600px" : "800px" }}>
                   <thead style={{ position: "sticky", top: 0, zIndex: 20 }}>
                     <tr>
-                      <th rowSpan={hasGroups ? 2 : 1} style={{ width: "50px", minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", position: "sticky", top: 0, zIndex: 20 }}>
+                      <th className="col-select" rowSpan={hasGroups ? 2 : 1} style={{ width: "44px", minWidth: "44px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", position: "sticky", left: 0, top: 0, zIndex: 35 }}>
                         <input
                           type="checkbox"
                           checked={kelas.siswa.length > 0 && selectedNisns.length === kelas.siswa.length}
@@ -7766,10 +7847,10 @@ function DetailKelasContent({ params: paramsPromise }) {
                           style={{ cursor: "pointer", width: "16px", height: "16px" }}
                         />
                       </th>
-                      <th data-col="no" className="col-no" rowSpan={hasGroups ? 2 : 1} style={{ width: "40px", minWidth: "40px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", position: "sticky", left: 0, top: 0, zIndex: 35 }}>
+                      <th data-col="no" className="col-no" rowSpan={hasGroups ? 2 : 1} style={{ width: "40px", minWidth: "40px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", position: "sticky", left: "44px", top: 0, zIndex: 35 }}>
                         No
                       </th>
-                      <th className="sticky-nama" rowSpan={hasGroups ? 2 : 1} style={{ position: "sticky", left: "40px", top: 0, zIndex: 35, backgroundColor: "var(--bg-tertiary)", boxShadow: "4px 0 8px rgba(0,0,0,0.05)", cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('nama')}>
+                      <th className="sticky-nama" rowSpan={hasGroups ? 2 : 1} style={{ position: "sticky", left: "84px", top: 0, zIndex: 35, backgroundColor: "var(--bg-tertiary)", boxShadow: "4px 0 8px rgba(0,0,0,0.05)", cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('nama')}>
                         Nama Siswa {sortConfig.key === 'nama' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}
                       </th>
                       {!compactInputMode && (
@@ -7988,7 +8069,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                   return (
                     <Fragment key={student.nisn}>
                       <tr style={{ backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
-                        <td data-label="Pilih" style={{ width: "50px", minWidth: "50px", textAlign: "center" }}>
+                        <td data-label="Pilih" className="col-select" style={{ width: "44px", minWidth: "44px", textAlign: "center", position: "sticky", left: 0, zIndex: 6, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
                           <input
                             type="checkbox"
                             checked={selectedNisns.includes(student.nisn)}
@@ -7996,18 +8077,40 @@ function DetailKelasContent({ params: paramsPromise }) {
                             style={{ cursor: "pointer", width: "16px", height: "16px" }}
                           />
                         </td>
-                        <td data-col="no" className="col-no" data-label="No" style={{ width: "40px", minWidth: "40px", textAlign: "center", color: "var(--text-secondary)", fontWeight: "bold", position: "sticky", left: 0, zIndex: 5, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
+                        <td data-col="no" className="col-no" data-label="No" style={{ width: "40px", minWidth: "40px", textAlign: "center", color: "var(--text-secondary)", fontWeight: "bold", position: "sticky", left: "44px", zIndex: 6, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
                           {student.absenNo || (idx + 1)}
                         </td>
                         <td 
                           data-label="Nama Siswa"
                           className={`sticky-nama ${isNamaColumnExpanded ? 'expanded-active' : ''}`}
                           onClick={toggleNamaExpand}
-                          title="Klik untuk melihat nama lengkap"
-                          style={{ fontWeight: "600", position: "sticky", left: "40px", zIndex: 5, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)", boxShadow: "4px 0 8px rgba(0,0,0,0.05)", cursor: "pointer" }}
+                          title="Klik nama untuk memperlebar kolom, atau klik ikon kartu di kanan untuk detail siswa"
+                          style={{ fontWeight: "600", position: "sticky", left: "84px", zIndex: 6, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)", boxShadow: "4px 0 8px rgba(0,0,0,0.05)", cursor: "pointer" }}
                         >
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px", width: "100%", overflow: "hidden" }}>
-                            <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", width: "100%", display: "block" }}>{formatNameForMobile(student.nama, isNamaColumnExpanded)}</span>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "4px", width: "100%", overflow: "hidden" }}>
+                            <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", flex: 1, minWidth: 0, display: "block" }}>{formatNameForMobile(student.nama, isNamaColumnExpanded)}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenFocusStudent(student, "nilai");
+                              }}
+                              title={`Buka kartu nilai & catatan ${maskName(student.nama)}`}
+                              aria-label={`Buka kartu siswa ${maskName(student.nama)}`}
+                              style={{
+                                background: "var(--bg-primary)",
+                                border: "1px solid var(--border-color)",
+                                borderRadius: "5px",
+                                padding: "2px 4px",
+                                fontSize: "0.68rem",
+                                lineHeight: 1,
+                                cursor: "pointer",
+                                color: "var(--primary)",
+                                flexShrink: 0,
+                              }}
+                            >
+                              🪪
+                            </button>
                           </div>
                         </td>
                         {!compactInputMode && (
@@ -8436,10 +8539,10 @@ function DetailKelasContent({ params: paramsPromise }) {
                           title={(!kelas.archived && !isLocked) ? "Klik untuk penyesuaian nilai akhir (Katrol Rahasia)" : ""}
                         >
                           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }} className="final-score-cell">
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "3px", lineHeight: 1.15 }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", lineHeight: 1.15 }}>
                               {finalScore.toFixed(2)}
                               {!student.nilai?._katrol && !kelas.archived && !isLocked && (
-                                <span style={{ fontSize: "0.64rem" }} className="hover-lock">🔒</span>
+                                <span style={{ fontSize: "0.66rem", opacity: 0.6 }} title="Klik untuk atur katrol nilai akhir">🎛️</span>
                               )}
                             </span>
 
@@ -9457,27 +9560,58 @@ function DetailKelasContent({ params: paramsPromise }) {
           background-color: var(--bg-tertiary) !important;
         }
 
+        .buku-nilai-focus-card .col-select,
+        .buku-nilai-focus-card th.col-select {
+          position: sticky !important;
+          left: 0 !important;
+          z-index: 35 !important;
+        }
+
+        .buku-nilai-focus-card td.col-select {
+          position: sticky !important;
+          left: 0 !important;
+          z-index: 6 !important;
+        }
+
         .buku-nilai-focus-card .sticky-nama {
-          left: 40px !important;
+          left: 84px !important;
         }
 
         .buku-nilai-focus-card th.sticky-nama {
           top: 0 !important;
-          left: 40px !important;
+          left: 84px !important;
           z-index: 35 !important;
         }
 
         .buku-nilai-focus-card th[data-col="no"] {
           position: sticky !important;
           top: 0 !important;
-          left: 0 !important;
+          left: 44px !important;
           z-index: 35 !important;
         }
 
         .buku-nilai-focus-card td[data-col="no"] {
           position: sticky !important;
-          left: 0 !important;
-          z-index: 5 !important;
+          left: 44px !important;
+          z-index: 6 !important;
+        }
+
+        @media (max-width: 768px) {
+          .col-select,
+          .col-no,
+          .buku-nilai-focus-card .col-select,
+          .buku-nilai-focus-card th.col-select,
+          .buku-nilai-focus-card td.col-select,
+          .buku-nilai-focus-card th[data-col="no"],
+          .buku-nilai-focus-card td[data-col="no"] {
+            position: static !important;
+            left: auto !important;
+          }
+          .sticky-nama,
+          .buku-nilai-focus-card .sticky-nama,
+          .buku-nilai-focus-card th.sticky-nama {
+            left: 0 !important;
+          }
         }
 
         @keyframes focusFadeIn {
@@ -9490,6 +9624,17 @@ function DetailKelasContent({ params: paramsPromise }) {
         }
 
         @media (max-width: 576px) {
+          .kelas-detail-stack {
+            gap: 14px !important;
+          }
+
+          .presensi-actions-grid {
+            display: grid !important;
+            grid-template-columns: repeat(3, 1fr);
+            width: 100%;
+            margin-top: 4px;
+          }
+
           .buku-nilai-header {
             padding: 0 16px 12px 16px !important;
             flex-direction: row !important;
@@ -9562,18 +9707,18 @@ function DetailKelasContent({ params: paramsPromise }) {
           }
           
           .sticky-nama {
-            max-width: 80px !important;
-            min-width: 80px !important;
-            width: 80px !important;
-            left: 0;
-            font-size: 0.7rem !important;
+            max-width: 124px !important;
+            min-width: 124px !important;
+            width: 124px !important;
+            left: 0 !important;
+            font-size: 0.78rem !important;
             padding: 8px 6px !important;
           }
           
           .sticky-nama.expanded-active {
-            max-width: 140px !important;
-            min-width: 140px !important;
-            width: 140px !important;
+            max-width: 195px !important;
+            min-width: 195px !important;
+            width: 195px !important;
           }
           .presensi-stats-grid {
             grid-template-columns: repeat(2, 1fr);
