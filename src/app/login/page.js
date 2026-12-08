@@ -14,7 +14,9 @@ export default function LoginGuru() {
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
@@ -28,10 +30,13 @@ export default function LoginGuru() {
           const data = await response.json();
           if (data.loggedIn) {
             router.push("/guru/kelas");
+            return;
           }
         }
       } catch (err) {
         console.error("Error checking session", err);
+      } finally {
+        setCheckingSession(false);
       }
     };
     checkSession();
@@ -76,6 +81,14 @@ export default function LoginGuru() {
       setError("Semua bidang formulir harus diisi.");
       return;
     }
+    if (password.length < 6) {
+      setError("Password minimal 6 karakter.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Konfirmasi password tidak cocok.");
+      return;
+    }
 
     setLoading(true);
     setError("");
@@ -102,6 +115,17 @@ export default function LoginGuru() {
       setLoading(false);
     }
   };
+
+  if (checkingSession) {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: "var(--bg-primary)" }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px", color: "var(--text-secondary)", fontSize: "0.88rem" }}>
+          <span className="spinner" style={{ width: "28px", height: "28px", border: "3px solid var(--primary)", borderTopColor: "transparent", borderRadius: "50%", display: "inline-block", animation: "spin 0.8s linear infinite" }}></span>
+          <span>Memeriksa sesi login...</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", backgroundColor: "var(--bg-primary)" }} className="animate-fade-in">
@@ -190,7 +214,7 @@ export default function LoginGuru() {
               >
                 <button
                   type="button"
-                  onClick={() => { setMode("login"); setError(""); }}
+                  onClick={() => { setMode("login"); setError(""); setConfirmPassword(""); }}
                   style={{
                     flex: 1,
                     padding: "8px 0",
@@ -209,7 +233,7 @@ export default function LoginGuru() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setMode("register"); setError(""); }}
+                  onClick={() => { setMode("register"); setError(""); setConfirmPassword(""); }}
                   style={{
                     flex: 1,
                     padding: "8px 0",
@@ -247,6 +271,7 @@ export default function LoginGuru() {
                           style={{ paddingLeft: "42px" }}
                           value={nama}
                           onChange={(e) => setNama(e.target.value)}
+                          autoComplete="name"
                           required
                         />
                       </div>
@@ -266,6 +291,7 @@ export default function LoginGuru() {
                           style={{ paddingLeft: "42px" }}
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
+                          autoComplete="email"
                           required
                         />
                       </div>
@@ -277,7 +303,7 @@ export default function LoginGuru() {
                   <label className="form-label" htmlFor="username" style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-secondary)", marginBottom: "6px" }}>Username</label>
                   <div style={{ position: "relative" }}>
                     <span style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)", display: "flex" }}>
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                     </span>
                     <input
                       id="username"
@@ -316,7 +342,7 @@ export default function LoginGuru() {
                     <input
                       id="password"
                       type={showPassword ? "text" : "password"}
-                      placeholder="Minimal 6 karakter"
+                      placeholder={mode === "login" ? "Masukkan kata sandi" : "Minimal 6 karakter"}
                       className="form-input"
                       style={{ paddingLeft: "42px", paddingRight: "45px" }}
                       value={password}
@@ -327,6 +353,8 @@ export default function LoginGuru() {
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+                      aria-pressed={showPassword}
                       style={{
                         position: "absolute",
                         right: "8px",
@@ -353,8 +381,30 @@ export default function LoginGuru() {
                   </div>
                 </div>
 
+                {mode === "register" && (
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label" htmlFor="confirm-password" style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-secondary)", marginBottom: "6px" }}>Konfirmasi Password</label>
+                    <div style={{ position: "relative" }}>
+                      <span style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)", display: "flex" }}>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                      </span>
+                      <input
+                        id="confirm-password"
+                        type={showPassword ? "text" : "password"}
+                        placeholder="Ulangi password Anda"
+                        className="form-input"
+                        style={{ paddingLeft: "42px" }}
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        autoComplete="new-password"
+                        required
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {error && (
-                  <div style={{ padding: "10px 14px", borderRadius: "var(--radius-sm)", backgroundColor: "var(--danger-glow)", border: "1px solid rgba(239, 68, 68, 0.2)", color: "var(--danger)", fontSize: "0.82rem", display: "flex", alignItems: "center", gap: "8px" }} className="animate-fade-in">
+                  <div role="alert" style={{ padding: "10px 14px", borderRadius: "var(--radius-sm)", backgroundColor: "var(--danger-glow)", border: "1px solid rgba(239, 68, 68, 0.2)", color: "var(--danger)", fontSize: "0.82rem", display: "flex", alignItems: "center", gap: "8px" }} className="animate-fade-in">
                     <span style={{ fontSize: "1.1rem" }}>⚠️</span>
                     <span>{error}</span>
                   </div>
@@ -392,35 +442,32 @@ export default function LoginGuru() {
                 </button>
               </form>
 
-              {/* Promo WhatsApp Section */}
-              <div style={{ marginTop: "24px", textAlign: "center", borderTop: "1px solid var(--border-color)", paddingTop: "20px" }}>
-                <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginBottom: "10px", fontWeight: "600" }}>
+              {/* Secondary Promo WhatsApp Section */}
+              <div style={{ marginTop: "20px", textAlign: "center", borderTop: "1px solid var(--border-color)", paddingTop: "16px" }}>
+                <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: "8px", fontWeight: "600" }}>
                   Ingin mengimplementasikan sistem ini di sekolah Anda?
                 </p>
                 <a 
                   href="https://wa.me/6285157544004"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn btn-whatsapp-login" 
+                  className="btn btn-secondary" 
                   style={{ 
                     width: "100%",
-                    padding: "10px 16px", 
-                    fontSize: "0.85rem", 
+                    padding: "9px 14px", 
+                    fontSize: "0.82rem", 
                     borderRadius: "var(--radius-sm)", 
-                    border: "none", 
-                    backgroundColor: "#25D366", 
-                    color: "#fff", 
                     fontWeight: "700", 
                     display: "inline-flex", 
                     alignItems: "center", 
                     justifyContent: "center",
                     gap: "8px", 
                     textDecoration: "none",
-                    transition: "var(--transition)",
-                    boxShadow: "0 4px 10px rgba(37, 211, 102, 0.2)"
+                    borderColor: "rgba(22, 163, 74, 0.35)",
+                    color: "#15803d"
                   }}
                 >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M13.601 2.326A7.85 7.85 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c0 1.399.366 2.76 1.057 3.965L0 16l4.204-1.102a7.9 7.9 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.9 7.9 0 0 0 13.6 2.326zM7.994 14.521a6.6 6.6 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c0-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.56 6.56 0 0 1 1.928 4.66c-.004 3.639-2.961 6.592-6.592 6.592m3.615-4.934c-.197-.099-1.17-.578-1.353-.646-.182-.065-.315-.099-.445.099-.133.197-.513.646-.627.775-.114.133-.232.148-.43.05-.197-.1-.836-.308-1.592-.985-.59-.525-.985-1.175-1.103-1.372-.114-.198-.011-.304.088-.403.087-.088.197-.232.296-.346.1-.114.133-.198.198-.33.065-.134.034-.248-.015-.347-.05-.099-.445-1.076-.612-1.47-.16-.389-.323-.335-.445-.34-.114-.007-.247-.007-.38-.007a.73.73 0 0 0-.529.247c-.182.198-.691.677-.691 1.654s.71 1.916.81 2.049c.098.133 1.394 2.132 3.383 2.992.47.205.84.326 1.129.418.475.152.904.129 1.246.08.38-.058 1.171-.48 1.338-.943.164-.464.164-.86.114-.943-.049-.084-.182-.133-.38-.232"/>
                   </svg>
                   Hubungi via WhatsApp

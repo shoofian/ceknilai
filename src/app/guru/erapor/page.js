@@ -23,6 +23,7 @@ export default function ERaporDashboard() {
   const [errorMsg, setErrorMsg] = useState("");
   const [guru, setGuru] = useState(null);
   const [showBiodataModal, setShowBiodataModal] = useState(false);
+  const [onlyIncompleteModal, setOnlyIncompleteModal] = useState(false);
 
   const [selectedSemester, setSelectedSemester] = useState("Ganjil");
 
@@ -245,6 +246,7 @@ export default function ERaporDashboard() {
         
         if (res.ok) {
           setUploadStatus({ message: `Berhasil! ${dataRes.count || extractedData.length} Biodata berhasil diimpor.`, type: "success" });
+          await fetchStudents(selectedSemester);
         } else {
           setUploadStatus({ message: dataRes.error || "Gagal menyimpan biodata ke database.", type: "error" });
         }
@@ -454,8 +456,9 @@ export default function ERaporDashboard() {
               <button
                 type="button"
                 onClick={handlePrintAllGuard}
+                disabled={students.length === 0}
                 className="btn btn-primary"
-                style={{ padding: "6px 16px", fontSize: "0.85rem", gap: "6px" }}
+                style={{ padding: "6px 16px", fontSize: "0.85rem", gap: "6px", opacity: students.length === 0 ? 0.5 : 1, cursor: students.length === 0 ? "not-allowed" : "pointer" }}
               >
                 <Printer size={16} /> Cetak Semua Rapor
               </button>
@@ -526,11 +529,19 @@ export default function ERaporDashboard() {
         <div style={{ position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(8px)" }}>
           <div className="glass-card" style={{ padding: 0, overflow: "hidden", width: "100%", maxWidth: "1152px", maxHeight: "90vh", display: "flex", flexDirection: "column", boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5)" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "20px 24px", borderBottom: "1px solid var(--border-color)", background: "var(--bg-secondary)" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
                 <div style={{ backgroundColor: "var(--primary-glow)", color: "var(--primary)", padding: "8px", borderRadius: "10px" }}>
                   <FileText size={20} />
                 </div>
                 <h2 style={{ fontSize: "1.25rem", fontWeight: "700", color: "var(--text-primary)", margin: 0 }}>Detail Kelengkapan Biodata</h2>
+                <button
+                  type="button"
+                  onClick={() => setOnlyIncompleteModal((prev) => !prev)}
+                  className={onlyIncompleteModal ? "btn btn-primary" : "btn btn-secondary"}
+                  style={{ padding: "5px 12px", fontSize: "0.78rem", fontWeight: "700" }}
+                >
+                  {onlyIncompleteModal ? "✓ Hanya Belum Lengkap" : "Filter: Belum Lengkap"}
+                </button>
               </div>
               <button 
                 onClick={() => setShowBiodataModal(false)}
@@ -579,8 +590,12 @@ export default function ERaporDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {students.length > 0 ? (
-                      students.map((siswa, idx) => (
+                    {(() => {
+                      const modalRows = onlyIncompleteModal
+                        ? students.filter((s) => s.status_pengisian !== "Selesai")
+                        : students;
+                      return modalRows.length > 0 ? (
+                      modalRows.map((siswa, idx) => (
                         <tr key={siswa.nisn || idx} style={{ backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>
                           <td style={{ position: "sticky", left: 0, zIndex: 5, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)" }}>{idx + 1}</td>
                           <td style={{ fontWeight: "600", position: "sticky", left: "50px", zIndex: 5, backgroundColor: idx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)", boxShadow: "3px 0 6px rgba(0,0,0,0.06)" }}>{maskName(siswa.nama)}</td>
@@ -673,10 +688,13 @@ export default function ERaporDashboard() {
                     ) : (
                       <tr>
                         <td colSpan="11" style={{ textAlign: "center", padding: "40px", color: "var(--text-muted)" }}>
-                          Belum ada data siswa di kelas ini.
+                          {onlyIncompleteModal
+                            ? "🎉 Semua siswa sudah memiliki biodata lengkap!"
+                            : "Belum ada data siswa di kelas ini."}
                         </td>
                       </tr>
-                    )}
+                    );
+                    })()}
                   </tbody>
                 </table>
               </div>

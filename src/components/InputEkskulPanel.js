@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useConfirm } from "@/components/ConfirmProvider";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
-export default function InputEkskulPanel({ siswa, tahunAjaran, semester }) {
-  const { confirmAsync, alertAsync, promptAsync, withLoading } = useConfirm();
+export default function InputEkskulPanel({ siswa, tahunAjaran, semester, isLocked = false }) {
+  const { confirmAsync, alertAsync, withLoading } = useConfirm();
+  const { maskName, maskNisn } = usePrivacyMask();
 
   const [masterEkskul, setMasterEkskul] = useState([]);
   const [nilaiEkskul, setNilaiEkskul] = useState([]);
@@ -63,8 +65,12 @@ export default function InputEkskulPanel({ siswa, tahunAjaran, semester }) {
     setModalOpen(true);
   };
 
-  const handleEdit = async (ekskul) => {
-    setSelectedSiswa({ nisn: ekskul.nisn, nama: ekskul.bank_siswa?.nama || '-' });
+  const handleEdit = async (ekskul, fallbackSiswa = null) => {
+    if (isLocked) return;
+    setSelectedSiswa({
+      nisn: ekskul.nisn,
+      nama: ekskul.bank_siswa?.nama || fallbackSiswa?.nama || '-'
+    });
     setFormEkskulId(ekskul.ekskul_id);
     setFormPredikat(ekskul.predikat);
     setFormKeterangan(ekskul.keterangan || '');
@@ -141,6 +147,7 @@ export default function InputEkskulPanel({ siswa, tahunAjaran, semester }) {
         )}
       </div>
 
+      <div style={{ overflowX: 'auto' }}>
       <table className="premium-table">
         <thead>
           <tr>
@@ -159,8 +166,8 @@ export default function InputEkskulPanel({ siswa, tahunAjaran, semester }) {
             return (
               <tr key={s.nisn}>
                 <td style={{ textAlign: 'center' }}>{idx + 1}</td>
-                <td style={{ fontWeight: '600', color: 'var(--text-primary)' }}>{s.nama}</td>
-                <td><code>{s.nisn}</code></td>
+                <td style={{ fontWeight: '600', color: 'var(--text-primary)' }}>{maskName(s.nama)}</td>
+                <td><code>{maskNisn(s.nisn)}</code></td>
                 
                 {/* Kolom Ekstrakurikuler */}
                 <td>
@@ -170,7 +177,12 @@ export default function InputEkskulPanel({ siswa, tahunAjaran, semester }) {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {siswaEkskuls.map(ne => (
                         <div key={`ekskul-${ne.id}`} style={{ padding: '8px 0', borderBottom: '1px dashed var(--border-color)' }}>
-                          <span style={{ fontWeight: '600' }}>{ne.master_ekskul?.nama_ekskul || '-'}</span>
+                          <div style={{ fontWeight: '600' }}>{ne.master_ekskul?.nama_ekskul || '-'}</div>
+                          {ne.keterangan && (
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px', lineHeight: 1.35 }}>
+                              {ne.keterangan}
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -184,18 +196,34 @@ export default function InputEkskulPanel({ siswa, tahunAjaran, semester }) {
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {siswaEkskuls.map(ne => (
-                        <div key={`nilai-${ne.id}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px dashed var(--border-color)', fontSize: '0.85rem' }}>
+                        <div key={`nilai-${ne.id}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '8px 0', borderBottom: '1px dashed var(--border-color)', fontSize: '0.85rem' }}>
                           <div>
                             <strong style={{ color: 'var(--primary)' }}>{ne.predikat}</strong>
                           </div>
-                          <button 
-                            onClick={() => handleDelete(ne.id)}
-                            className="btn btn-secondary" 
-                            title={`Hapus ${ne.master_ekskul?.nama_ekskul || 'Ekskul'}`}
-                            style={{ padding: '2px 6px', fontSize: '0.7rem', borderColor: 'rgba(239, 68, 68, 0.2)', color: 'var(--danger)', marginLeft: '8px' }}
-                          >
-                            ✖
-                          </button>
+                          {!isLocked && (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                              <button
+                                type="button"
+                                onClick={() => handleEdit(ne, s)}
+                                className="btn btn-secondary"
+                                aria-label={`Edit ${ne.master_ekskul?.nama_ekskul || 'Ekskul'}`}
+                                title={`Edit ${ne.master_ekskul?.nama_ekskul || 'Ekskul'}`}
+                                style={{ padding: '4px 8px', fontSize: '0.75rem', minHeight: '30px' }}
+                              >
+                                ✏️
+                              </button>
+                              <button 
+                                type="button"
+                                onClick={() => handleDelete(ne.id)}
+                                className="btn btn-secondary" 
+                                aria-label={`Hapus ${ne.master_ekskul?.nama_ekskul || 'Ekskul'}`}
+                                title={`Hapus ${ne.master_ekskul?.nama_ekskul || 'Ekskul'}`}
+                                style={{ padding: '4px 8px', fontSize: '0.75rem', minHeight: '30px', borderColor: 'rgba(239, 68, 68, 0.2)', color: 'var(--danger)' }}
+                              >
+                                ✖
+                              </button>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -205,7 +233,7 @@ export default function InputEkskulPanel({ siswa, tahunAjaran, semester }) {
                 <td style={{ textAlign: 'center' }}>
                   <button 
                     onClick={() => openModal(s)}
-                    disabled={masterEkskul.length === 0}
+                    disabled={masterEkskul.length === 0 || isLocked}
                     className="btn btn-primary" 
                     style={{ padding: '6px 12px', fontSize: '0.85rem', width: '100%' }}
                   >
@@ -217,6 +245,7 @@ export default function InputEkskulPanel({ siswa, tahunAjaran, semester }) {
           })}
         </tbody>
       </table>
+      </div>
 
       {/* Modal Tambah Ekskul */}
       {modalOpen && typeof document !== 'undefined' && createPortal(
@@ -234,9 +263,9 @@ export default function InputEkskulPanel({ siswa, tahunAjaran, semester }) {
             overflowY: 'auto', 
             backgroundColor: 'var(--bg-primary)' 
           }}>
-            <h4 style={{ margin: '0 0 16px 0' }}>Tambah Nilai Ekskul</h4>
+            <h4 style={{ margin: '0 0 16px 0' }}>Input Nilai Ekskul</h4>
             <p style={{ margin: '0 0 20px 0', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-              Siswa: <strong style={{ color: 'var(--text-primary)' }}>{selectedSiswa?.nama}</strong>
+              Siswa: <strong style={{ color: 'var(--text-primary)' }}>{maskName(selectedSiswa?.nama)}</strong>
             </p>
 
             {submitError && (

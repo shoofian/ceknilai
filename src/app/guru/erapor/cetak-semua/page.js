@@ -9,6 +9,7 @@ export default function CetakSemuaRapor() {
   const router = useRouter();
 
   const [studentsData, setStudentsData] = useState([]);
+  const [failedCount, setFailedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [nipGuru, setNipGuru] = useState("-");
@@ -29,8 +30,12 @@ export default function CetakSemuaRapor() {
     
     const fetchAllData = async () => {
       try {
+        const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+        const semesterParam = urlParams?.get("semester");
+        const semQuery = semesterParam ? `?semester=${encodeURIComponent(semesterParam)}` : "";
+
         setLoadingMessage("Mengambil daftar siswa...");
-        const resList = await fetch("/api/erapor/siswa");
+        const resList = await fetch(`/api/erapor/siswa${semQuery}`);
         
         if (!resList.ok) {
            setErrorMsg("Gagal memuat daftar siswa.");
@@ -49,12 +54,17 @@ export default function CetakSemuaRapor() {
 
         setLoadingMessage(`Mengambil detail rapor (${studentsList.length} siswa)...`);
         
-        const promises = studentsList.map(s => fetch(`/api/erapor/siswa/${s.nisn}`).then(res => res.json()));
+        const promises = studentsList.map(s =>
+          fetch(`/api/erapor/siswa/${s.nisn}${semQuery}`)
+            .then(res => (res.ok ? res.json() : { success: false }))
+            .catch(() => ({ success: false }))
+        );
         const results = await Promise.all(promises);
         
         const validData = results
           .filter(r => r.success && r.data)
           .map(r => r.data);
+        setFailedCount(Math.max(0, studentsList.length - validData.length));
           
         if (validData.length === 0) {
            setErrorMsg("Gagal memuat detail rapor untuk seluruh siswa.");
@@ -98,7 +108,7 @@ export default function CetakSemuaRapor() {
     <div style={{ minHeight: "100vh", backgroundColor: "var(--bg-tertiary)", padding: "32px 0", fontFamily: "serif", color: "#000" }} className="print-bg-white print-p-0">
       
       {/* Tombol Navigasi (Disembunyikan saat dicetak) */}
-      <div className="no-print" style={{ maxWidth: "210mm", margin: "0 auto 24px auto", display: "flex", justifyContent: "space-between", alignItems: "center", fontFamily: "var(--font-body)" }}>
+      <div className="no-print" style={{ maxWidth: "210mm", margin: "0 auto 16px auto", padding: "0 12px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", fontFamily: "var(--font-body)" }}>
         <Link href="/guru/erapor" className="btn btn-secondary" style={{ backgroundColor: "#fff" }}>
           <ArrowLeft size={18} /> Kembali
         </Link>
@@ -110,17 +120,32 @@ export default function CetakSemuaRapor() {
         </button>
       </div>
 
+      {failedCount > 0 && (
+        <div className="no-print" style={{ maxWidth: "210mm", margin: "0 auto 16px auto", padding: "10px 14px", borderRadius: "10px", backgroundColor: "#fef3c7", border: "1px solid #f59e0b", color: "#92400e", fontFamily: "var(--font-body)", fontSize: "0.84rem", fontWeight: "600" }}>
+          ⚠️ Perhatian: {failedCount} siswa gagal dimuat detail rapornya dan tidak termasuk dalam cetakan ini. Coba muat ulang halaman bila diperlukan.
+        </div>
+      )}
+
       {/* CSS Khusus Print (Inline Style untuk Rapor) */}
       <style dangerouslySetInnerHTML={{__html: `
         .rapor-page {
           background-color: white;
           width: 210mm;
+          max-width: 100%;
           min-height: 297mm;
           margin: 0 auto 32px auto;
           box-shadow: 0 10px 25px rgba(0,0,0,0.1);
           position: relative;
           box-sizing: border-box;
           page-break-after: always;
+          overflow-x: auto;
+        }
+        @media (max-width: 794px) {
+          .rapor-page {
+            width: 100%;
+            min-height: auto;
+            padding: 20px !important;
+          }
         }
         
         .table-rapor {
@@ -198,7 +223,7 @@ export default function CetakSemuaRapor() {
 
               <h3 style={{ fontSize: "18px", fontWeight: "bold", marginBottom: "8px", textTransform: "uppercase" }}>NISN / NIPD:</h3>
               <div style={{ fontSize: "20px", fontWeight: "bold", marginBottom: "64px" }}>
-                {data.identitas.nisn} / {data.identitas.nipd}
+                {[data.identitas.nisn, data.identitas.nipd].filter(v => v && v !== "-").join(" / ") || "-"}
               </div>
             </div>
 
@@ -297,7 +322,7 @@ export default function CetakSemuaRapor() {
                   <td style={{ textAlign: "center" }}>4.</td>
                   <td>Tempat, Tanggal Lahir</td>
                   <td>:</td>
-                  <td>{data.identitas.tempat_lahir}, {data.identitas.tanggal_lahir}</td>
+                  <td>{[data.identitas.tempat_lahir, data.identitas.tanggal_lahir].filter(Boolean).join(", ") || "-"}</td>
                 </tr>
                 <tr>
                   <td style={{ textAlign: "center" }}>5.</td>

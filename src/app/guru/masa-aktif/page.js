@@ -14,7 +14,9 @@ export default function MasaAktifPage() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [lastReceiptDownload, setLastReceiptDownload] = useState(null);
   
   // Form states
   const [paket, setPaket] = useState('tahunan');
@@ -73,6 +75,7 @@ export default function MasaAktifPage() {
 
     setSubmittingPayment(true);
     setError('');
+    setModalError('');
     setSuccessMsg('');
 
     const harga = paket === 'tahunan' ? 'Rp 159.000' : 'Rp 19.000';
@@ -159,7 +162,7 @@ export default function MasaAktifPage() {
       drawRow('TANGGAL', tanggalTransfer.replace('T', ' '));
       drawRow('NAMA', namaGuru.trim());
       drawRow('BANK ASAL', namaBank.trim());
-      drawRow('NO. REKENING', nomorRekening.trim());
+      drawRow('NO. HP PENGIRIM', nomorRekening.trim());
       drawRow('PAKET', paket.toUpperCase());
       drawRow('NOMINAL', harga);
       if (referralInput.trim()) {
@@ -187,9 +190,11 @@ export default function MasaAktifPage() {
 
       // Export and Download
       const imgUrl = canvas.toDataURL('image/png');
+      const fileName = `Struk_CekNilai_${namaGuru.trim().replace(/\s+/g, '_')}.png`;
+      setLastReceiptDownload({ url: imgUrl, fileName });
       const a = document.createElement('a');
       a.href = imgUrl;
-      a.download = `Struk_CekNilai_${namaGuru.trim().replace(/\s+/g, '_')}.png`;
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -203,7 +208,7 @@ export default function MasaAktifPage() {
       setPaymentModalOpen(false);
       fetchReferralData();
     } catch (err) {
-      setError(err.message || 'Terjadi kesalahan sistem.');
+      setModalError(err.message || 'Terjadi kesalahan sistem.');
     } finally {
       setSubmittingPayment(false);
     }
@@ -237,8 +242,18 @@ export default function MasaAktifPage() {
       )}
 
       {successMsg && (
-        <div style={{ padding: '10px 14px', borderRadius: '8px', backgroundColor: 'var(--success-glow)', border: '1px solid rgba(16, 185, 129, 0.2)', color: 'var(--success)', fontSize: '0.82rem' }}>
-          ✅ {successMsg}
+        <div style={{ padding: '10px 14px', borderRadius: '8px', backgroundColor: 'var(--success-glow)', border: '1px solid rgba(16, 185, 129, 0.2)', color: 'var(--success)', fontSize: '0.82rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <span>✅ {successMsg}</span>
+          {lastReceiptDownload && (
+            <a
+              href={lastReceiptDownload.url}
+              download={lastReceiptDownload.fileName}
+              className="btn btn-secondary"
+              style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+            >
+              📥 Unduh Ulang Struk
+            </a>
+          )}
         </div>
       )}
 
@@ -401,8 +416,8 @@ export default function MasaAktifPage() {
                   position: 'relative'
                 }}
               >
-                {paket === 'bulanan' && <div style={{ position: 'absolute', top: '6px', right: '6px', width: '12px', height: '12px', borderRadius: '50%', backgroundColor: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.5rem', color: '#fff' }}>✓</div>}
-                <div style={{ fontWeight: '800', fontSize: '0.82rem' }}>Bulanan</div>
+                {paket === 'bulanan' && <div style={{ position: 'absolute', top: '6px', right: '6px', width: '18px', height: '18px', borderRadius: '50%', backgroundColor: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: '800', color: '#fff' }}>✓</div>}
+                <div style={{ fontWeight: '800', fontSize: '0.84rem' }}>Bulanan</div>
                 <div style={{ fontSize: '0.95rem', fontWeight: '800', color: 'var(--primary)', marginTop: '2px' }}>Rp 19.000</div>
               </div>
               {/* Tahunan */}
@@ -418,9 +433,9 @@ export default function MasaAktifPage() {
                   position: 'relative'
                 }}
               >
-                {paket === 'tahunan' && <div style={{ position: 'absolute', top: '6px', right: '6px', width: '12px', height: '12px', borderRadius: '50%', backgroundColor: '#eab308', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.5rem', color: '#000' }}>✓</div>}
-                <div style={{ position: 'absolute', top: '0', left: '0', backgroundColor: '#eab308', color: '#000', fontSize: '0.45rem', fontWeight: '800', padding: '1px 4px', borderRadius: '10px 0 4px 0' }}>HEMAT 30%</div>
-                <div style={{ fontWeight: '800', fontSize: '0.82rem', marginTop: '2px' }}>Tahunan</div>
+                {paket === 'tahunan' && <div style={{ position: 'absolute', top: '6px', right: '6px', width: '18px', height: '18px', borderRadius: '50%', backgroundColor: '#eab308', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: '800', color: '#000' }}>✓</div>}
+                <div style={{ position: 'absolute', top: '0', left: '0', backgroundColor: '#eab308', color: '#000', fontSize: '0.62rem', fontWeight: '800', padding: '2px 6px', borderRadius: '10px 0 6px 0' }}>HEMAT 30%</div>
+                <div style={{ fontWeight: '800', fontSize: '0.84rem', marginTop: '10px' }}>Tahunan</div>
                 <div style={{ fontSize: '0.95rem', fontWeight: '800', color: '#eab308', marginTop: '2px' }}>Rp 159.000</div>
                 <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', marginTop: '4px' }}>(setara Rp 13.250 / bulan)</div>
               </div>
@@ -442,7 +457,7 @@ export default function MasaAktifPage() {
                     type="button"
                     onClick={() => { navigator.clipboard.writeText(bank.value); setCopiedBank(bank.value); setTimeout(() => setCopiedBank(''), 2000); }}
                     className={`btn ${copiedBank === bank.value ? 'btn-success' : 'btn-secondary'}`}
-                    style={{ padding: '6px 10px', fontSize: '0.75rem', minHeight: '32px' }}
+                    style={{ padding: '7px 12px', fontSize: '0.75rem', minHeight: '38px' }}
                   >
                     {copiedBank === bank.value ? '✓' : 'Salin'}
                   </button>
@@ -455,7 +470,7 @@ export default function MasaAktifPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', justifyContent: 'center' }}>
             <div style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-secondary)' }}>3. Konfirmasi</div>
             <button
-              onClick={() => setPaymentModalOpen(true)}
+              onClick={() => { setModalError(''); setPaymentModalOpen(true); }}
               className="btn btn-primary"
               style={{
                 width: '100%',
@@ -565,6 +580,12 @@ export default function MasaAktifPage() {
               Paket terpilih: <strong style={{ color: paket === 'tahunan' ? '#eab308' : 'var(--primary)' }}>{paket === 'tahunan' ? 'Paket Tahunan (Rp 159.000)' : 'Paket Bulanan (Rp 19.000)'}</strong>
             </p>
 
+            {modalError && (
+              <div role="alert" style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: 'var(--danger-glow)', border: '1px solid rgba(239, 68, 68, 0.3)', color: 'var(--danger)', fontSize: '0.8rem', fontWeight: '600' }}>
+                ⚠️ {modalError}
+              </div>
+            )}
+
             <form onSubmit={handleConfirmPayment} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               
               <div className="form-group" style={{ marginBottom: 0 }}>
@@ -606,7 +627,8 @@ export default function MasaAktifPage() {
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label" style={{ fontSize: '0.78rem' }}>No. HP Pengirim <span style={{ color: 'var(--danger)' }}>*</span></label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="tel"
                     className="form-input"
                     placeholder="081234567890"
                     value={nomorRekening}
@@ -640,7 +662,6 @@ export default function MasaAktifPage() {
                   value={tanggalTransfer}
                   onChange={(e) => setTanggalTransfer(e.target.value)}
                   required
-                  style={{ colorScheme: 'dark' }}
                 />
               </div>
 

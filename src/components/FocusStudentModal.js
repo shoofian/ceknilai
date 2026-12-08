@@ -61,7 +61,7 @@ export default function FocusStudentModal({
 
   return (
     <div
-      className="animate-fade-in"
+      className="animate-fade-in focus-student-overlay"
       onClick={() => { setFocusStudent(null); setReturnToColumn(null); }}
       style={{
         position: "fixed",
@@ -78,38 +78,130 @@ export default function FocusStudentModal({
         padding: "16px"
       }}
     >
+      <style jsx>{`
+        .focus-student-dialog {
+          background-color: var(--bg-primary);
+          max-width: 780px;
+          width: 100%;
+          padding: 0;
+          max-height: 92vh;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+          border-radius: var(--radius-lg);
+          box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4);
+          border: 1px solid var(--border-color);
+        }
+        .focus-student-header {
+          padding: 12px 18px;
+          border-bottom: 1px solid var(--border-color);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          background-color: var(--bg-tertiary);
+          flex-wrap: wrap;
+          gap: 10px;
+          flex-shrink: 0;
+        }
+        .focus-student-tabs {
+          padding: 8px 18px;
+          border-bottom: 1px solid var(--border-color);
+          background-color: var(--bg-primary);
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          flex-wrap: wrap;
+          flex-shrink: 0;
+        }
+        .focus-student-scroll-body {
+          flex: 1 1 auto;
+          min-height: 0;
+          overflow-y: auto;
+          -webkit-overflow-scrolling: touch;
+          padding: 14px 18px;
+        }
+        .focus-student-profile-card {
+          padding: 12px 14px;
+          margin-bottom: 14px;
+          border: 1px solid var(--border-color);
+          border-radius: var(--radius-md);
+          background-color: var(--bg-secondary);
+        }
+        @media (max-width: 640px) {
+          .focus-student-overlay {
+            padding: 0 !important;
+            align-items: flex-end !important;
+          }
+          .focus-student-dialog {
+            max-width: 100% !important;
+            height: 94dvh !important;
+            max-height: 94dvh !important;
+            border-radius: 16px 16px 0 0 !important;
+            border-left: none !important;
+            border-right: none !important;
+            border-bottom: none !important;
+          }
+          .focus-student-header {
+            padding: 8px 10px !important;
+            gap: 6px !important;
+            flex-wrap: nowrap !important;
+          }
+          .focus-student-mode-badge {
+            display: none !important;
+          }
+          .focus-student-nav-group {
+            flex: 1 1 auto;
+            min-width: 0;
+            justify-content: space-between;
+          }
+          .focus-student-select {
+            flex: 1 1 auto;
+            min-width: 0 !important;
+            max-width: none !important;
+            font-size: 0.8rem !important;
+            padding: 5px 6px !important;
+          }
+          .focus-student-tabs {
+            padding: 6px 10px !important;
+            gap: 6px !important;
+            flex-wrap: nowrap !important;
+          }
+          .focus-student-tab-btn {
+            flex: 1 1 0;
+            justify-content: center;
+            padding: 7px 6px !important;
+            font-size: 0.74rem !important;
+            border-radius: 10px !important;
+            white-space: nowrap;
+            min-width: 0;
+          }
+          .focus-student-scroll-body {
+            padding: 10px 12px 18px !important;
+          }
+          .focus-student-profile-card {
+            padding: 10px 12px !important;
+            margin-bottom: 10px !important;
+          }
+          .focus-student-footer-empty {
+            display: none !important;
+          }
+          .focus-student-footer {
+            padding: 8px 12px !important;
+            justify-content: center !important;
+          }
+          .focus-student-footer-close {
+            display: none !important;
+          }
+        }
+      `}</style>
       <div
-        className="glass-card animate-fade-in"
+        className="glass-card animate-fade-in focus-student-dialog"
         onClick={e => e.stopPropagation()}
-        style={{
-          backgroundColor: "var(--bg-primary)",
-          maxWidth: "780px",
-          width: "100%",
-          padding: 0,
-          maxHeight: "92vh",
-          display: "flex",
-          flexDirection: "column",
-          overflow: "hidden",
-          borderRadius: "var(--radius-lg)",
-          boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.4)",
-          border: "1px solid var(--border-color)"
-        }}
       >
         {/* Header: Mode Fokus Siswa & Navigasi */}
-        <div
-          style={{
-            padding: "12px 18px",
-            borderBottom: "1px solid var(--border-color)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            backgroundColor: "var(--bg-tertiary)",
-            flexWrap: "wrap",
-            gap: "10px"
-          }}
-        >
+        <div className="focus-student-header">
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <span style={{
+            <span className="focus-student-mode-badge" style={{
               backgroundColor: "rgba(59, 130, 246, 0.15)",
               color: "var(--primary)",
               padding: "4px 8px",
@@ -124,13 +216,14 @@ export default function FocusStudentModal({
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
               MODE FOKUS SISWA
             </span>
-            <span style={{ fontSize: "0.85rem", color: "var(--text-secondary)", fontWeight: "600" }}>
-              ({currentFocusStudentIndex + 1} / {sortedStudents.length})
+            <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: "700", whiteSpace: "nowrap" }}>
+              {currentFocusStudentIndex + 1}/{sortedStudents.length}
             </span>
 
             {classInfo && (
               <Link
                 href={`/guru/kelas/${classInfo.id}`}
+                className="hide-on-mobile"
                 style={{
                   fontSize: "0.75rem",
                   fontWeight: "700",
@@ -163,7 +256,7 @@ export default function FocusStudentModal({
                   setReturnToColumn(null);
                   setFocusColumn(col);
                 }}
-                className="btn btn-secondary"
+                className="btn btn-secondary hide-on-mobile"
                 style={{
                   padding: "3px 8px",
                   fontSize: "0.78rem",
@@ -185,22 +278,24 @@ export default function FocusStudentModal({
           </div>
 
           {/* Navigasi Siswa */}
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+          <div className="focus-student-nav-group" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
             <button
               type="button"
               onClick={handlePrevFocusStudent}
               disabled={currentFocusStudentIndex <= 0}
               className="btn btn-secondary"
               style={{
-                padding: "4px 10px",
+                padding: "5px 10px",
                 fontSize: "0.85rem",
                 opacity: currentFocusStudentIndex <= 0 ? 0.35 : 1,
                 cursor: currentFocusStudentIndex <= 0 ? "not-allowed" : "pointer",
                 display: "flex",
                 alignItems: "center",
-                gap: "4px"
+                gap: "4px",
+                flexShrink: 0
               }}
               title="Siswa Sebelumnya (Shortcut: [←])"
+              aria-label="Siswa sebelumnya"
             >
               ◀ <span className="hide-on-mobile">Sebelumnya</span>
             </button>
@@ -211,6 +306,7 @@ export default function FocusStudentModal({
                 const found = sortedStudents.find(s => s.nisn === e.target.value);
                 if (found) setFocusStudent(found);
               }}
+              className="focus-student-select"
               style={{
                 padding: "5px 10px",
                 fontSize: "0.85rem",
@@ -223,6 +319,7 @@ export default function FocusStudentModal({
                 cursor: "pointer"
               }}
               title="Pilih Siswa"
+              aria-label="Pilih siswa"
             >
               {sortedStudents.map((s, idx) => (
                 <option key={s.nisn} value={s.nisn}>
@@ -237,21 +334,24 @@ export default function FocusStudentModal({
               disabled={currentFocusStudentIndex >= sortedStudents.length - 1}
               className="btn btn-secondary"
               style={{
-                padding: "4px 10px",
+                padding: "5px 10px",
                 fontSize: "0.85rem",
                 opacity: currentFocusStudentIndex >= sortedStudents.length - 1 ? 0.35 : 1,
                 cursor: currentFocusStudentIndex >= sortedStudents.length - 1 ? "not-allowed" : "pointer",
                 display: "flex",
                 alignItems: "center",
-                gap: "4px"
+                gap: "4px",
+                flexShrink: 0
               }}
               title="Siswa Berikutnya (Shortcut: [→])"
+              aria-label="Siswa berikutnya"
             >
               <span className="hide-on-mobile">Berikutnya</span> ▶
             </button>
 
             <button
               onClick={() => { setFocusStudent(null); setReturnToColumn(null); }}
+              aria-label="Tutup modal fokus siswa"
               style={{
                 background: "none",
                 border: "none",
@@ -260,7 +360,8 @@ export default function FocusStudentModal({
                 color: "var(--text-muted)",
                 padding: "4px 8px",
                 lineHeight: 1,
-                marginLeft: "4px"
+                marginLeft: "2px",
+                flexShrink: 0
               }}
               title="Tutup (Esc)"
             >
@@ -269,108 +370,11 @@ export default function FocusStudentModal({
           </div>
         </div>
 
-        {/* Profil Siswa & Ringkasan Performa */}
-        <div style={{ padding: "14px 18px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-              <div style={{
-                width: "44px",
-                height: "44px",
-                borderRadius: "50%",
-                backgroundColor: "var(--primary)",
-                color: "#ffffff",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontWeight: "800",
-                fontSize: "1.05rem",
-                boxShadow: "0 4px 10px rgba(59, 130, 246, 0.3)",
-                flexShrink: 0
-              }}>
-                {maskInitials(currentFocusStudent.nama)}
-              </div>
-              <div>
-                <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: "700", color: "var(--text-primary)" }}>
-                  {maskName(currentFocusStudent.nama)}
-                </h3>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "3px", fontSize: "0.8rem", color: "var(--text-secondary)", flexWrap: "wrap" }}>
-                  <span style={{ fontFamily: "monospace", backgroundColor: "var(--bg-primary)", padding: "1px 6px", borderRadius: "4px", border: "1px solid var(--border-color)" }}>
-                    NISN: {maskNisn(currentFocusStudent.nisn)}
-                  </span>
-                  {currentFocusStudent.tanggalLahir && currentFocusStudent.tanggalLahir !== "-" && (
-                    <span>🎂 {maskDob(currentFocusStudent.tanggalLahir)}</span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Stat Badges */}
-            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-              <div style={{
-                padding: "4px 10px",
-                borderRadius: "var(--radius-md)",
-                backgroundColor: "var(--bg-primary)",
-                border: "1px solid var(--border-color)",
-                textAlign: "center"
-              }}>
-                <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: "600", textTransform: "uppercase", display: "flex", alignItems: "center", gap: "4px", justifyContent: "center" }}>
-                  <span>Nilai Akhir</span>
-                  {!kelas.isNilaiAkhirGenerated && (
-                    <span title="Masih disembunyikan dari siswa">🔒</span>
-                  )}
-                </div>
-                <div style={{ fontSize: "1.05rem", fontWeight: "800", color: currentFocusStudent.finalScore >= (analyticsData?.kkmVal || 75) ? "var(--success)" : "var(--danger)" }}>
-                  {currentFocusStudent.finalScore.toFixed(2)}
-                </div>
-              </div>
-
-              {focusPresensiStats.totalPertemuan > 0 && (
-                <div style={{
-                  padding: "4px 10px",
-                  borderRadius: "var(--radius-md)",
-                  backgroundColor: "var(--bg-primary)",
-                  border: "1px solid var(--border-color)",
-                  textAlign: "center"
-                }}>
-                  <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: "600", textTransform: "uppercase" }}>Kehadiran</div>
-                  <div style={{ fontSize: "1.05rem", fontWeight: "800", color: focusPresensiStats.pct >= 80 ? "var(--primary)" : "var(--danger)" }}>
-                    {focusPresensiStats.pct}% <span style={{ fontSize: "0.72rem", fontWeight: "600", color: "var(--text-secondary)" }}>({focusPresensiStats.H}/{focusPresensiStats.totalPertemuan})</span>
-                  </div>
-                </div>
-              )}
-
-              {kelas.skemaPenilaian?.enableBonusStars && (
-                <div style={{
-                  padding: "4px 10px",
-                  borderRadius: "var(--radius-md)",
-                  backgroundColor: "rgba(245, 158, 11, 0.1)",
-                  border: "1px solid rgba(245, 158, 11, 0.3)",
-                  textAlign: "center"
-                }}>
-                  <div style={{ fontSize: "0.68rem", color: "#d97706", fontWeight: "700", textTransform: "uppercase" }}>Keaktifan</div>
-                  <div style={{ fontSize: "1.05rem", fontWeight: "800", color: "#d97706" }}>
-                    ⭐ {getStudentTotalStars(currentFocusStudent)}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Catatan Siswa jika ada */}
-          {currentFocusStudent.catatan && (
-            <div style={{ marginTop: "10px", padding: "8px 12px", backgroundColor: "rgba(245, 158, 11, 0.08)", border: "1px solid rgba(245, 158, 11, 0.25)", borderRadius: "var(--radius-sm)", fontSize: "0.82rem", color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
-              <span>📌</span>
-              <div style={{ flex: 1 }}>
-                <strong style={{ color: "#d97706" }}>Catatan Guru:</strong> {currentFocusStudent.catatan}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Sub-tab Switcher: Nilai vs Remedial vs Presensi */}
-        <div style={{ padding: "8px 18px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-primary)", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+        {/* Sub-tab Switcher: 1 Baris Horizontal Kompak */}
+        <div className="focus-student-tabs">
           <button
             type="button"
+            className="focus-student-tab-btn"
             onClick={() => setFocusStudentTab("nilai")}
             style={{
               padding: "6px 14px",
@@ -381,17 +385,19 @@ export default function FocusStudentModal({
               cursor: "pointer",
               display: "flex",
               alignItems: "center",
-              gap: "6px",
+              gap: "5px",
               backgroundColor: effectiveFocusTab === "nilai" ? "var(--primary)" : "var(--bg-secondary)",
               color: effectiveFocusTab === "nilai" ? "#ffffff" : "var(--text-secondary)",
               transition: "all 0.15s ease"
             }}
           >
-            <span>📝</span> Nilai Akademik ({flatGradeComponents.length})
+            <span>📝</span>
+            <span>Nilai <span className="hide-on-mobile">Akademik </span>({flatGradeComponents.length})</span>
           </button>
           {isRemedialTabAllowed && (
             <button
               type="button"
+              className="focus-student-tab-btn"
               onClick={() => setFocusStudentTab("remedial")}
               style={{
                 padding: "6px 14px",
@@ -402,17 +408,19 @@ export default function FocusStudentModal({
                 cursor: "pointer",
                 display: "flex",
                 alignItems: "center",
-                gap: "6px",
+                gap: "5px",
                 backgroundColor: effectiveFocusTab === "remedial" ? "#8b5cf6" : "var(--bg-secondary)",
                 color: effectiveFocusTab === "remedial" ? "#ffffff" : "var(--text-secondary)",
                 transition: "all 0.15s ease"
               }}
             >
-              <span>✨</span> Remedial &amp; Pengayaan
+              <span>✨</span>
+              <span>Remedial<span className="hide-on-mobile"> &amp; Pengayaan</span></span>
             </button>
           )}
           <button
             type="button"
+            className="focus-student-tab-btn"
             onClick={() => setFocusStudentTab("presensi")}
             style={{
               padding: "6px 14px",
@@ -423,18 +431,121 @@ export default function FocusStudentModal({
               cursor: "pointer",
               display: "flex",
               alignItems: "center",
-              gap: "6px",
+              gap: "5px",
               backgroundColor: effectiveFocusTab === "presensi" ? "var(--primary)" : "var(--bg-secondary)",
               color: effectiveFocusTab === "presensi" ? "#ffffff" : "var(--text-secondary)",
               transition: "all 0.15s ease"
             }}
           >
-            <span>📅</span> Presensi Kehadiran ({kelas.skemaPenilaian?.pertemuan?.length || 0})
+            <span>📅</span>
+            <span><span className="hide-on-mobile">Presensi </span>Hadir ({kelas.skemaPenilaian?.pertemuan?.length || 0})</span>
           </button>
         </div>
 
-        {/* Body Konten Mode Fokus Siswa */}
-        <div style={{ flex: 1, overflowY: "auto", padding: "16px 18px", maxHeight: "56vh" }}>
+        {/* Body Konten Mode Fokus Siswa (Profil ikut terguling agar ruang input lega di HP) */}
+        <div className="focus-student-scroll-body">
+          {/* Profil Siswa & Ringkasan Performa */}
+          <div className="focus-student-profile-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: "1 1 200px" }}>
+                <div style={{
+                  width: "38px",
+                  height: "38px",
+                  borderRadius: "50%",
+                  backgroundColor: "var(--primary)",
+                  color: "#ffffff",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontWeight: "800",
+                  fontSize: "0.95rem",
+                  boxShadow: "0 4px 10px rgba(59, 130, 246, 0.25)",
+                  flexShrink: 0
+                }}>
+                  {maskInitials(currentFocusStudent.nama)}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <h3 style={{ margin: 0, fontSize: "1.02rem", fontWeight: "700", color: "var(--text-primary)", wordBreak: "break-word" }}>
+                    {maskName(currentFocusStudent.nama)}
+                  </h3>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "2px", fontSize: "0.75rem", color: "var(--text-secondary)", flexWrap: "wrap" }}>
+                    <span style={{ fontFamily: "monospace", backgroundColor: "var(--bg-primary)", padding: "1px 6px", borderRadius: "4px", border: "1px solid var(--border-color)" }}>
+                      NISN: {maskNisn(currentFocusStudent.nisn)}
+                    </span>
+                    {currentFocusStudent.tanggalLahir && currentFocusStudent.tanggalLahir !== "-" && (
+                      <span>🎂 {maskDob(currentFocusStudent.tanggalLahir)}</span>
+                    )}
+                    {classInfo && (
+                      <Link href={`/guru/kelas/${classInfo.id}`} style={{ color: "var(--primary)", fontWeight: "700", textDecoration: "none" }}>
+                        🏫 {classInfo.nama} ↗
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Stat Badges */}
+              <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                <div style={{
+                  padding: "4px 9px",
+                  borderRadius: "var(--radius-md)",
+                  backgroundColor: "var(--bg-primary)",
+                  border: "1px solid var(--border-color)",
+                  textAlign: "center"
+                }}>
+                  <div style={{ fontSize: "0.62rem", color: "var(--text-muted)", fontWeight: "600", textTransform: "uppercase", display: "flex", alignItems: "center", gap: "3px", justifyContent: "center" }}>
+                    <span>Nilai Akhir</span>
+                    {!kelas.isNilaiAkhirGenerated && (
+                      <span title="Masih disembunyikan dari siswa">🔒</span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: "0.95rem", fontWeight: "800", color: currentFocusStudent.finalScore >= (analyticsData?.kkmVal || 75) ? "var(--success)" : "var(--danger)" }}>
+                    {currentFocusStudent.finalScore.toFixed(2)}
+                  </div>
+                </div>
+
+                {focusPresensiStats.totalPertemuan > 0 && (
+                  <div style={{
+                    padding: "4px 9px",
+                    borderRadius: "var(--radius-md)",
+                    backgroundColor: "var(--bg-primary)",
+                    border: "1px solid var(--border-color)",
+                    textAlign: "center"
+                  }}>
+                    <div style={{ fontSize: "0.62rem", color: "var(--text-muted)", fontWeight: "600", textTransform: "uppercase" }}>Kehadiran</div>
+                    <div style={{ fontSize: "0.95rem", fontWeight: "800", color: focusPresensiStats.pct >= 80 ? "var(--primary)" : "var(--danger)" }}>
+                      {focusPresensiStats.pct}% <span style={{ fontSize: "0.7rem", fontWeight: "600", color: "var(--text-secondary)" }}>({focusPresensiStats.H}/{focusPresensiStats.totalPertemuan})</span>
+                    </div>
+                  </div>
+                )}
+
+                {kelas.skemaPenilaian?.enableBonusStars && (
+                  <div style={{
+                    padding: "4px 9px",
+                    borderRadius: "var(--radius-md)",
+                    backgroundColor: "rgba(245, 158, 11, 0.1)",
+                    border: "1px solid rgba(245, 158, 11, 0.3)",
+                    textAlign: "center"
+                  }}>
+                    <div style={{ fontSize: "0.62rem", color: "#d97706", fontWeight: "700", textTransform: "uppercase" }}>Keaktifan</div>
+                    <div style={{ fontSize: "0.95rem", fontWeight: "800", color: "#d97706" }}>
+                      ⭐ {getStudentTotalStars(currentFocusStudent)}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Catatan Siswa jika ada */}
+            {currentFocusStudent.catatan && (
+              <div style={{ marginTop: "8px", padding: "6px 10px", backgroundColor: "rgba(245, 158, 11, 0.08)", border: "1px solid rgba(245, 158, 11, 0.25)", borderRadius: "var(--radius-sm)", fontSize: "0.78rem", color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "6px" }}>
+                <span>📌</span>
+                <div style={{ flex: 1 }}>
+                  <strong style={{ color: "#d97706" }}>Catatan Guru:</strong> {currentFocusStudent.catatan}
+                </div>
+              </div>
+            )}
+          </div>
           {/* TAB 1: NILAI AKADEMIK */}
           {effectiveFocusTab === "nilai" && (
             <div>
@@ -1001,6 +1112,7 @@ export default function FocusStudentModal({
 
         {/* Footer Modal: Petunjuk & Tombol Tutup */}
         <div
+          className={`focus-student-footer ${!returnToColumn ? "focus-student-footer-empty" : ""}`}
           style={{
             padding: "10px 18px",
             borderTop: "1px solid var(--border-color)",
@@ -1009,10 +1121,11 @@ export default function FocusStudentModal({
             justifyContent: "space-between",
             alignItems: "center",
             flexWrap: "wrap",
-            gap: "8px"
+            gap: "8px",
+            flexShrink: 0
           }}
         >
-          <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+          <div className="hide-on-mobile" style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
             💡 <strong>Shortcut:</strong> [← / →] Ganti siswa • [Enter] Komponen berikutnya • [Esc] Tutup
           </div>
           <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
@@ -1028,13 +1141,13 @@ export default function FocusStudentModal({
                 className="btn btn-primary"
                 style={{ padding: "6px 14px", fontSize: "0.85rem", fontWeight: "700", display: "inline-flex", alignItems: "center", gap: "5px" }}
               >
-                ◀ Selesai & Kembali ke Kolom
+                ◀ Selesai &amp; Kembali ke Kolom
               </button>
             )}
             <button
               type="button"
               onClick={() => { setFocusStudent(null); setReturnToColumn(null); }}
-              className="btn btn-secondary"
+              className="btn btn-secondary focus-student-footer-close"
               style={{ padding: "6px 18px", fontSize: "0.85rem", fontWeight: "600" }}
             >
               Tutup

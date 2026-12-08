@@ -94,7 +94,7 @@ export default function WaliKelasDashboard() {
     return list;
   }, [siswa, legerSortConfig]);
 
-  const saveCatatanWalikelas = async (nisn) => {
+  const saveCatatanWalikelas = async (nisn, goNext = false) => {
     const draftText = catatanWalikelasDraft[nisn] || "";
     setSavingCatatanWalikelas(prev => ({ ...prev, [nisn]: true }));
 
@@ -107,7 +107,21 @@ export default function WaliKelasDashboard() {
 
       if (res.ok) {
         setCatatanWalikelasData(prev => ({ ...prev, [nisn]: draftText }));
-        setCatatanWalikelasSiswaTerpilih(null);
+        if (goNext) {
+          const currentIdx = siswa.findIndex(item => item.nisn === nisn);
+          const nextSiswa = currentIdx >= 0 && currentIdx + 1 < siswa.length ? siswa[currentIdx + 1] : null;
+          if (nextSiswa) {
+            setCatatanWalikelasSiswaTerpilih(nextSiswa);
+            setCatatanWalikelasDraft(prev => ({
+              ...prev,
+              [nextSiswa.nisn]: prev[nextSiswa.nisn] !== undefined ? prev[nextSiswa.nisn] : (catatanWalikelasData[nextSiswa.nisn] || "")
+            }));
+          } else {
+            setCatatanWalikelasSiswaTerpilih(null);
+          }
+        } else {
+          setCatatanWalikelasSiswaTerpilih(null);
+        }
       } else {
         await alertAsync("Gagal menyimpan catatan wali kelas.");
       }
@@ -121,7 +135,7 @@ export default function WaliKelasDashboard() {
   const TAHUN_AJARAN_OPTIONS = ["2023/2024", "2024/2025", "2025/2026", "2026/2027"];
   const SEMESTER_OPTIONS = ["Ganjil", "Genap"];
 
-  const getSubjectStats = async (subjectName, kkm) => {
+  const getSubjectStats = (subjectName, kkm) => {
     const scores = (siswa || [])
       .map(s => (s.nilaiMapel || {})[subjectName])
       .filter(score => score !== undefined && score !== null);
@@ -162,6 +176,18 @@ export default function WaliKelasDashboard() {
         setActiveTab("mapel");
       }
     }
+    const handleViewModeChanged = (e) => {
+      const nextMode = e?.detail || localStorage.getItem('ceknilai_view_mode');
+      if (nextMode) {
+        setViewMode(nextMode);
+        if (nextMode === "tabs") {
+          setActiveTab(prev => (prev === "dashboard" ? "mapel" : prev));
+        } else if (nextMode === "dashboard") {
+          setActiveTab("dashboard");
+        }
+      }
+    };
+    window.addEventListener('ceknilai_view_mode_changed', handleViewModeChanged);
     const checkAuth = async () => {
       try {
         const res = await fetch("/api/auth/session");
@@ -194,6 +220,7 @@ export default function WaliKelasDashboard() {
       }
     };
     checkAuth();
+    return () => window.removeEventListener('ceknilai_view_mode_changed', handleViewModeChanged);
   }, [router]);
 
   // Fetch Leger Data when filters change
@@ -688,6 +715,13 @@ export default function WaliKelasDashboard() {
         thead .wk-sticky-nisn,
         thead .wk-sticky-nama {
           z-index: 12;
+          background-color: var(--bg-secondary) !important;
+          background-image: linear-gradient(var(--table-header-bg, transparent), var(--table-header-bg, transparent));
+        }
+        tbody .wk-sticky-rank,
+        tbody .wk-sticky-nisn,
+        tbody .wk-sticky-nama {
+          background-color: var(--bg-secondary);
         }
         .wk-tab-scroll-hint {
           display: none;
@@ -754,9 +788,14 @@ export default function WaliKelasDashboard() {
                 onChange={(e) => setSelectedTingkatan(e.target.value)}
                 style={{ padding: "6px 12px", fontSize: "0.82rem", width: "100%", minWidth: "110px", appearance: "auto", backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)", border: "1px solid var(--border-color)" }}
               >
-                {Array.from({ length: Math.max(1, guru.walikelas_tingkatan - 9) }, (_, i) => 10 + i).map(t => (
-                  <option key={t} value={String(t)} style={{ backgroundColor: "var(--bg-secondary)" }}>Kelas {t}</option>
-                ))}
+                {(() => {
+                  const wkTingkat = Number(guru.walikelas_tingkatan) || 10;
+                  const startTingkat = wkTingkat <= 6 ? 1 : wkTingkat <= 9 ? 7 : 10;
+                  const count = Math.max(1, wkTingkat - startTingkat + 1);
+                  return Array.from({ length: count }, (_, i) => startTingkat + i).map(t => (
+                    <option key={t} value={String(t)} style={{ backgroundColor: "var(--bg-secondary)" }}>Kelas {t}</option>
+                  ));
+                })()}
               </select>
             </div>
           )}
@@ -1194,7 +1233,7 @@ export default function WaliKelasDashboard() {
             <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-muted)" }}>Catatan ini akan tampil di bagian akhir rapor cetak siswa (E. Catatan Wali Kelas).</p>
           </div>
           <div style={{ overflowX: "auto" }}>
-            <table className="table premium-table" style={{ minWidth: "800px" }}>
+            <table className="table premium-table" style={{ width: "100%" }}>
               <thead>
                 <tr>
                   <th style={{ width: "50px", textAlign: "center" }}>No</th>
@@ -1300,7 +1339,7 @@ export default function WaliKelasDashboard() {
                     setPresensiSubTab("siswa");
                   }
                 }}
-                className="input"
+                className="form-input"
                 style={{ fontSize: "0.82rem", padding: "6px 12px", width: "auto", minWidth: "200px" }}
               >
                 <option value="">-- Semua Guru / Akumulasi --</option>
@@ -1722,34 +1761,58 @@ export default function WaliKelasDashboard() {
             zIndex: 400, display: "flex", alignItems: "center", justifyContent: "center", padding: "20px"
           }}
         >
-          <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "600px", padding: "24px", display: "flex", flexDirection: "column", border: "1px solid var(--border-focus)", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.4)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", paddingBottom: "12px", borderBottom: "1px solid var(--border-color)" }}>
-              <h3 style={{ fontSize: "1.25rem", fontWeight: "800", color: "var(--primary)", margin: 0 }}>Catatan Wali Kelas</h3>
-              <button onClick={() => setCatatanWalikelasSiswaTerpilih(null)} style={{ background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)" }}>✕</button>
-            </div>
-            <p style={{ margin: "0 0 16px 0", fontSize: "0.9rem", color: "var(--text-secondary)" }}>
-              Tulis catatan perkembangan, motivasi, atau pesan dari wali kelas untuk <strong>{catatanWalikelasSiswaTerpilih.nama}</strong>. Catatan ini akan dicetak pada halaman terakhir rapor.
-            </p>
-            <textarea
-              className="form-control"
-              rows="6"
-              placeholder="Contoh: Ananda sangat aktif dalam kelas, tingkatkan prestasimu di semester depan..."
-              value={catatanWalikelasDraft[catatanWalikelasSiswaTerpilih.nisn] !== undefined ? catatanWalikelasDraft[catatanWalikelasSiswaTerpilih.nisn] : ""}
-              onChange={(e) => setCatatanWalikelasDraft({ ...catatanWalikelasDraft, [catatanWalikelasSiswaTerpilih.nisn]: e.target.value })}
-              style={{ width: "100%", marginBottom: "20px", resize: "vertical" }}
-            />
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px" }}>
-              <button className="btn" onClick={() => setCatatanWalikelasSiswaTerpilih(null)} style={{ padding: "8px 16px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", color: "var(--text-primary)" }}>Batal</button>
-              <button 
-                className="btn btn-primary" 
-                onClick={() => saveCatatanWalikelas(catatanWalikelasSiswaTerpilih.nisn)} 
-                disabled={savingCatatanWalikelas[catatanWalikelasSiswaTerpilih.nisn]}
-                style={{ padding: "8px 16px" }}
-              >
-                {savingCatatanWalikelas[catatanWalikelasSiswaTerpilih.nisn] ? "Menyimpan..." : "💾 Simpan Catatan"}
-              </button>
-            </div>
-          </div>
+          {(() => {
+            const currentIdx = siswa.findIndex(item => item.nisn === catatanWalikelasSiswaTerpilih.nisn);
+            const hasNext = currentIdx >= 0 && currentIdx + 1 < siswa.length;
+            const isSaving = Boolean(savingCatatanWalikelas[catatanWalikelasSiswaTerpilih.nisn]);
+            return (
+              <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "600px", padding: "24px", display: "flex", flexDirection: "column", border: "1px solid var(--border-focus)", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.4)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", paddingBottom: "12px", borderBottom: "1px solid var(--border-color)" }}>
+                  <div>
+                    <h3 style={{ fontSize: "1.25rem", fontWeight: "800", color: "var(--primary)", margin: 0 }}>Catatan Wali Kelas</h3>
+                    {currentIdx >= 0 && (
+                      <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: "600" }}>
+                        Siswa {currentIdx + 1} dari {siswa.length}
+                      </span>
+                    )}
+                  </div>
+                  <button aria-label="Tutup modal catatan" onClick={() => setCatatanWalikelasSiswaTerpilih(null)} style={{ background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)", minWidth: "36px", minHeight: "36px" }}>✕</button>
+                </div>
+                <p style={{ margin: "0 0 16px 0", fontSize: "0.9rem", color: "var(--text-secondary)" }}>
+                  Tulis catatan perkembangan, motivasi, atau pesan dari wali kelas untuk <strong>{maskName(catatanWalikelasSiswaTerpilih.nama)}</strong>. Catatan ini akan dicetak pada halaman terakhir rapor.
+                </p>
+                <textarea
+                  className="form-input"
+                  rows="6"
+                  placeholder="Contoh: Ananda sangat aktif dalam kelas, tingkatkan prestasimu di semester depan..."
+                  value={catatanWalikelasDraft[catatanWalikelasSiswaTerpilih.nisn] !== undefined ? catatanWalikelasDraft[catatanWalikelasSiswaTerpilih.nisn] : ""}
+                  onChange={(e) => setCatatanWalikelasDraft({ ...catatanWalikelasDraft, [catatanWalikelasSiswaTerpilih.nisn]: e.target.value })}
+                  style={{ width: "100%", marginBottom: "20px", resize: "vertical" }}
+                />
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", flexWrap: "wrap" }}>
+                  <button className="btn" onClick={() => setCatatanWalikelasSiswaTerpilih(null)} style={{ padding: "8px 16px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", color: "var(--text-primary)" }}>Batal</button>
+                  <button 
+                    className="btn btn-secondary" 
+                    onClick={() => saveCatatanWalikelas(catatanWalikelasSiswaTerpilih.nisn, false)} 
+                    disabled={isSaving}
+                    style={{ padding: "8px 16px" }}
+                  >
+                    {isSaving ? "Menyimpan..." : "💾 Simpan"}
+                  </button>
+                  {hasNext && (
+                    <button 
+                      className="btn btn-primary" 
+                      onClick={() => saveCatatanWalikelas(catatanWalikelasSiswaTerpilih.nisn, true)} 
+                      disabled={isSaving}
+                      style={{ padding: "8px 16px" }}
+                    >
+                      {isSaving ? "Menyimpan..." : "💾 Simpan & Lanjut →"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
         </div>,
         document.body
       )}

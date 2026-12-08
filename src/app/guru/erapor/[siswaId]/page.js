@@ -30,7 +30,10 @@ export default function RaporPreview({ params }) {
     }
     const fetchData = async () => {
       try {
-        const res = await fetch(`/api/erapor/siswa/${siswaId}`);
+        const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+        const semesterParam = urlParams?.get("semester");
+        const semQuery = semesterParam ? `?semester=${encodeURIComponent(semesterParam)}` : "";
+        const res = await fetch(`/api/erapor/siswa/${siswaId}${semQuery}`);
         if (res.ok) {
           const result = await res.json();
           if (result.success && result.data) {

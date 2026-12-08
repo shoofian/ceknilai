@@ -1,9 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import SemesterPhaseSelector from "@/components/SemesterPhaseSelector";
 
 export default function ProfilGuru() {
+  const router = useRouter();
+  const sekolahSearchTimerRef = useRef(null);
   const detectLevelInRombel = (tingkatan, rombel) => {
     if (!rombel) return false;
     const r = rombel.toUpperCase().trim();
@@ -19,6 +22,13 @@ export default function ProfilGuru() {
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (sekolahSearchTimerRef.current) clearTimeout(sekolahSearchTimerRef.current);
+    };
+  }, []);
 
   // Feedback states
   const [successMsg, setSuccessMsg] = useState("");
@@ -191,11 +201,7 @@ export default function ProfilGuru() {
         setEmail(data.user.email);
         
         window.scrollTo({ top: 0, behavior: 'smooth' });
-        
-        // Refresh page component to sync sidebar data
-        setTimeout(() => {
-          window.location.reload();
-        }, 1500);
+        router.refresh();
       } else {
         setErrorMsg(data.error || "Gagal memperbarui profil.");
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -302,19 +308,24 @@ export default function ProfilGuru() {
                 className="form-input"
                 value={sekolahSearchQuery}
                 onChange={(e) => {
-                  setSekolahSearchQuery(e.target.value);
-                  if (!e.target.value.trim()) {
+                  const query = e.target.value;
+                  setSekolahSearchQuery(query);
+                  if (sekolahSearchTimerRef.current) clearTimeout(sekolahSearchTimerRef.current);
+                  if (!query.trim()) {
                     setSekolahId("");
                     setSekolahSearchResults([]);
                     setShowSekolahDropdown(false);
                     return;
                   }
-                  fetch(`/api/sekolah/search?query=${encodeURIComponent(e.target.value)}`)
-                    .then(res => res.json())
-                    .then(data => {
-                      setSekolahSearchResults(data);
-                      setShowSekolahDropdown(true);
-                    });
+                  sekolahSearchTimerRef.current = setTimeout(() => {
+                    fetch(`/api/sekolah/search?query=${encodeURIComponent(query)}`)
+                      .then(res => res.json())
+                      .then(data => {
+                        setSekolahSearchResults(data);
+                        setShowSekolahDropdown(true);
+                      })
+                      .catch(() => {});
+                  }, 250);
                 }}
                 onFocus={() => { if (sekolahSearchQuery.trim()) setShowSekolahDropdown(true); }}
                 onBlur={() => setTimeout(() => setShowSekolahDropdown(false), 200)}
@@ -362,6 +373,9 @@ export default function ProfilGuru() {
           {/* Section 2: Data Laporan */}
           <div className="glass-card profile-section">
             <h4 className="section-header">🏫 Data Cetak Laporan</h4>
+            <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: "14px", lineHeight: 1.45 }}>
+              ℹ️ Pengaturan kop dan tanda tangan cetak laporan tersimpan lokal di browser perangkat ini.
+            </p>
             
             <div className="form-row">
               <div className="form-group">
@@ -469,9 +483,18 @@ export default function ProfilGuru() {
                   disabled={isLocked}
                 >
                   <option value="">Bukan Wali</option>
-                  <option value="10">Kelas 10 (X)</option>
-                  <option value="11">Kelas 11 (XI)</option>
-                  <option value="12">Kelas 12 (XII)</option>
+                  <option value="1">Kelas 1 (SD)</option>
+                  <option value="2">Kelas 2 (SD)</option>
+                  <option value="3">Kelas 3 (SD)</option>
+                  <option value="4">Kelas 4 (SD)</option>
+                  <option value="5">Kelas 5 (SD)</option>
+                  <option value="6">Kelas 6 (SD)</option>
+                  <option value="7">Kelas 7 (VII SMP)</option>
+                  <option value="8">Kelas 8 (VIII SMP)</option>
+                  <option value="9">Kelas 9 (IX SMP)</option>
+                  <option value="10">Kelas 10 (X SMA/SMK)</option>
+                  <option value="11">Kelas 11 (XI SMA/SMK)</option>
+                  <option value="12">Kelas 12 (XII SMA/SMK)</option>
                 </select>
               </div>
 
@@ -512,7 +535,18 @@ export default function ProfilGuru() {
 
           {/* Section 4: Keamanan */}
           <div className="glass-card profile-section">
-            <h4 className="section-header">🔒 Keamanan Akun</h4>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
+              <h4 className="section-header" style={{ marginBottom: 0 }}>🔒 Keamanan Akun</h4>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", color: "var(--text-secondary)", cursor: "pointer", userSelect: "none" }}>
+                <input
+                  type="checkbox"
+                  checked={showPasswords}
+                  onChange={(e) => setShowPasswords(e.target.checked)}
+                  style={{ accentColor: "var(--primary)", cursor: "pointer" }}
+                />
+                <span>Tampilkan Password</span>
+              </label>
+            </div>
             <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "16px" }}>
               Biarkan kosong jika Anda tidak ingin mengubah kata sandi Anda.
             </p>
@@ -520,7 +554,7 @@ export default function ProfilGuru() {
             <div className="form-group">
               <label className="form-label">Password Lama <span className="label-optional">(opsional)</span></label>
               <input
-                type="password"
+                type={showPasswords ? "text" : "password"}
                 placeholder="Masukkan kata sandi saat ini"
                 className="form-input"
                 value={oldPassword}
@@ -533,7 +567,7 @@ export default function ProfilGuru() {
               <div className="form-group">
                 <label className="form-label">Password Baru <span className="label-optional">(opsional)</span></label>
                 <input
-                  type="password"
+                  type={showPasswords ? "text" : "password"}
                   placeholder="Minimal 6 karakter"
                   className="form-input"
                   value={newPassword}
@@ -545,7 +579,7 @@ export default function ProfilGuru() {
               <div className="form-group">
                 <label className="form-label">Konfirmasi Password <span className="label-optional">(opsional)</span></label>
                 <input
-                  type="password"
+                  type={showPasswords ? "text" : "password"}
                   placeholder="Ulangi password baru"
                   className="form-input"
                   value={confirmPassword}

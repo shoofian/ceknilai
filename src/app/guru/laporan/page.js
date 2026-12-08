@@ -431,24 +431,22 @@ export default function CetakLaporan() {
               </div>
 
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Alamat Sekolah</label>
+                <label className="form-label">Alamat Sekolah <span style={{ fontWeight: "500", color: "var(--text-muted)", fontSize: "0.75rem" }}>(opsional)</span></label>
                 <input 
                   type="text" 
                   value={alamatSekolah} 
                   onChange={(e) => setAlamatSekolah(e.target.value)} 
                   className="form-input" 
-                  required
                 />
               </div>
 
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Telepon Sekolah</label>
+                <label className="form-label">Telepon Sekolah <span style={{ fontWeight: "500", color: "var(--text-muted)", fontSize: "0.75rem" }}>(opsional)</span></label>
                 <input 
                   type="text" 
                   value={telpSekolah} 
                   onChange={(e) => setTelpSekolah(e.target.value)} 
                   className="form-input" 
-                  required
                 />
               </div>
 
@@ -464,24 +462,22 @@ export default function CetakLaporan() {
               </div>
 
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Nama Kepala Sekolah</label>
+                <label className="form-label">Nama Kepala Sekolah <span style={{ fontWeight: "500", color: "var(--text-muted)", fontSize: "0.75rem" }}>(opsional)</span></label>
                 <input 
                   type="text" 
                   value={namaKepsek} 
                   onChange={(e) => setNamaKepsek(e.target.value)} 
                   className="form-input" 
-                  required
                 />
               </div>
 
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">NIP Kepala Sekolah</label>
+                <label className="form-label">NIP Kepala Sekolah <span style={{ fontWeight: "500", color: "var(--text-muted)", fontSize: "0.75rem" }}>(opsional)</span></label>
                 <input 
                   type="text" 
                   value={nipKepsek} 
                   onChange={(e) => setNipKepsek(e.target.value)} 
                   className="form-input" 
-                  required
                 />
               </div>
 

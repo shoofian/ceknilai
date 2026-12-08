@@ -30,6 +30,7 @@ function StudentPortalContent() {
   // Student PIN Security & Flexible Login States
   const [loginMode, setLoginMode] = useState("dob"); // 'dob' | 'pin'
   const [quickPin, setQuickPin] = useState("");
+  const [forgotPinHint, setForgotPinHint] = useState(false);
   const [rememberNisn, setRememberNisn] = useState(false);
   const [pinRequired, setPinRequired] = useState(false);
   const [hasPin, setHasPin] = useState(false);
@@ -105,6 +106,28 @@ function StudentPortalContent() {
       });
     }
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key !== "Escape") return;
+      if (pinModalOpen) { setPinModalOpen(false); return; }
+      if (pinPromptOpen) { setPinPromptOpen(false); return; }
+      if (infoModalItem) { setInfoModalItem(null); return; }
+      if (joinModalOpen) { setJoinModalOpen(false); return; }
+      if (isPresensiOpen) { setIsPresensiOpen(false); return; }
+      if (isSimulatorOpen) { setIsSimulatorOpen(false); }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [pinModalOpen, pinPromptOpen, infoModalItem, joinModalOpen, isPresensiOpen, isSimulatorOpen]);
+
+  const handleResetFilters = () => {
+    setSearchQuery("");
+    setSelectedTahunAjaran("Semua");
+    setSelectedSemester("Semua");
+    setSelectedMataPelajaran("Semua");
+    setSelectedTingkatan("Semua");
+  };
 
   const handleJoinClass = async (e) => {
     e.preventDefault();
@@ -206,6 +229,7 @@ function StudentPortalContent() {
       setPinInput("");
       setPinError("");
       setForgotPinMode(false);
+      setForgotPinHint(false);
       setResetAnswer("");
       setResetNewPin("");
       setActiveClassId(null);
@@ -588,6 +612,7 @@ function StudentPortalContent() {
                     <input
                       id="nisn"
                       type="text"
+                      inputMode="numeric"
                       placeholder="Contoh: 1234567890"
                       className="form-input"
                       style={{ paddingLeft: "42px" }}
@@ -641,6 +666,11 @@ function StudentPortalContent() {
                         required
                       />
                     </div>
+                    {forgotPinHint && (
+                      <p style={{ marginTop: "8px", marginBottom: 0, padding: "8px 10px", borderRadius: "var(--radius-sm)", backgroundColor: "rgba(59, 130, 246, 0.08)", border: "1px solid rgba(59, 130, 246, 0.2)", color: "var(--primary)", fontSize: "0.75rem", lineHeight: 1.45 }}>
+                        💡 Untuk mereset PIN: masukkan <strong>NISN &amp; Tanggal Lahir</strong> Anda lalu tekan <strong>Cari Nilai Saya</strong>, setelah itu pilih <em>Lupa PIN</em> pada gerbang PIN.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="form-group" style={{ marginBottom: 0 }}>
@@ -658,8 +688,8 @@ function StudentPortalContent() {
                       </p>
                       <button
                         type="button"
-                        onClick={() => { setLoginMode("dob"); setError(""); }}
-                        style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "0.72rem", fontWeight: "700", cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}
+                        onClick={() => { setLoginMode("dob"); setError(""); setForgotPinHint(true); }}
+                        style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "0.72rem", fontWeight: "700", cursor: "pointer", padding: "4px 0", whiteSpace: "nowrap" }}
                       >
                         Lupa PIN?
                       </button>
@@ -699,7 +729,7 @@ function StudentPortalContent() {
               </form>
 
               {error && (
-                <div style={{ marginTop: "16px", padding: "10px 14px", borderRadius: "var(--radius-sm)", backgroundColor: "var(--danger-glow)", border: "1px solid rgba(239, 68, 68, 0.2)", color: "var(--danger)", fontSize: "0.82rem", display: "flex", alignItems: "center", gap: "8px" }} className="animate-fade-in">
+                <div role="alert" style={{ marginTop: "16px", padding: "10px 14px", borderRadius: "var(--radius-sm)", backgroundColor: "var(--danger-glow)", border: "1px solid rgba(239, 68, 68, 0.2)", color: "var(--danger)", fontSize: "0.82rem", display: "flex", alignItems: "center", gap: "8px" }} className="animate-fade-in">
                   <span style={{ fontSize: "1.1rem" }}>⚠️</span>
                   <span>{error}</span>
                 </div>
@@ -734,35 +764,27 @@ function StudentPortalContent() {
                 </button>
               </div>
               
-              {/* Promo Section WhatsApp */}
-              <div style={{ marginTop: "16px", textAlign: "center" }}>
+              {/* Secondary Info WhatsApp */}
+              <div style={{ marginTop: "14px", textAlign: "center" }}>
                 <a 
                   href="https://wa.me/6285157544004"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn btn-whatsapp-portal" 
                   style={{ 
-                    width: "100%",
-                    padding: "10px 16px", 
-                    fontSize: "0.85rem", 
-                    borderRadius: "var(--radius-sm)", 
-                    border: "none", 
-                    backgroundColor: "#25D366", 
-                    color: "#fff", 
-                    fontWeight: "700", 
+                    fontSize: "0.78rem", 
+                    color: "var(--text-secondary)", 
+                    fontWeight: "600", 
                     display: "inline-flex", 
                     alignItems: "center", 
                     justifyContent: "center",
-                    gap: "8px", 
+                    gap: "6px", 
                     textDecoration: "none",
-                    transition: "var(--transition)",
-                    boxShadow: "0 4px 10px rgba(37, 211, 102, 0.2)"
+                    padding: "6px 10px",
+                    borderRadius: "var(--radius-sm)"
                   }}
                 >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                    <path d="M13.601 2.326A7.85 7.85 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c0 1.399.366 2.76 1.057 3.965L0 16l4.204-1.102a7.9 7.9 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.9 7.9 0 0 0 13.6 2.326zM7.994 14.521a6.6 6.6 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c0-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.56 6.56 0 0 1 1.928 4.66c-.004 3.639-2.961 6.592-6.592 6.592m3.615-4.934c-.197-.099-1.17-.578-1.353-.646-.182-.065-.315-.099-.445.099-.133.197-.513.646-.627.775-.114.133-.232.148-.43.05-.197-.1-.836-.308-1.592-.985-.59-.525-.985-1.175-1.103-1.372-.114-.198-.011-.304.088-.403.087-.088.197-.232.296-.346.1-.114.133-.198.198-.33.065-.134.034-.248-.015-.347-.05-.099-.445-1.076-.612-1.47-.16-.389-.323-.335-.445-.34-.114-.007-.247-.007-.38-.007a.73.73 0 0 0-.529.247c-.182.198-.691.677-.691 1.654s.71 1.916.81 2.049c.098.133 1.394 2.132 3.383 2.992.47.205.84.326 1.129.418.475.152.904.129 1.246.08.38-.058 1.171-.48 1.338-.943.164-.464.164-.86.114-.943-.049-.084-.182-.133-.38-.232"/>
-                  </svg>
-                  Gunakan di Sekolah Anda
+                  <span style={{ color: "#16a34a" }}>💬</span>
+                  <span>Ingin pakai CekNilai di sekolah Anda? <strong style={{ color: "var(--primary)" }}>Hubungi Admin →</strong></span>
                 </a>
               </div>
             </div>
@@ -894,6 +916,21 @@ function StudentPortalContent() {
                 <span className="badge badge-primary" style={{ fontSize: "0.9rem", padding: "6px 14px" }}>
                   👤 {results[0].siswa.nama}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResults(null);
+                    setActiveClassId(null);
+                    setPinRequired(false);
+                    setPinInput("");
+                    setQuickPin("");
+                    setError("");
+                  }}
+                  className="btn btn-secondary"
+                  style={{ padding: "6px 12px", fontSize: "0.78rem", fontWeight: "700" }}
+                >
+                  ↩ Ganti Siswa
+                </button>
               </div>
             </div>
 
@@ -1116,7 +1153,15 @@ function StudentPortalContent() {
                     return (
                       <div style={{ padding: "60px 20px", textAlign: "center", backgroundColor: "var(--bg-secondary)", borderRadius: "var(--radius-md)", border: "1px dashed var(--border-color)" }}>
                         <h3 style={{ fontSize: "1.25rem", color: "var(--text-secondary)", marginBottom: "8px" }}>Pencarian Tidak Ditemukan</h3>
-                        <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>Tidak ada kelas yang cocok dengan filter pencarian Anda.</p>
+                        <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginBottom: "16px" }}>Tidak ada kelas yang cocok dengan filter pencarian Anda.</p>
+                        <button
+                          type="button"
+                          onClick={handleResetFilters}
+                          className="btn btn-secondary"
+                          style={{ fontSize: "0.85rem", fontWeight: "700", padding: "8px 16px" }}
+                        >
+                          🔄 Reset Semua Filter
+                        </button>
                       </div>
                     );
                   }
@@ -1511,7 +1556,7 @@ function StudentPortalContent() {
                               const isExpanded = expandedGroups[col.kolomId] !== false;
                               const colTone = getScoreTone(col.nilaiAsli, col.isMayoritasSudah);
 
-                              const renderInfoBtn = (item, ariaLabel, titleText, size = 24) => (
+                              const renderInfoBtn = (item, ariaLabel, titleText, size = 28) => (
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -1525,11 +1570,11 @@ function StudentPortalContent() {
                                     borderRadius: "50%",
                                     border: "1px solid var(--border-color)",
                                     backgroundColor: "var(--bg-tertiary)",
-                                    color: size < 24 ? "var(--text-muted)" : "var(--text-secondary)",
+                                    color: size < 28 ? "var(--text-muted)" : "var(--text-secondary)",
                                     display: "inline-flex",
                                     alignItems: "center",
                                     justifyContent: "center",
-                                    fontSize: size < 24 ? "0.72rem" : "0.78rem",
+                                    fontSize: size < 28 ? "0.74rem" : "0.8rem",
                                     fontWeight: "800",
                                     cursor: "pointer",
                                     transition: "all 0.2s ease",
@@ -1542,7 +1587,7 @@ function StudentPortalContent() {
                                     e.currentTarget.style.backgroundColor = "var(--primary-glow)";
                                   }}
                                   onMouseLeave={(e) => {
-                                    e.currentTarget.style.color = size < 24 ? "var(--text-muted)" : "var(--text-secondary)";
+                                    e.currentTarget.style.color = size < 28 ? "var(--text-muted)" : "var(--text-secondary)";
                                     e.currentTarget.style.borderColor = "var(--border-color)";
                                     e.currentTarget.style.backgroundColor = "var(--bg-tertiary)";
                                   }}
@@ -1824,7 +1869,7 @@ function StudentPortalContent() {
                                                 isSub: true,
                                                 parentName: col.namaKolom,
                                                 parentBobot: col.bobot,
-                                              }, "Info Sub-Komponen", `Klik info sub-komponen: ${sub.nama}`, 22)}
+                                              }, "Info Sub-Komponen", `Klik info sub-komponen: ${sub.nama}`, 26)}
                                             </div>
                                           </div>
                                         );
@@ -2234,7 +2279,7 @@ function StudentPortalContent() {
                                       <div>
                                         <h4 style={{ margin: 0, fontSize: "1.3rem", fontWeight: "700", color: "#e2e8f0" }}>{col.nama}</h4>
                                         <p style={{ margin: "6px 0 0 0", fontSize: "1rem", color: "#64748b", fontWeight: "600" }}>
-                                          {col.isSub ? `sub-komponen (Bobot ${col.bobot}%)` : `Bobot {col.bobot}%`}
+                                          {col.isSub ? `sub-komponen (Bobot ${col.bobot}%)` : `Bobot ${col.bobot ?? 0}%`}
                                         </p>
                                       </div>
                                       <div style={{ 
@@ -2852,13 +2897,16 @@ function StudentPortalContent() {
 
       {/* MODAL: GABUNG KELAS */}
       {joinModalOpen && (
-        <div style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
-          <div className="glass-card animate-fade-in modal-content-scroll" style={{ width: "100%", maxWidth: "450px" }}>
+        <div
+          onClick={() => setJoinModalOpen(false)}
+          style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", zIndex: 1100, display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}
+        >
+          <div onClick={(e) => e.stopPropagation()} className="glass-card animate-fade-in modal-content-scroll" style={{ width: "100%", maxWidth: "450px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
               <h3 style={{ fontSize: "1.4rem", fontWeight: "800", color: "var(--primary)" }}>
                 🔗 Gabung Kelas Baru
               </h3>
-              <button onClick={() => setJoinModalOpen(false)} style={{ background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)" }}>✕</button>
+              <button aria-label="Tutup modal gabung kelas" onClick={() => setJoinModalOpen(false)} style={{ background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)", minWidth: "36px", minHeight: "36px" }}>✕</button>
             </div>
 
             <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "20px", lineHeight: "1.5" }}>
@@ -2883,6 +2931,7 @@ function StudentPortalContent() {
                 <label className="form-label">NISN Siswa</label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   placeholder="Contoh: 1234567890"
                   className="form-input"
                   value={joinNisn}

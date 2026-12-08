@@ -298,8 +298,10 @@ export default function GuruLayout({ children }) {
   };
 
   const navItems = [
+    { icon: "🏠", name: "Dasbor", path: "/guru" },
     { icon: "📚", name: "Daftar Kelas", path: "/guru/kelas" },
     { icon: "✨", name: "Posko Remedial", path: "/guru/remedial" },
+    { icon: "📁", name: "Arsip Kelas", path: "/guru/arsip" },
   ];
 
   // Cetak Laporan is now hidden from sidebar navigation as it is accessible as a modal preview inside Kelola Kelas.

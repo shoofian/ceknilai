@@ -583,18 +583,18 @@ div[style*="position: fixed"] > .glass-card:hover,
   .buku-nilai-focus-card .premium-table.table-density-small .sticky-nama,
   .buku-nilai-focus-card .premium-table.table-density-small th.sticky-nama {
     left: 0 !important;
-    max-width: 112px !important;
-    min-width: 112px !important;
-    width: 112px !important;
-    font-size: 0.74rem !important;
-    padding: 5px 6px !important;
+    max-width: clamp(94px, 30vw, 114px) !important;
+    min-width: clamp(94px, 30vw, 114px) !important;
+    width: clamp(94px, 30vw, 114px) !important;
+    font-size: 0.72rem !important;
+    padding: 5px 5px !important;
   }
 
   .premium-table.table-density-small .sticky-nama.expanded-active,
   .buku-nilai-focus-card .premium-table.table-density-small .sticky-nama.expanded-active {
-    max-width: 180px !important;
-    min-width: 180px !important;
-    width: 180px !important;
+    max-width: clamp(124px, 38vw, 152px) !important;
+    min-width: clamp(124px, 38vw, 152px) !important;
+    width: clamp(124px, 38vw, 152px) !important;
   }
 
   .premium-table.table-density-small .col-add button {

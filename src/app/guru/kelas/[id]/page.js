@@ -728,9 +728,14 @@ function DetailKelasContent({ params: paramsPromise }) {
 
   // State & handler untuk deteksi mobile screen
   const [isMobile, setIsMobile] = useState(false);
+  const compactInputTouchedRef = useRef(false);
   useEffect(() => {
     const handleResize = () => {
-      setIsMobile(window.innerWidth <= 768);
+      const mobile = window.innerWidth <= 768;
+      setIsMobile(mobile);
+      if (mobile && !compactInputTouchedRef.current) {
+        setCompactInputMode(true);
+      }
     };
     handleResize();
     window.addEventListener("resize", handleResize);
@@ -6880,7 +6885,7 @@ function DetailKelasContent({ params: paramsPromise }) {
       <>
       {/* Table: Main Spreadsheet Gradebook */}
       <div 
-        className={`glass-card ${isFocusCard ? "buku-nilai-focus-card" : ""}`} 
+        className={`glass-card buku-nilai-card ${isFocusCard ? "buku-nilai-focus-card" : ""}`} 
         style={{ 
           padding: isFocusCard ? "16px 0 0 0" : "20px 0", 
           overflow: "hidden",
@@ -7083,7 +7088,10 @@ function DetailKelasContent({ params: paramsPromise }) {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setCompactInputMode((prev) => !prev)}
+                      onClick={() => {
+                        compactInputTouchedRef.current = true;
+                        setCompactInputMode((prev) => !prev);
+                      }}
                       style={{
                         width: "100%",
                         padding: "6px 9px",
@@ -7245,7 +7253,10 @@ function DetailKelasContent({ params: paramsPromise }) {
                         </div>
                         <button
                           type="button"
-                          onClick={() => setCompactInputMode((prev) => !prev)}
+                          onClick={() => {
+                        compactInputTouchedRef.current = true;
+                        setCompactInputMode((prev) => !prev);
+                      }}
                           style={{
                             width: "100%",
                             padding: "8px 12px",
@@ -7836,7 +7847,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                   }
                 });
               return (
-                <table className={`premium-table crosshair-highlight ${tableDensity === "small" ? "table-density-small" : ""}`} style={{ width: "100%", minWidth: compactInputMode ? "600px" : "800px" }}>
+                <table className={`premium-table crosshair-highlight ${tableDensity === "small" ? "table-density-small" : ""}`} style={{ width: "100%", minWidth: compactInputMode ? "100%" : "800px" }}>
                   <thead style={{ position: "sticky", top: 0, zIndex: 20 }}>
                     <tr>
                       <th className="col-select" rowSpan={hasGroups ? 2 : 1} style={{ width: "44px", minWidth: "44px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", position: "sticky", left: 0, top: 0, zIndex: 35 }}>
@@ -7915,7 +7926,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                               backgroundColor: "var(--bg-tertiary)",
                               backgroundImage: isColHidden ? "linear-gradient(rgba(239, 68, 68, 0.1), rgba(239, 68, 68, 0.1))" : undefined,
                               cursor: "pointer",
-                              borderLeft: isColHidden ? "2px solid rgba(239, 68, 68, 0.45)" : "2px solid var(--border-focus)"
+                              borderLeft: isColHidden ? "2px solid rgba(239, 68, 68, 0.45)" : "1px solid var(--border-color)"
                             }}
                             title={isColHidden ? "Komponen ini disembunyikan dari siswa — Klik untuk Mode Fokus" : "Klik untuk masuk ke Mode Fokus"}
                           >
@@ -8178,7 +8189,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 style={{
                                   textAlign: "center",
                                   position: "relative",
-                                  borderLeft: isFirstInGroup ? `2px solid ${isColHidden ? "rgba(239, 68, 68, 0.35)" : "var(--border-focus)"}` : undefined,
+                                  borderLeft: isFirstInGroup && col.isGroup ? `2px solid ${isColHidden ? "rgba(239, 68, 68, 0.35)" : "var(--border-focus)"}` : isColHidden ? "1px dashed rgba(239, 68, 68, 0.35)" : undefined,
                                   backgroundColor: isColHidden ? "rgba(239, 68, 68, 0.025)" : undefined
                                 }}
                               >
@@ -9606,11 +9617,60 @@ function DetailKelasContent({ params: paramsPromise }) {
           .buku-nilai-focus-card td[data-col="no"] {
             position: static !important;
             left: auto !important;
+            width: 30px !important;
+            min-width: 30px !important;
+            padding: 6px 3px !important;
           }
           .sticky-nama,
           .buku-nilai-focus-card .sticky-nama,
           .buku-nilai-focus-card th.sticky-nama {
             left: 0 !important;
+            width: clamp(98px, 31vw, 122px) !important;
+            min-width: clamp(98px, 31vw, 122px) !important;
+            max-width: clamp(98px, 31vw, 122px) !important;
+            font-size: 0.74rem !important;
+            padding: 6px 5px !important;
+            white-space: normal !important;
+            line-height: 1.2 !important;
+          }
+          .sticky-nama.expanded-active,
+          .buku-nilai-focus-card .sticky-nama.expanded-active {
+            width: clamp(128px, 40vw, 160px) !important;
+            min-width: clamp(128px, 40vw, 160px) !important;
+            max-width: clamp(128px, 40vw, 160px) !important;
+          }
+          .sticky-nama > div > span {
+            white-space: normal !important;
+            display: -webkit-box !important;
+            -webkit-line-clamp: 2 !important;
+            -webkit-box-orient: vertical !important;
+            overflow: hidden !important;
+          }
+          .grade-col-header,
+          .grade-subcol-header {
+            min-width: 74px !important;
+            padding: 6px 4px !important;
+            font-size: 0.7rem !important;
+            line-height: 1.2 !important;
+          }
+          .grade-input-wrap {
+            width: 62px !important;
+          }
+          .premium-table td {
+            padding: 6px 4px !important;
+          }
+          .col-bonus {
+            width: 70px !important;
+            min-width: 70px !important;
+          }
+          .col-final {
+            width: 82px !important;
+            min-width: 82px !important;
+            padding: 6px 4px !important;
+          }
+          .col-aksi {
+            width: 86px !important;
+            min-width: 86px !important;
           }
         }
 
@@ -9707,18 +9767,23 @@ function DetailKelasContent({ params: paramsPromise }) {
           }
           
           .sticky-nama {
-            max-width: 124px !important;
-            min-width: 124px !important;
-            width: 124px !important;
+            width: clamp(96px, 31vw, 118px) !important;
+            min-width: clamp(96px, 31vw, 118px) !important;
+            max-width: clamp(96px, 31vw, 118px) !important;
             left: 0 !important;
-            font-size: 0.78rem !important;
-            padding: 8px 6px !important;
+            font-size: 0.73rem !important;
+            padding: 6px 4px !important;
           }
           
           .sticky-nama.expanded-active {
-            max-width: 195px !important;
-            min-width: 195px !important;
-            width: 195px !important;
+            width: clamp(124px, 39vw, 152px) !important;
+            min-width: clamp(124px, 39vw, 152px) !important;
+            max-width: clamp(124px, 39vw, 152px) !important;
+          }
+          .buku-nilai-card:not(.buku-nilai-focus-card) {
+            margin-left: -8px;
+            margin-right: -8px;
+            border-radius: var(--radius-sm) !important;
           }
           .presensi-stats-grid {
             grid-template-columns: repeat(2, 1fr);

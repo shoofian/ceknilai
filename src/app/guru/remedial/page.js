@@ -252,6 +252,11 @@ export default function PoskoRemedialLintasKelas() {
   }, []);
 
   const handleDraftChange = (compositeKey, val) => {
+    setSaveStates((prev) =>
+      prev[compositeKey] && prev[compositeKey] !== "idle"
+        ? { ...prev, [compositeKey]: "idle" }
+        : prev
+    );
     if (val === "") {
       setDraftInputs((prev) => ({ ...prev, [compositeKey]: "" }));
       return;
@@ -726,7 +731,8 @@ export default function PoskoRemedialLintasKelas() {
             display: inline-flex;
             align-items: center;
             gap: 4px;
-            padding: 6px 10px;
+            min-height: 40px;
+            padding: 8px 12px;
             border-radius: 8px;
             border: 1px solid var(--border-color);
             background-color: var(--bg-secondary);
@@ -1078,13 +1084,35 @@ export default function PoskoRemedialLintasKelas() {
                       </div>
                     </div>
 
-                    <Link
-                      href={`/guru/kelas/${cls.id}`}
-                      className="btn btn-outline"
-                      style={{ padding: "5px 9px", fontSize: "0.73rem", fontWeight: "700", whiteSpace: "nowrap" }}
-                    >
-                      Buka Kelas ↗
-                    </Link>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                      {(() => {
+                        const idxInQueue = searchResults.findIndex(
+                          (item) => item.kelasId === cls.id && item.student.nisn === student.nisn
+                        );
+                        const nextEntry =
+                          idxInQueue >= 0 && idxInQueue + 1 < searchResults.length
+                            ? searchResults[idxInQueue + 1]
+                            : null;
+                        return nextEntry ? (
+                          <button
+                            type="button"
+                            onClick={() => selectStudent(nextEntry)}
+                            className="btn btn-secondary"
+                            style={{ padding: "5px 9px", fontSize: "0.73rem", fontWeight: "700", whiteSpace: "nowrap" }}
+                            title={`Lanjut ke ${maskName(nextEntry.student.nama)}`}
+                          >
+                            Siswa Berikutnya →
+                          </button>
+                        ) : null;
+                      })()}
+                      <Link
+                        href={`/guru/kelas/${cls.id}`}
+                        className="btn btn-secondary"
+                        style={{ padding: "5px 9px", fontSize: "0.73rem", fontWeight: "700", whiteSpace: "nowrap" }}
+                      >
+                        Buka Kelas ↗
+                      </Link>
+                    </div>
                   </div>
 
                   {/* Clean Compact Config Strip */}
@@ -1126,8 +1154,8 @@ export default function PoskoRemedialLintasKelas() {
                       <span>MaxCap <strong>{cfg.effectiveMaxCap}</strong></span>
                     </div>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flex: "1 1 200px", justifyContent: "flex-end", flexWrap: "wrap" }}>
-                      <span style={{ color: "var(--text-muted)", fontWeight: "600" }}>Rumus:</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flex: "1 1 220px", justifyContent: "flex-end", flexWrap: "wrap" }}>
+                      <span style={{ color: "var(--text-muted)", fontWeight: "600" }}>Rumus Kelas ({cls.nama}):</span>
                       <select
                         className="form-input"
                         value={cfg.remedialPolicy}
@@ -1199,7 +1227,7 @@ export default function PoskoRemedialLintasKelas() {
                     </button>
                   </div>
 
-                  <span className="hide-on-mobile" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                  <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
                     Auto-simpan saat Enter / pindah kolom
                   </span>
                 </div>
@@ -1380,7 +1408,7 @@ export default function PoskoRemedialLintasKelas() {
                 className="posko-history-chip"
               >
                 <span style={{ fontWeight: "700", fontSize: "0.76rem", color: "var(--text-primary)" }}>
-                  {item.nama} <span style={{ color: "var(--primary)" }}>({item.namaKelas})</span>
+                  {maskName(item.nama)} <span style={{ color: "var(--primary)" }}>({item.namaKelas})</span>
                 </span>
                 <span style={{ color: "var(--text-secondary)", fontSize: "0.69rem" }}>
                   {item.colName}: <strong>{item.statusText}</strong> • {item.time}

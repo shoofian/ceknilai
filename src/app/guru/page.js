@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useSemesterPhase } from "@/components/SemesterPhaseSelector";
+import SemesterPhaseSelector, { useSemesterPhase } from "@/components/SemesterPhaseSelector";
 import { summarizeDashboardSemesterReadiness } from "@/lib/semesterPhase";
 
 const GUIDE_STEPS_BY_PHASE = {
@@ -39,112 +39,131 @@ const GUIDE_STEPS_BY_PHASE = {
 export default function GuruDashboard() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState("");
+  const [guruProfile, setGuruProfile] = useState(null);
   const [stats, setStats] = useState({
     activeClassesCount: 0,
     archivedClassesCount: 0,
     totalStudentsCount: 0,
-    overallAverage: 0,
+    overallAverage: null,
   });
   const [recentClasses, setRecentClasses] = useState([]);
   const [activeClassesList, setActiveClassesList] = useState([]);
   const { basePhase, meta: phaseMeta } = useSemesterPhase();
 
-  useEffect(() => {
-    const fetchDashboardData = async () => {
-      try {
-        const response = await fetch("/api/kelas?archived=all");
-        if (response.ok) {
-          const classes = await response.json();
-          
-          const activeClasses = classes.filter(k => !k.archived);
-          const archivedClasses = classes.filter(k => k.archived);
-          
-          let totalStudents = 0;
-          let totalScoreSum = 0;
-          let totalGradedStudents = 0;
+  const fetchDashboardData = useCallback(async () => {
+    setLoading(true);
+    setFetchError("");
+    try {
+      const [kelasRes, profilRes] = await Promise.all([
+        fetch("/api/kelas?archived=all"),
+        fetch("/api/profil").catch(() => null),
+      ]);
 
-          activeClasses.forEach(kelas => {
-            const siswaList = kelas.siswa || [];
-            const kolomList = kelas.kolomNilai || [];
-            totalStudents += siswaList.length;
+      if (profilRes && profilRes.ok) {
+        try {
+          const profilData = await profilRes.json();
+          setGuruProfile(profilData);
+        } catch (_) {}
+      }
 
-            siswaList.forEach(siswa => {
-              // Hitung nilai akhir siswa secara proporsional (termasuk kolom grup)
-              let totalBobotTerisi = 0;
-              let totalNilaiTerisi = 0;
+      if (!kelasRes.ok) {
+        const errPayload = await kelasRes.json().catch(() => ({}));
+        throw new Error(errPayload.error || "Gagal memuat data dasbor kelas.");
+      }
 
-              kolomList.forEach(col => {
-                let colScore = null;
-                if (col.isGroup && col.subKolom && col.subKolom.length > 0) {
-                  let subTotal = 0;
-                  let subWeight = 0;
-                  let subCount = 0;
-                  col.subKolom.forEach(sub => {
-                    const sc = siswa.nilai?.[sub.id];
-                    if (sc !== undefined && sc !== null && sc !== "") {
-                      const num = Number(sc);
-                      if (!isNaN(num)) {
-                        if (col.hitungMetode === "persentase") {
-                          subTotal += num * (sub.bobot || 0);
-                          subWeight += (sub.bobot || 0);
-                        } else {
-                          subTotal += num;
-                        }
-                        subCount++;
-                      }
+      const classes = await kelasRes.json();
+      
+      const activeClasses = classes.filter(k => !k.archived);
+      const archivedClasses = classes.filter(k => k.archived);
+      
+      let totalStudents = 0;
+      let totalScoreSum = 0;
+      let totalGradedStudents = 0;
+
+      activeClasses.forEach(kelas => {
+        const siswaList = kelas.siswa || [];
+        const kolomList = kelas.kolomNilai || [];
+        totalStudents += siswaList.length;
+
+        siswaList.forEach(siswa => {
+          // Hitung nilai akhir siswa secara proporsional (termasuk kolom grup)
+          let totalBobotTerisi = 0;
+          let totalNilaiTerisi = 0;
+
+          kolomList.forEach(col => {
+            let colScore = null;
+            if (col.isGroup && col.subKolom && col.subKolom.length > 0) {
+              let subTotal = 0;
+              let subWeight = 0;
+              let subCount = 0;
+              col.subKolom.forEach(sub => {
+                const sc = siswa.nilai?.[sub.id];
+                if (sc !== undefined && sc !== null && sc !== "") {
+                  const num = Number(sc);
+                  if (!isNaN(num)) {
+                    if (col.hitungMetode === "persentase") {
+                      subTotal += num * (sub.bobot || 0);
+                      subWeight += (sub.bobot || 0);
+                    } else {
+                      subTotal += num;
                     }
-                  });
-                  if (subCount > 0) {
-                    colScore = col.hitungMetode === "persentase"
-                      ? (subWeight > 0 ? subTotal / subWeight : 0)
-                      : (subTotal / subCount);
+                    subCount++;
                   }
-                } else {
-                  const score = siswa.nilai?.[col.id];
-                  if (score !== undefined && score !== null && score !== "") {
-                    const num = Number(score);
-                    if (!isNaN(num)) colScore = num;
-                  }
-                }
-
-                if (colScore !== null) {
-                  totalNilaiTerisi += colScore * (col.bobot / 100);
-                  totalBobotTerisi += col.bobot;
                 }
               });
-
-              if (totalBobotTerisi > 0) {
-                const finalScore = totalNilaiTerisi / (totalBobotTerisi / 100);
-                totalScoreSum += finalScore;
-                totalGradedStudents++;
+              if (subCount > 0) {
+                colScore = col.hitungMetode === "persentase"
+                  ? (subWeight > 0 ? subTotal / subWeight : 0)
+                  : (subTotal / subCount);
               }
-            });
+            } else {
+              const score = siswa.nilai?.[col.id];
+              if (score !== undefined && score !== null && score !== "") {
+                const num = Number(score);
+                if (!isNaN(num)) colScore = num;
+              }
+            }
+
+            if (colScore !== null) {
+              totalNilaiTerisi += colScore * (col.bobot / 100);
+              totalBobotTerisi += col.bobot;
+            }
           });
 
-          const average = totalGradedStudents > 0 
-            ? (totalScoreSum / totalGradedStudents).toFixed(2) 
-            : 0;
+          if (totalBobotTerisi > 0) {
+            const finalScore = totalNilaiTerisi / (totalBobotTerisi / 100);
+            totalScoreSum += finalScore;
+            totalGradedStudents++;
+          }
+        });
+      });
 
-          setStats({
-            activeClassesCount: activeClasses.length,
-            archivedClassesCount: archivedClasses.length,
-            totalStudentsCount: totalStudents,
-            overallAverage: average,
-          });
+      const average = totalGradedStudents > 0 
+        ? (totalScoreSum / totalGradedStudents).toFixed(2) 
+        : null;
 
-          // Ambil maksimal 3 kelas aktif terakhir untuk ditampilkan di ringkasan
-          setActiveClassesList(activeClasses);
-          setRecentClasses(activeClasses.slice(0, 3));
-        }
-      } catch (err) {
-        console.error("Failed to load dashboard statistics", err);
-      } finally {
-        setLoading(false);
-      }
-    };
+      setStats({
+        activeClassesCount: activeClasses.length,
+        archivedClassesCount: archivedClasses.length,
+        totalStudentsCount: totalStudents,
+        overallAverage: average,
+      });
 
-    fetchDashboardData();
+      // Ambil maksimal 3 kelas aktif terakhir untuk ditampilkan di ringkasan
+      setActiveClassesList(activeClasses);
+      setRecentClasses(activeClasses.slice(0, 3));
+    } catch (err) {
+      console.error("Failed to load dashboard statistics", err);
+      setFetchError(err.message || "Terjadi kesalahan koneksi saat memuat data dasbor.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
 
   const readiness = useMemo(
     () => summarizeDashboardSemesterReadiness(activeClassesList),
@@ -176,71 +195,94 @@ export default function GuruDashboard() {
           background-color: var(--primary) !important;
           color: white !important;
         }
+        .dash-stat-link {
+          text-decoration: none;
+          color: inherit;
+          transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+        .dash-stat-link:hover {
+          transform: translateY(-2px);
+          border-color: var(--primary);
+        }
       `}} />
-      <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "32px" }}>
+      <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "28px" }}>
       
       {/* Welcome banner */}
       <div className="page-title-section" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
         <div>
-          <h1 className="page-title">Selamat Datang, Guru!</h1>
-          <p className="page-subtitle">Berikut adalah statistik pengajaran dan akses cepat manajemen kelas Anda hari ini.</p>
+          <h1 className="page-title">Selamat Datang, {guruProfile?.nama ? guruProfile.nama : "Guru"}!</h1>
+          <p className="page-subtitle">Ringkasan statistik pengajaran dan akses cepat manajemen kelas Anda hari ini.</p>
         </div>
-        <Link 
-          href="/guru/masa-aktif"
-          className="btn animate-pulse"
-          style={{
-            background: "linear-gradient(135deg, #eab308 0%, #ca8a04 100%)",
-            color: "#000000",
-            fontWeight: "800",
-            fontSize: "0.85rem",
-            padding: "10px 18px",
-            borderRadius: "999px",
-            boxShadow: "0 4px 15px rgba(234, 179, 8, 0.25)",
-            border: "none",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            textDecoration: "none"
-          }}
-        >
-          👑 Cek Masa Aktif / Langganan &rarr;
-        </Link>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          <SemesterPhaseSelector compact />
+          <Link 
+            href="/guru/masa-aktif"
+            className="btn"
+            style={{
+              background: "linear-gradient(135deg, #eab308 0%, #ca8a04 100%)",
+              color: "#000000",
+              fontWeight: "800",
+              fontSize: "0.82rem",
+              padding: "9px 16px",
+              borderRadius: "999px",
+              boxShadow: "0 4px 12px rgba(234, 179, 8, 0.22)",
+              border: "none",
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              textDecoration: "none"
+            }}
+          >
+            👑 Masa Aktif &rarr;
+          </Link>
+        </div>
       </div>
+
+      {fetchError && (
+        <div role="alert" className="glass-card" style={{ padding: "16px 20px", border: "1px solid rgba(239, 68, 68, 0.35)", backgroundColor: "rgba(239, 68, 68, 0.08)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+          <span style={{ color: "var(--danger)", fontWeight: "700", fontSize: "0.9rem" }}>
+            ⚠️ {fetchError}
+          </span>
+          <button type="button" onClick={fetchDashboardData} className="btn btn-secondary" style={{ fontSize: "0.82rem", padding: "6px 14px" }}>
+            🔄 Coba Lagi
+          </button>
+        </div>
+      )}
 
       {/* Stats Cards Grid */}
       <div className="grid-cols-4">
         
-        <div className="stat-card">
+        <Link href="/guru/kelas" className="stat-card dash-stat-link">
           <div>
             <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: "600" }}>KELAS AKTIF</span>
             <h2 style={{ fontSize: "2rem", marginTop: "4px" }}>{stats.activeClassesCount}</h2>
           </div>
           <div className="stat-icon" style={{ backgroundColor: "var(--primary-glow)", color: "var(--primary)" }}>📘</div>
-        </div>
+        </Link>
 
-        <div className="stat-card">
+        <Link href="/guru/kelas" className="stat-card dash-stat-link">
           <div>
             <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: "600" }}>SISWA AKTIF</span>
             <h2 style={{ fontSize: "2rem", marginTop: "4px" }}>{stats.totalStudentsCount}</h2>
           </div>
           <div className="stat-icon" style={{ backgroundColor: "var(--success-glow)", color: "var(--success)" }}>👥</div>
-        </div>
+        </Link>
 
-        <div className="stat-card">
+        <Link href="/guru/remedial" className="stat-card dash-stat-link">
           <div>
             <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: "600" }}>NILAI RATA-RATA</span>
-            <h2 style={{ fontSize: "2rem", marginTop: "4px" }}>{stats.overallAverage}</h2>
+            <h2 style={{ fontSize: "2rem", marginTop: "4px" }}>{stats.overallAverage === null ? "—" : stats.overallAverage}</h2>
           </div>
           <div className="stat-icon" style={{ backgroundColor: "var(--warning-glow)", color: "var(--warning)" }}>⭐</div>
-        </div>
+        </Link>
 
-        <div className="stat-card">
+        <Link href="/guru/arsip" className="stat-card dash-stat-link">
           <div>
             <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: "600" }}>ARSIP KELAS</span>
             <h2 style={{ fontSize: "2rem", marginTop: "4px" }}>{stats.archivedClassesCount}</h2>
           </div>
           <div className="stat-icon" style={{ backgroundColor: "var(--danger-glow)", color: "var(--danger)" }}>📁</div>
-        </div>
+        </Link>
 
       </div>
 
@@ -260,7 +302,15 @@ export default function GuruDashboard() {
                 <div
                   key={kelas.id}
                   className="clickable-recent-card"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => router.push(`/guru/kelas/${kelas.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      router.push(`/guru/kelas/${kelas.id}`);
+                    }
+                  }}
                   style={{
                     padding: "16px",
                     borderRadius: "var(--radius-sm)",
@@ -364,9 +414,15 @@ export default function GuruDashboard() {
                   <Link href="/guru/remedial" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none" }}>
                     ✨ Posko Remedial{readiness.belowKkmCount > 0 ? ` (${readiness.belowKkmCount})` : ""}
                   </Link>
-                  <Link href="/guru/laporan" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none" }}>
-                    🖨️ Cetak Laporan
-                  </Link>
+                  {guruProfile?.username?.toLowerCase() === "shoofian" ? (
+                    <Link href="/guru/laporan" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none" }}>
+                      🖨️ Cetak Laporan
+                    </Link>
+                  ) : (
+                    <Link href="/guru/kelas" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none" }}>
+                      📊 Buka Daftar Kelas
+                    </Link>
+                  )}
                   <Link href="/guru/erapor" className="btn btn-secondary" style={{ padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", textDecoration: "none" }}>
                     📄 e-Rapor
                   </Link>
