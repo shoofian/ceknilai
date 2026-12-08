@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { checkSuperadminAuth } from '@/lib/auth';
 import { logAktivitasGuru } from '@/lib/db';
+import { buildCashflowDetailString } from '@/lib/superadminFinance';
 
 export async function POST(request) {
   try {
@@ -9,12 +10,19 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
     }
 
-    const { category, amount, date, description } = await request.json();
+    const { category, amount, date, description, method, party } = await request.json();
     if (!category || !amount || !description) {
       return NextResponse.json({ error: 'Semua kolom wajib diisi' }, { status: 400 });
     }
 
-    const detailString = 'KATEGORI:' + category + ' | TANGGAL:' + date + ' | NOMINAL:' + amount + ' | KETERANGAN:' + description;
+    const detailString = buildCashflowDetailString({
+      category,
+      date: date || new Date().toISOString().slice(0, 10),
+      amount,
+      method: method || 'Transfer Bank',
+      party: party || '',
+      description,
+    });
     
     // Using superadmin username to log the operational cost
     const result = await logAktivitasGuru(superadmin, 'BIAYA_OPERASIONAL', detailString);

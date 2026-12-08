@@ -2,7 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { useConfirm } from "@/components/ConfirmProvider";
+
+const SuperadminFinancePanel = dynamic(() => import("@/components/SuperadminFinancePanel"), { ssr: false });
 
 export default function SuperadminPanel() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
@@ -116,14 +119,6 @@ export default function SuperadminPanel() {
   const [pointsAmount, setPointsAmount] = useState("");
   const [pointsReason, setPointsReason] = useState("");
   const [savingPoints, setSavingPoints] = useState(false);
-
-  // Operational Cost States
-  const [opexModalOpen, setOpexModalOpen] = useState(false);
-  const [opexCategory, setOpexCategory] = useState("Server & Hosting");
-  const [opexAmount, setOpexAmount] = useState("");
-  const [opexDate, setOpexDate] = useState("");
-  const [opexDesc, setOpexDesc] = useState("");
-  const [savingOpex, setSavingOpex] = useState(false);
 
   // Manual Payment States
   const [manualPaymentModalOpen, setManualPaymentModalOpen] = useState(false);
@@ -462,42 +457,15 @@ export default function SuperadminPanel() {
     }
   };
 
-  const handleOpexSubmit = async (e) => {
-    e.preventDefault();
-    if (!opexAmount || !opexDesc.trim() || !opexDate) {
-      await alertAsync("Harap isi semua field.");
-      return;
-    }
-
-    setSavingOpex(true);
+  const refreshFinanceLogs = async () => {
     try {
-      const res = await fetch("/api/superadmin/finance/operasional", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          category: opexCategory,
-          amount: opexAmount,
-          date: opexDate,
-          description: opexDesc.trim()
-        })
-      });
-
-      if (res.ok) {
-        setOpexModalOpen(false);
-        setOpexAmount("");
-        setOpexDesc("");
-        setOpexDate("");
-        await alertAsync("Biaya operasional berhasil dicatat.");
-        fetchData();
-      } else {
-        const data = await res.json();
-        await alertAsync(data.error || "Gagal menyimpan biaya operasional.");
+      const resFinanceLogs = await fetch("/api/superadmin/finance");
+      if (resFinanceLogs.ok) {
+        const dataFinanceLogs = await resFinanceLogs.json();
+        setFinanceLogs(dataFinanceLogs);
       }
     } catch (err) {
-      console.error(err);
-      await alertAsync("Terjadi kesalahan.");
-    } finally {
-      setSavingOpex(false);
+      console.error("Gagal memuat ulang data keuangan:", err);
     }
   };
 
@@ -1251,230 +1219,10 @@ export default function SuperadminPanel() {
           )}
 
             {activeTab === "laporan" && (
-              <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "20px" }}>
-                  <div className="glass-card" style={{ padding: "24px", textAlign: "center", borderTop: "4px solid var(--success)" }}>
-                    <h4 style={{ margin: "0 0 8px 0", color: "var(--text-secondary)", fontSize: "0.9rem" }}>Pendapatan Kotor (Gross)</h4>
-                    <div style={{ fontSize: "2rem", fontWeight: "900", color: "var(--text-primary)" }}>
-                      Rp {
-                        financeLogs
-                          .filter(l => l.aksi === "PAYMENT_APPROVED")
-                          .reduce((sum, l) => sum + (l.detail.includes("PAKET:TAHUNAN") ? 159000 : (l.detail.includes("PAKET:BULANAN") ? 19000 : 0)), 0)
-                          .toLocaleString('id-ID')
-                      }
-                    </div>
-                  </div>
-                  
-                  <div className="glass-card" style={{ padding: "24px", textAlign: "center", borderTop: "4px solid var(--danger)" }}>
-                    <h4 style={{ margin: "0 0 8px 0", color: "var(--text-secondary)", fontSize: "0.9rem" }}>Biaya Mitra (Redeem Guru)</h4>
-                    <div style={{ fontSize: "2rem", fontWeight: "900", color: "var(--text-primary)" }}>
-                      Rp {
-                        financeLogs
-                          .filter(l => l.aksi === "REDEEM_POINTS" && l.detail.includes("PROSES_SELESAI") && l.detail.toLowerCase().includes("tunai"))
-                          .reduce((sum, l) => sum + 1000000, 0)
-                          .toLocaleString('id-ID')
-                      }
-                    </div>
-                  </div>
-
-                  <div className="glass-card" style={{ padding: "24px", textAlign: "center", borderTop: "4px solid var(--warning)" }}>
-                    <h4 style={{ margin: "0 0 8px 0", color: "var(--text-secondary)", fontSize: "0.9rem" }}>Biaya Operasional</h4>
-                    <div style={{ fontSize: "2rem", fontWeight: "900", color: "var(--text-primary)" }}>
-                      Rp {
-                        financeLogs
-                          .filter(l => l.aksi === "BIAYA_OPERASIONAL")
-                          .reduce((sum, l) => {
-                            const match = l.detail.match(/NOMINAL:(\d+)/);
-                            return sum + (match ? parseInt(match[1], 10) : 0);
-                          }, 0)
-                          .toLocaleString('id-ID')
-                      }
-                    </div>
-                  </div>
-
-                  <div className="glass-card" style={{ padding: "24px", textAlign: "center", borderTop: "4px solid var(--primary)" }}>
-                    <h4 style={{ margin: "0 0 8px 0", color: "var(--text-secondary)", fontSize: "0.9rem" }}>Laba Bersih (Net Profit)</h4>
-                    <div style={{ fontSize: "2rem", fontWeight: "900", color: "var(--text-primary)" }}>
-                      Rp {
-                        (() => {
-                          const gross = financeLogs
-                            .filter(l => l.aksi === "PAYMENT_APPROVED")
-                            .reduce((sum, l) => sum + (l.detail.includes("PAKET:TAHUNAN") ? 159000 : (l.detail.includes("PAKET:BULANAN") ? 19000 : 0)), 0);
-                          const mitra = financeLogs
-                            .filter(l => l.aksi === "REDEEM_POINTS" && l.detail.includes("PROSES_SELESAI") && l.detail.toLowerCase().includes("tunai"))
-                            .reduce((sum, l) => sum + 1000000, 0);
-                          const opex = financeLogs
-                            .filter(l => l.aksi === "BIAYA_OPERASIONAL")
-                            .reduce((sum, l) => {
-                              const match = l.detail.match(/NOMINAL:(\d+)/);
-                              return sum + (match ? parseInt(match[1], 10) : 0);
-                            }, 0);
-                          return (gross - mitra - opex).toLocaleString('id-ID');
-                        })()
-                      }
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section: Transaksi Sistem (Uang Masuk / Keluar Guru) */}
-                <div className="glass-card" style={{ padding: "24px" }}>
-                  <h4 style={{ margin: "0 0 16px 0", fontWeight: "800" }}>📜 Histori Transaksi Sistem (Uang Masuk & Keluar)</h4>
-                  <div style={{ overflowX: "auto", maxHeight: "300px" }}>
-                    <table className="premium-table" style={{ width: "100%" }}>
-                      <thead>
-                        <tr>
-                          <th>Waktu</th>
-                          <th>Tipe</th>
-                          <th>Guru</th>
-                          <th>Detail / Keterangan</th>
-                          <th style={{ textAlign: "right" }}>Nominal</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {financeLogs
-                          .filter(l => l.aksi === "PAYMENT_APPROVED" || (l.aksi === "REDEEM_POINTS" && l.detail.includes("PROSES_SELESAI") && l.detail.toLowerCase().includes("tunai")))
-                          .map((log) => {
-                            const date = new Date(log.timestamp).toLocaleString('id-ID');
-                            const isIncome = log.aksi === "PAYMENT_APPROVED";
-                            let nominal = 0;
-                            if (isIncome) {
-                              nominal = log.detail.includes("PAKET:TAHUNAN") ? 159000 : (log.detail.includes("PAKET:BULANAN") ? 19000 : 0);
-                            } else {
-                              nominal = -1000000;
-                            }
-
-                            return (
-                              <tr key={log.id}>
-                                <td>{date}</td>
-                                <td>
-                                  <span style={{ padding: "2px 6px", borderRadius: "4px", fontSize: "0.75rem", fontWeight: "bold", backgroundColor: isIncome ? "rgba(16,185,129,0.15)" : "rgba(239,68,68,0.15)", color: isIncome ? "var(--success)" : "var(--danger)" }}>
-                                    {isIncome ? "INCOME" : "EXPENSE"}
-                                  </span>
-                                </td>
-                                <td><strong>{log.namaGuru}</strong><br /><span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>@{log.username}</span></td>
-                                <td style={{ fontSize: "0.85rem", maxWidth: "300px", whiteSpace: "normal" }}>{log.detail}</td>
-                                <td style={{ textAlign: "right", fontWeight: "bold", color: isIncome ? "var(--success)" : "var(--danger)" }}>
-                                  {isIncome ? "+" : ""}Rp {Math.abs(nominal).toLocaleString('id-ID')}
-                                </td>
-                              </tr>
-                            );
-                        })}
-                        {financeLogs.filter(l => l.aksi === "PAYMENT_APPROVED" || (l.aksi === "REDEEM_POINTS" && l.detail.includes("PROSES_SELESAI") && l.detail.toLowerCase().includes("tunai"))).length === 0 && (
-                          <tr><td colSpan="5" style={{ textAlign: "center", color: "var(--text-muted)" }}>Tidak ada data finansial</td></tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* Section: Biaya Operasional (Manual) */}
-                <div className="glass-card" style={{ padding: "24px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "10px" }}>
-                    <h4 style={{ margin: 0, fontWeight: "800" }}>🏢 Biaya Operasional Manual</h4>
-                    <button onClick={() => setOpexModalOpen(true)} className="btn btn-primary" style={{ padding: "6px 16px", fontSize: "0.85rem" }}>
-                      ➕ Tambah Pengeluaran
-                    </button>
-                  </div>
-                  <div style={{ overflowX: "auto", maxHeight: "300px" }}>
-                    <table className="premium-table" style={{ width: "100%" }}>
-                      <thead>
-                        <tr>
-                          <th>Waktu Input</th>
-                          <th>Tanggal Opex</th>
-                          <th>Kategori</th>
-                          <th>Keterangan</th>
-                          <th style={{ textAlign: "right" }}>Nominal</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {financeLogs
-                          .filter(l => l.aksi === "BIAYA_OPERASIONAL")
-                          .map((log) => {
-                            const dateInput = new Date(log.timestamp).toLocaleString('id-ID');
-                            const matchCategory = log.detail.match(/KATEGORI:(.*?)\s*\|/);
-                            const matchDate = log.detail.match(/TANGGAL:(.*?)\s*\|/);
-                            const matchAmount = log.detail.match(/NOMINAL:(\d+)/);
-                            const matchDesc = log.detail.match(/KETERANGAN:(.*)/);
-
-                            const category = matchCategory ? matchCategory[1].trim() : "-";
-                            const dateOpex = matchDate ? matchDate[1].trim() : "-";
-                            const amount = matchAmount ? parseInt(matchAmount[1], 10) : 0;
-                            const desc = matchDesc ? matchDesc[1].trim() : "-";
-
-                            return (
-                              <tr key={log.id}>
-                                <td>{dateInput}</td>
-                                <td style={{ fontWeight: "600" }}>{dateOpex}</td>
-                                <td>
-                                  <span style={{ padding: "2px 6px", borderRadius: "4px", fontSize: "0.75rem", fontWeight: "bold", backgroundColor: "var(--bg-tertiary)", color: "var(--text-primary)" }}>
-                                    {category}
-                                  </span>
-                                </td>
-                                <td style={{ fontSize: "0.85rem", maxWidth: "300px", whiteSpace: "normal" }}>{desc}</td>
-                                <td style={{ textAlign: "right", fontWeight: "bold", color: "var(--danger)" }}>
-                                  -Rp {amount.toLocaleString('id-ID')}
-                                </td>
-                              </tr>
-                            );
-                        })}
-                        {financeLogs.filter(l => l.aksi === "BIAYA_OPERASIONAL").length === 0 && (
-                          <tr><td colSpan="5" style={{ textAlign: "center", color: "var(--text-muted)" }}>Belum ada pengeluaran operasional manual yang dicatat</td></tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* Section: Histori Distribusi & Penyesuaian Poin */}
-                <div className="glass-card" style={{ padding: "24px" }}>
-                  <h4 style={{ margin: "0 0 16px 0", fontWeight: "800" }}>🪙 Histori Distribusi & Penyesuaian Poin</h4>
-                  <div style={{ overflowX: "auto", maxHeight: "300px" }}>
-                    <table className="premium-table" style={{ width: "100%" }}>
-                      <thead>
-                        <tr>
-                          <th>Waktu</th>
-                          <th>Tipe Penyesuaian</th>
-                          <th>Guru</th>
-                          <th>Keterangan</th>
-                          <th style={{ textAlign: "right" }}>Nominal Poin</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {financeLogs
-                          .filter(l => l.aksi === "REFERRAL_POINTS" || l.aksi === "REDEEM_POINTS")
-                          .map((log) => {
-                            const date = new Date(log.timestamp).toLocaleString('id-ID');
-                            const matchPts = log.detail.match(/POINTS:([+-]?\d+)/);
-                            const nominalPoin = matchPts ? parseInt(matchPts[1], 10) : 0;
-                            const isPositive = nominalPoin > 0;
-                            
-                            // Ekstrak Keterangan dengan menghapus tag POINTS:... |
-                            const detailDesc = log.detail.replace(/POINTS:[+-]?\d+\s*\|\s*/, '');
-
-                            return (
-                              <tr key={log.id}>
-                                <td>{date}</td>
-                                <td>
-                                  <span style={{ padding: "2px 6px", borderRadius: "4px", fontSize: "0.75rem", fontWeight: "bold", backgroundColor: isPositive ? "rgba(16,185,129,0.15)" : "rgba(239,68,68,0.15)", color: isPositive ? "var(--success)" : "var(--danger)" }}>
-                                    {isPositive ? "INCOME (POIN)" : "EXPENSE (POIN)"}
-                                  </span>
-                                </td>
-                                <td><strong>{log.namaGuru}</strong><br /><span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>@{log.username}</span></td>
-                                <td style={{ fontSize: "0.85rem", maxWidth: "300px", whiteSpace: "normal" }}>{detailDesc}</td>
-                                <td style={{ textAlign: "right", fontWeight: "bold", color: isPositive ? "var(--success)" : "var(--danger)" }}>
-                                  {isPositive ? "+" : ""}{nominalPoin} Poin
-                                </td>
-                              </tr>
-                            );
-                        })}
-                        {financeLogs.filter(l => l.aksi === "REFERRAL_POINTS" || l.aksi === "REDEEM_POINTS").length === 0 && (
-                          <tr><td colSpan="5" style={{ textAlign: "center", color: "var(--text-muted)" }}>Belum ada histori poin yang dicatat</td></tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
+              <SuperadminFinancePanel
+                financeLogs={financeLogs}
+                onRefresh={refreshFinanceLogs}
+              />
             )}
           </>
         )}
@@ -1728,87 +1476,6 @@ export default function SuperadminPanel() {
                   ) : (
                     "Buat Akun"
                   )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Opex Modal */}
-      {opexModalOpen && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            backgroundColor: "rgba(15, 23, 42, 0.65)",
-            backdropFilter: "blur(6px)",
-            zIndex: 9999,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "20px"
-          }}
-        >
-          <div className="glass-card modal-content-scroll" style={{ width: "100%", maxWidth: "400px", border: "1px solid var(--border-focus)", boxShadow: "0 20px 40px rgba(0,0,0,0.3)" }}>
-            <h3 style={{ fontSize: "1.3rem", fontWeight: "800", marginBottom: "16px" }}>
-              🏢 Tambah Pengeluaran (Opex)
-            </h3>
-            
-            <form onSubmit={handleOpexSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Kategori Biaya</label>
-                <select className="form-input" value={opexCategory} onChange={(e) => setOpexCategory(e.target.value)} required>
-                  <option value="Server & Hosting">Server & Hosting</option>
-                  <option value="Iklan & Marketing">Iklan & Marketing</option>
-                  <option value="Langganan AI">Langganan AI</option>
-                  <option value="Operasional Lainnya">Operasional Lainnya</option>
-                </select>
-              </div>
-
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Tanggal Pengeluaran</label>
-                <input
-                  type="date"
-                  className="form-input"
-                  value={opexDate}
-                  onChange={(e) => setOpexDate(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Nominal (Rp)</label>
-                <input
-                  type="number"
-                  placeholder="Contoh: 150000"
-                  className="form-input"
-                  value={opexAmount}
-                  onChange={(e) => setOpexAmount(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Keterangan Tambahan</label>
-                <textarea
-                  placeholder="Contoh: Biaya server Vultr Agustus 2026"
-                  className="form-input"
-                  value={opexDesc}
-                  onChange={(e) => setOpexDesc(e.target.value)}
-                  rows={2}
-                  required
-                  style={{ resize: "none" }}
-                />
-              </div>
-
-              <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "10px" }}>
-                <button type="button" onClick={() => setOpexModalOpen(false)} className="btn btn-secondary" disabled={savingOpex}>
-                  Batal
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={savingOpex}>
-                  {savingOpex ? "Menyimpan..." : "Simpan Pengeluaran"}
                 </button>
               </div>
             </form>

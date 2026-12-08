@@ -19,13 +19,21 @@ export async function GET(request) {
     }
 
     const { searchParams } = new URL(request.url);
-    const rawLimit = Number(searchParams.get('limit')) || 500;
-    const limit = Math.min(2000, Math.max(1, rawLimit));
+    const rawLimit = Number(searchParams.get('limit')) || 1000;
+    const limit = Math.min(5000, Math.max(1, rawLimit));
 
     const { data: logs, error } = await supabase
       .from('log_aktivitas_guru')
       .select('id, guru_username, aksi, detail, created_at, guru(nama)')
-      .in('aksi', ['PAYMENT_APPROVED', 'REFERRAL_POINTS', 'REDEEM_POINTS', 'BIAYA_OPERASIONAL', 'PAYMENT_PENDING'])
+      .in('aksi', [
+        'PAYMENT_APPROVED',
+        'REFERRAL_POINTS',
+        'REDEEM_POINTS',
+        'BIAYA_OPERASIONAL',
+        'PEMASUKAN_MANUAL',
+        'PENGELUARAN_MANUAL',
+        'PAYMENT_PENDING'
+      ])
       .order('created_at', { ascending: false })
       .limit(limit);
 
