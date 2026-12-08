@@ -375,16 +375,27 @@ export default function GuruLayout({ children }) {
 
       {/* Mobile Top Header */}
       <div className="mobile-header no-print">
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flex: 1 }}>
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
-            style={{ background: "none", border: "none", fontSize: "1.5rem", cursor: "pointer", color: "var(--text-primary)" }}
+            aria-label={sidebarOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
+            style={{ background: "none", border: "none", fontSize: "1.4rem", cursor: "pointer", color: "var(--text-primary)", padding: "4px", display: "flex", alignItems: "center", flexShrink: 0 }}
           >
             {sidebarOpen ? "✕" : "☰"}
           </button>
-          <span style={{ fontWeight: "800", fontSize: "1.1rem" }}>CekNilai Guru</span>
+          <span
+            style={{
+              fontWeight: "800",
+              fontSize: "clamp(0.92rem, 3.8vw, 1.08rem)",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            CekNilai Guru
+          </span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
           {/* AI Assistant trigger - mobile */}
           <button
             onClick={() => window.dispatchEvent(new CustomEvent("ceknilai:open-ai-assistant"))}
@@ -394,14 +405,15 @@ export default function GuruLayout({ children }) {
               border: "none",
               borderRadius: "999px",
               cursor: "pointer",
-              padding: "5px 10px",
-              fontSize: "0.78rem",
+              padding: "5px 9px",
+              fontSize: "0.75rem",
               fontWeight: "700",
               color: "#ffffff",
               display: "flex",
               alignItems: "center",
-              gap: "4px",
+              gap: "3px",
               lineHeight: 1,
+              whiteSpace: "nowrap",
             }}
           >
             <span>🤖</span>
@@ -418,8 +430,8 @@ export default function GuruLayout({ children }) {
               border: "1px solid var(--border-color)",
               borderRadius: "999px",
               cursor: "pointer",
-              padding: "4px 10px",
-              fontSize: "1rem",
+              padding: "4px 8px",
+              fontSize: "0.95rem",
               color: "var(--text-secondary)",
               display: "flex",
               alignItems: "center",

@@ -2417,6 +2417,14 @@ html.dark[data-theme="bw"] .btn-theme-gradient {
   gap: 24px;
 }
 
+.mobile-only-inline {
+  display: none;
+}
+
+.grid-kelas:not(.selection-active) .kelas-card-select-wrap:not(.is-checked) {
+  display: none !important;
+}
+
 @media (max-width: 768px) {
   .grid-kelas {
     grid-template-columns: repeat(2, 1fr);
@@ -2425,87 +2433,72 @@ html.dark[data-theme="bw"] .btn-theme-gradient {
 }
 
 @media (max-width: 640px) {
+  .mobile-header {
+    padding: 0 12px;
+  }
+  .mobile-only-inline {
+    display: inline;
+  }
+  .kelas-toolbar-actions {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 6px !important;
+  }
+  .kelas-toolbar-actions > .btn,
+  .kelas-toolbar-actions > div > .btn {
+    padding: 7px 10px !important;
+    font-size: 0.78rem !important;
+  }
+  .phase-banner-card {
+    padding: 14px !important;
+  }
+  .phase-banner-actions {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px !important;
+    padding-right: 0 !important;
+  }
+  .phase-banner-actions .btn {
+    padding: 8px 8px !important;
+    font-size: 0.76rem !important;
+    white-space: nowrap;
+  }
   .grid-kelas {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
   .grid-kelas .glass-card {
-    padding: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-    gap: 8px !important;
+    padding: 14px 16px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    gap: 12px !important;
   }
   .grid-kelas h3 {
-    font-size: 0.9rem !important;
+    font-size: 1.2rem !important;
     line-height: 1.2;
-    margin-bottom: 2px;
   }
   .grid-kelas .badge {
-    font-size: 0.6rem !important;
-    padding: 2px 4px !important;
-  }
-  .grid-kelas .card-click-indicator {
-    font-size: 0.6rem !important;
+    font-size: 0.7rem !important;
+    padding: 3px 7px !important;
   }
   .grid-kelas .btn-dots {
-    font-size: 1rem !important;
-    padding: 2px 4px !important;
+    font-size: 1.3rem !important;
   }
-  /* The badges container */
-  .grid-kelas .glass-card > div:first-child > div:nth-child(2) {
-    gap: 2px !important;
-    margin-bottom: 6px !important;
-  }
-  /* The kode kelas container */
-  .grid-kelas .glass-card > div:first-child > div:nth-child(4) {
-    margin-top: 2px !important;
-    flex-wrap: wrap;
-    gap: 2px !important;
-  }
-  .grid-kelas .glass-card > div:first-child > div:nth-child(4) span,
-  .grid-kelas .glass-card > div:first-child > div:nth-child(4) code {
-    font-size: 0.65rem !important;
-  }
-  /* The Siswa & Komponen stats */
-  .grid-kelas .glass-card > div:first-child > div:nth-child(5) {
-    gap: 8px !important;
-    margin-top: 6px !important;
-    padding-top: 6px !important;
-  }
-  .grid-kelas .glass-card > div:first-child > div:nth-child(5) > div > span {
-    font-size: 0.9rem !important;
-  }
-  .grid-kelas .glass-card > div:first-child > div:nth-child(5) > div > div > div:first-child {
+  .kelas-card-action-btn {
+    flex-direction: row !important;
+    gap: 6px !important;
+    padding: 9px 8px !important;
+    min-height: 40px;
     font-size: 0.8rem !important;
   }
-  .grid-kelas .glass-card > div:first-child > div:nth-child(5) > div > div > div:last-child {
-    font-size: 0.55rem !important;
-  }
-  .grid-kelas .btn {
-    padding: 8px 6px !important;
-    font-size: 0.75rem !important;
+  .kelas-card-action-label {
+    font-size: 0.78rem !important;
   }
 }
 
-@media (max-width: 440px) {
-  .grid-kelas {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
-  }
-  .grid-kelas .glass-card {
-    padding: 10px;
-  }
-  .grid-kelas h3 {
-    font-size: 0.8rem !important;
-  }
-  .grid-kelas .badge {
-    font-size: 0.55rem !important;
-    padding: 2px 4px !important;
-  }
-  .grid-kelas .card-click-indicator {
-    display: none; /* Sembunyikan teks 'Klik untuk masuk' agar tidak terlalu penuh */
-  }
-  .grid-kelas .btn {
-    padding: 6px 4px !important;
-    font-size: 0.65rem !important;
+@media (max-width: 360px) {
+  .phase-banner-actions {
+    grid-template-columns: 1fr;
   }
 }
 

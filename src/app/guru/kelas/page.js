@@ -61,6 +61,7 @@ export default function KelolaKelas() {
   const [readinessByClassId, setReadinessByClassId] = useState({});
   const [readinessOverall, setReadinessOverall] = useState(null);
   const [phaseBannerDismissed, setPhaseBannerDismissed] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
   const [selectedClassIds, setSelectedClassIds] = useState(() => new Set());
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardMode, setWizardMode] = useState("finalize");
@@ -1329,14 +1330,15 @@ export default function KelolaKelas() {
             </div>
 
             {/* Right Actions: Select + Overview + Finalisasi/Sem. Baru + Opsi + Tambah Kelas */}
-            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0, flexWrap: "wrap" }}>
+            <div className="kelas-toolbar-actions" style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0, flexWrap: "wrap" }}>
               <button
                 type="button"
                 onClick={() => {
-                  if (selectedClassIds.size === kelas.length) {
+                  if (selectionMode || selectedClassIds.size > 0) {
+                    setSelectionMode(false);
                     setSelectedClassIds(new Set());
                   } else {
-                    setSelectedClassIds(new Set(kelas.map((c) => c.id)));
+                    setSelectionMode(true);
                   }
                 }}
                 className="btn btn-secondary"
@@ -1346,17 +1348,48 @@ export default function KelolaKelas() {
                   display: "inline-flex",
                   alignItems: "center",
                   gap: "5px",
-                  borderColor: selectedClassIds.size > 0 ? "var(--primary)" : undefined,
-                  color: selectedClassIds.size > 0 ? "var(--primary)" : undefined,
-                  fontWeight: selectedClassIds.size > 0 ? "700" : undefined,
+                  borderColor: (selectionMode || selectedClassIds.size > 0) ? "var(--primary)" : undefined,
+                  backgroundColor: (selectionMode || selectedClassIds.size > 0) ? "rgba(59, 130, 246, 0.08)" : undefined,
+                  color: (selectionMode || selectedClassIds.size > 0) ? "var(--primary)" : undefined,
+                  fontWeight: (selectionMode || selectedClassIds.size > 0) ? "700" : undefined,
                 }}
-                title="Pilih beberapa kelas untuk aksi massal"
+                title={selectionMode ? "Keluar dari mode pilih banyak kelas" : "Pilih beberapa kelas untuk aksi massal"}
               >
-                <span>☑️</span>
-                <span className="hide-on-mobile">
-                  {selectedClassIds.size > 0 ? `Terpilih (${selectedClassIds.size})` : "Pilih"}
+                <span>{selectionMode ? "✕" : "☑️"}</span>
+                <span>
+                  {selectedClassIds.size > 0
+                    ? `Batal (${selectedClassIds.size})`
+                    : selectionMode
+                      ? "Selesai"
+                      : "Pilih"}
                 </span>
               </button>
+
+              {selectionMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedClassIds.size === kelas.length) {
+                      setSelectedClassIds(new Set());
+                    } else {
+                      setSelectedClassIds(new Set(kelas.map((c) => c.id)));
+                    }
+                  }}
+                  className="btn btn-secondary"
+                  style={{
+                    padding: "7px 10px",
+                    fontSize: "0.8rem",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px",
+                    color: "var(--primary)",
+                    borderColor: "rgba(59, 130, 246, 0.35)",
+                    fontWeight: "700",
+                  }}
+                >
+                  <span>{selectedClassIds.size === kelas.length ? "Hapus Semua" : "Pilih Semua"}</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1381,7 +1414,7 @@ export default function KelolaKelas() {
               <button
                 type="button"
                 onClick={() => handleOpenWizard(basePhase === "awal" ? "prepare" : "finalize")}
-                className="btn btn-secondary"
+                className="btn btn-secondary hide-on-mobile"
                 disabled={isLocked}
                 style={{
                   padding: "7px 12px",
@@ -1396,8 +1429,8 @@ export default function KelolaKelas() {
                 }}
                 title="Wizard Tutup Semester & Siapkan Semester Baru"
               >
-                <span>{basePhase === "awal" ? "🌱" : "🧙‍♂️"}</span>
-                <span className="hide-on-mobile">{basePhase === "awal" ? "Sem. Baru" : "Finalisasi"}</span>
+                <span>{basePhase === "awal" ? "🌱" : "🎓"}</span>
+                <span>{basePhase === "awal" ? "Sem. Baru" : "Finalisasi"}</span>
               </button>
 
               <div style={{ position: "relative" }} onClick={(e) => e.stopPropagation()}>
@@ -1428,7 +1461,7 @@ export default function KelolaKelas() {
                       position: "absolute",
                       right: 0,
                       top: "calc(100% + 2px)",
-                      minWidth: "220px",
+                      minWidth: "225px",
                       backgroundColor: "var(--bg-secondary)",
                       border: "1px solid var(--border-color)",
                       borderRadius: "10px",
@@ -1557,6 +1590,30 @@ export default function KelolaKelas() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => handleOpenWizard("finalize")}
+                      disabled={isLocked || kelas.length === 0}
+                      style={{
+                        padding: "10px 14px",
+                        background: "none",
+                        border: "none",
+                        borderBottom: "1px solid var(--border-color)",
+                        color: "#8b5cf6",
+                        textAlign: "left",
+                        fontSize: "0.84rem",
+                        fontWeight: "600",
+                        cursor: isLocked ? "not-allowed" : "pointer",
+                        opacity: isLocked ? 0.5 : 1,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "9px",
+                        width: "100%",
+                      }}
+                    >
+                      <span>🎓</span>
+                      <span>Finalisasi Akhir Semester</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleOpenWizard("prepare")}
                       disabled={isLocked || kelas.length === 0}
                       style={{
@@ -1585,11 +1642,13 @@ export default function KelolaKelas() {
               <button
                 onClick={handleOpenAdd}
                 className="btn btn-primary"
-                style={{ opacity: isLocked ? 0.6 : 1, cursor: isLocked ? "not-allowed" : "pointer", padding: "7px 12px", fontSize: "0.84rem" }}
+                style={{ opacity: isLocked ? 0.6 : 1, cursor: isLocked ? "not-allowed" : "pointer", padding: "7px 12px", fontSize: "0.84rem", display: "inline-flex", alignItems: "center", gap: "5px" }}
                 disabled={isLocked}
                 title="Tambah Kelas"
               >
-                ➕ <span className="hide-on-mobile">Tambah Kelas</span>
+                <span>➕</span>
+                <span className="hide-on-mobile">Tambah Kelas</span>
+                <span className="mobile-only-inline">Kelas</span>
               </button>
             </div>
           </div>
@@ -1693,126 +1752,154 @@ export default function KelolaKelas() {
           )}
 
           {/* Contextual Next-Step Banner Berbasis Fase */}
-          {!phaseBannerDismissed && readinessOverall && (
-            <div
-              className="glass-card no-hover-lift animate-fade-in"
-              style={{
-                padding: "12px 16px",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: "12px",
-                borderLeft: `4px solid ${basePhase === "awal" ? "#10b981" : basePhase === "akhir" ? "#8b5cf6" : "var(--primary)"}`,
-                backgroundColor:
-                  basePhase === "awal"
-                    ? "rgba(16, 185, 129, 0.06)"
-                    : basePhase === "akhir"
-                      ? "rgba(139, 92, 246, 0.06)"
-                      : "rgba(59, 130, 246, 0.06)",
-                position: "relative",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: 1 }}>
-                <span style={{ fontSize: "1.25rem", flexShrink: 0 }}>
-                  {basePhase === "awal" ? "🌱" : basePhase === "akhir" ? "🎓" : "📘"}
-                </span>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: "0.84rem", fontWeight: "800", color: "var(--text-primary)" }}>
-                    {basePhase === "awal"
-                      ? "Langkah Berikutnya • Persiapan Semester Baru"
+          {!phaseBannerDismissed && readinessOverall && (() => {
+            const unpublishedCount = Math.max(0, readinessOverall.totalClasses - readinessOverall.publishedClassesCount);
+            const needSetupCount = Object.values(readinessByClassId).filter((r) => r.needsSetup).length;
+            return (
+              <div
+                className="glass-card no-hover-lift animate-fade-in phase-banner-card"
+                style={{
+                  padding: "14px 16px",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "12px",
+                  borderLeft: `4px solid ${basePhase === "awal" ? "#10b981" : basePhase === "akhir" ? "#8b5cf6" : "var(--primary)"}`,
+                  backgroundColor:
+                    basePhase === "awal"
+                      ? "rgba(16, 185, 129, 0.06)"
                       : basePhase === "akhir"
-                        ? "Langkah Berikutnya • Finalisasi Akhir Semester"
-                        : "Pantauan Pembelajaran Berjalan"}
-                  </div>
-                  <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                    {basePhase === "awal" ? (
-                      <>
-                        {Object.values(readinessByClassId).filter((r) => r.needsSetup).length} kelas perlu kelengkapan siswa/komponen • {readinessOverall.tempNisnCount} NISN sementara (TMP).
-                      </>
-                    ) : basePhase === "akhir" ? (
-                      <>
-                        {Math.max(0, readinessOverall.totalClasses - readinessOverall.publishedClassesCount)} kelas belum dipublikasikan • {readinessOverall.globalBelowKkmCount} siswa &lt; KKM • Kelengkapan nilai {readinessOverall.overallFillRate}%.
-                      </>
-                    ) : (
-                      <>
-                        Kelengkapan input nilai {readinessOverall.overallFillRate}% • {readinessOverall.globalBelowKkmCount} siswa di bawah KKM • Kehadiran global {readinessOverall.overallAttendanceRate ?? "-"}%.
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-                {basePhase === "awal" ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenWizard("prepare")}
-                      disabled={isLocked}
-                      className="btn btn-primary"
-                      style={{ padding: "6px 12px", fontSize: "0.78rem", backgroundColor: "#10b981", borderColor: "#10b981" }}
-                    >
-                      🌱 Siapkan Semester Baru
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setBulkSyncSelectionOpen(true)}
-                      disabled={isLocked}
-                      className="btn btn-secondary"
-                      style={{ padding: "6px 12px", fontSize: "0.78rem" }}
-                    >
-                      🔄 Sinkron Bank Data
-                    </button>
-                  </>
-                ) : basePhase === "akhir" ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenWizard("finalize")}
-                      disabled={isLocked}
-                      className="btn btn-primary"
-                      style={{ padding: "6px 12px", fontSize: "0.78rem", backgroundColor: "#8b5cf6", borderColor: "#8b5cf6" }}
-                    >
-                      🧙‍♂️ Mulai Finalisasi Semester
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadBundle()}
-                      className="btn btn-secondary"
-                      style={{ padding: "6px 12px", fontSize: "0.78rem" }}
-                    >
-                      📦 Unduh Paket Excel
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={handleOpenOverview}
-                      className="btn btn-primary"
-                      style={{ padding: "6px 12px", fontSize: "0.78rem" }}
-                    >
-                      📊 Lihat Overview
-                    </button>
-                    <Link href="/guru/remedial" className="btn btn-secondary" style={{ padding: "6px 12px", fontSize: "0.78rem" }}>
-                      ✨ Posko Remedial
-                    </Link>
-                  </>
-                )}
+                        ? "rgba(139, 92, 246, 0.06)"
+                        : "rgba(59, 130, 246, 0.06)",
+                  position: "relative",
+                }}
+              >
                 <button
                   type="button"
                   onClick={() => setPhaseBannerDismissed(true)}
-                  style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: "4px 6px", fontSize: "0.85rem" }}
+                  className="phase-banner-close"
+                  style={{
+                    position: "absolute",
+                    top: "8px",
+                    right: "8px",
+                    background: "none",
+                    border: "none",
+                    color: "var(--text-muted)",
+                    cursor: "pointer",
+                    padding: "4px 8px",
+                    fontSize: "0.9rem",
+                    borderRadius: "6px",
+                    lineHeight: 1,
+                  }}
                   aria-label="Tutup banner panduan"
+                  title="Tutup panduan"
                 >
                   ✕
                 </button>
-              </div>
-            </div>
-          )}
 
-          <div className="grid-kelas">
+                <div style={{ display: "flex", alignItems: "flex-start", gap: "10px", minWidth: 0, flex: "1 1 260px", paddingRight: "28px" }}>
+                  <span style={{ fontSize: "1.25rem", flexShrink: 0, lineHeight: 1.2 }}>
+                    {basePhase === "awal" ? "🌱" : basePhase === "akhir" ? "🎓" : "📘"}
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: "0.86rem", fontWeight: "800", color: "var(--text-primary)", lineHeight: 1.3 }}>
+                      {basePhase === "awal"
+                        ? "Langkah Berikutnya • Persiapan Semester Baru"
+                        : basePhase === "akhir"
+                          ? "Langkah Berikutnya • Finalisasi Akhir Semester"
+                          : "Pantauan Pembelajaran Berjalan"}
+                    </div>
+                    <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginTop: "3px", lineHeight: 1.4 }}>
+                      {basePhase === "awal" ? (
+                        <>
+                          {needSetupCount > 0
+                            ? `${needSetupCount} kelas perlu kelengkapan siswa/komponen`
+                            : "Seluruh kelas sudah terstruktur"}
+                          {" • "}
+                          {readinessOverall.tempNisnCount > 0
+                            ? `${readinessOverall.tempNisnCount} NISN sementara (TMP)`
+                            : "Semua NISN valid"}
+                        </>
+                      ) : basePhase === "akhir" ? (
+                        <>
+                          {unpublishedCount === 0
+                            ? "Semua kelas sudah dipublikasikan"
+                            : `${unpublishedCount} kelas belum dipublikasikan`}
+                          {` • ${readinessOverall.globalBelowKkmCount} siswa < KKM • Nilai terisi ${readinessOverall.overallFillRate}%`}
+                        </>
+                      ) : (
+                        <>
+                          Nilai terisi {readinessOverall.overallFillRate}% • {readinessOverall.globalBelowKkmCount} siswa &lt; KKM • Kehadiran {readinessOverall.overallAttendanceRate ?? "-"}%
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="phase-banner-actions" style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", paddingRight: "22px" }}>
+                  {basePhase === "awal" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenWizard("prepare")}
+                        disabled={isLocked}
+                        className="btn btn-primary"
+                        style={{ padding: "7px 12px", fontSize: "0.8rem", backgroundColor: "#10b981", borderColor: "#10b981", justifyContent: "center" }}
+                      >
+                        🌱 Siapkan Sem. Baru
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBulkSyncSelectionOpen(true)}
+                        disabled={isLocked}
+                        className="btn btn-secondary"
+                        style={{ padding: "7px 12px", fontSize: "0.8rem", justifyContent: "center" }}
+                      >
+                        🔄 Sinkron Bank Data
+                      </button>
+                    </>
+                  ) : basePhase === "akhir" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenWizard("finalize")}
+                        disabled={isLocked}
+                        className="btn btn-primary"
+                        style={{ padding: "7px 12px", fontSize: "0.8rem", backgroundColor: "#8b5cf6", borderColor: "#8b5cf6", justifyContent: "center" }}
+                      >
+                        🎓 Mulai Finalisasi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadBundle()}
+                        className="btn btn-secondary"
+                        style={{ padding: "7px 12px", fontSize: "0.8rem", justifyContent: "center" }}
+                      >
+                        📦 Unduh Excel
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleOpenOverview}
+                        className="btn btn-primary"
+                        style={{ padding: "7px 12px", fontSize: "0.8rem", justifyContent: "center" }}
+                      >
+                        📊 Lihat Overview
+                      </button>
+                      <Link href="/guru/remedial" className="btn btn-secondary" style={{ padding: "7px 12px", fontSize: "0.8rem", justifyContent: "center" }}>
+                        ✨ Posko Remedial
+                      </Link>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          <div className={`grid-kelas ${selectionMode || selectedClassIds.size > 0 ? "selection-active" : ""}`}>
           {kelas.map((k) => {
             const clsReadiness = readinessByClassId[k.id];
             const isSelected = selectedClassIds.has(k.id);
@@ -1822,9 +1909,13 @@ export default function KelolaKelas() {
             return (
             <div 
               key={k.id} 
-              className="glass-card animate-fade-in clickable-class-card school-card" 
+              className={`glass-card animate-fade-in clickable-class-card school-card ${isSelected ? "is-selected" : ""}`} 
               onClick={(e) => {
                 if (e.target.closest('button') || e.target.closest('a') || e.target.closest('select') || e.target.closest('input') || e.target.closest('label')) {
+                  return;
+                }
+                if (selectionMode) {
+                  toggleClassSelection(k.id);
                   return;
                 }
                 router.push(`/guru/kelas/${k.id}`);
@@ -1832,7 +1923,7 @@ export default function KelolaKelas() {
               style={{ 
                 display: "flex", 
                 flexDirection: "column", 
-                gap: "20px", 
+                gap: "16px", 
                 borderBottom: "4px solid var(--primary)",
                 border: isSelected ? "2px solid var(--primary)" : undefined,
                 boxShadow: isSelected ? "0 0 0 3px var(--primary-glow)" : undefined,
@@ -1849,21 +1940,22 @@ export default function KelolaKelas() {
               </div>
               <div style={{ position: "relative", zIndex: 1 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginBottom: "8px" }}>
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: "8px", minWidth: 0, flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flex: 1 }}>
                     <label
                       onClick={(e) => e.stopPropagation()}
                       title="Pilih kelas untuk aksi massal"
-                      style={{ display: "inline-flex", alignItems: "center", cursor: "pointer", paddingTop: "5px", flexShrink: 0 }}
+                      className={`kelas-card-select-wrap ${isSelected ? "is-checked" : ""}`}
+                      style={{ display: "inline-flex", alignItems: "center", cursor: "pointer", padding: "4px", margin: "-4px", flexShrink: 0 }}
                     >
                       <input
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => toggleClassSelection(k.id)}
-                        style={{ width: "16px", height: "16px", cursor: "pointer", accentColor: "var(--primary)" }}
+                        style={{ width: "17px", height: "17px", cursor: "pointer", accentColor: "var(--primary)" }}
                       />
                     </label>
                     <h3 style={{ 
-                      fontSize: "clamp(1.35rem, 5vw, 1.7rem)", 
+                      fontSize: "clamp(1.2rem, 4.5vw, 1.65rem)", 
                       fontWeight: "900", 
                       lineHeight: "1.15", 
                       margin: 0, 
@@ -1881,42 +1973,44 @@ export default function KelolaKelas() {
                     <button 
                       onClick={() => setActiveDropdownId(activeDropdownId === k.id ? null : k.id)} 
                       className="btn-dots"
-                      style={{ background: "none", border: "none", color: "var(--text-secondary)", fontSize: "1.4rem", cursor: "pointer", padding: "0px 4px", borderRadius: "4px", display: "flex", alignItems: "center", transition: "background 0.2s" }}
+                      style={{ background: "none", border: "none", color: "var(--text-secondary)", fontSize: "1.35rem", cursor: "pointer", minWidth: "34px", minHeight: "34px", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", transition: "background 0.2s" }}
                       title="Menu Kelas"
+                      aria-label={`Menu kelas ${k.nama}`}
                     >
                       ⋮
                     </button>
                     {activeDropdownId === k.id && (
-                      <div style={{ position: "absolute", right: 0, top: "100%", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", boxShadow: "var(--shadow-lg)", zIndex: 10, display: "flex", flexDirection: "column", minWidth: "120px", overflow: "hidden", marginTop: "4px" }}>
-                        <button onClick={() => { handleOpenEdit(k); setActiveDropdownId(null); }} disabled={isLocked} style={{ padding: "8px 12px", background: "none", border: "none", color: "var(--text-primary)", textAlign: "left", fontSize: "0.85rem", cursor: isLocked ? "not-allowed" : "pointer", opacity: isLocked ? 0.5 : 1, display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>✏️ Edit</button>
-                        <button onClick={() => { handleDuplicateOpen(k); setActiveDropdownId(null); }} disabled={isLocked} style={{ padding: "8px 12px", background: "none", border: "none", color: "var(--text-primary)", textAlign: "left", fontSize: "0.85rem", cursor: isLocked ? "not-allowed" : "pointer", opacity: isLocked ? 0.5 : 1, display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>📋 Duplikat</button>
-                        <button onClick={() => { handleArchive(k.id, k.nama); setActiveDropdownId(null); }} disabled={isLocked} style={{ padding: "8px 12px", background: "none", border: "none", color: "var(--warning)", textAlign: "left", fontSize: "0.85rem", cursor: isLocked ? "not-allowed" : "pointer", opacity: isLocked ? 0.5 : 1, display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>📁 Arsip</button>
-                        <button onClick={() => { handleDelete(k.id, k.nama); setActiveDropdownId(null); }} disabled={isLocked} style={{ padding: "8px 12px", background: "none", border: "none", color: "var(--danger)", textAlign: "left", fontSize: "0.85rem", cursor: isLocked ? "not-allowed" : "pointer", opacity: isLocked ? 0.5 : 1, display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>🗑️ Hapus</button>
+                      <div style={{ position: "absolute", right: 0, top: "100%", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", boxShadow: "var(--shadow-lg)", zIndex: 20, display: "flex", flexDirection: "column", minWidth: "145px", overflow: "hidden", marginTop: "4px" }}>
+                        <button onClick={() => { navigator.clipboard.writeText(k.id); setActiveDropdownId(null); triggerConfirm("Kode Kelas berhasil disalin ke papan klip!", null, { title: "Salin Kode", confirmText: "OK", cancelText: "" }); }} style={{ padding: "9px 12px", background: "none", border: "none", color: "var(--text-primary)", textAlign: "left", fontSize: "0.85rem", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>🔗 Salin Kode</button>
+                        <button onClick={() => { handleOpenEdit(k); setActiveDropdownId(null); }} disabled={isLocked} style={{ padding: "9px 12px", background: "none", border: "none", color: "var(--text-primary)", textAlign: "left", fontSize: "0.85rem", cursor: isLocked ? "not-allowed" : "pointer", opacity: isLocked ? 0.5 : 1, display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>✏️ Edit</button>
+                        <button onClick={() => { handleDuplicateOpen(k); setActiveDropdownId(null); }} disabled={isLocked} style={{ padding: "9px 12px", background: "none", border: "none", color: "var(--text-primary)", textAlign: "left", fontSize: "0.85rem", cursor: isLocked ? "not-allowed" : "pointer", opacity: isLocked ? 0.5 : 1, display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>📋 Duplikat</button>
+                        <button onClick={() => { handleArchive(k.id, k.nama); setActiveDropdownId(null); }} disabled={isLocked} style={{ padding: "9px 12px", background: "none", border: "none", color: "var(--warning)", textAlign: "left", fontSize: "0.85rem", cursor: isLocked ? "not-allowed" : "pointer", opacity: isLocked ? 0.5 : 1, display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>📁 Arsip</button>
+                        <button onClick={() => { handleDelete(k.id, k.nama); setActiveDropdownId(null); }} disabled={isLocked} style={{ padding: "9px 12px", background: "none", border: "none", color: "var(--danger)", textAlign: "left", fontSize: "0.85rem", cursor: isLocked ? "not-allowed" : "pointer", opacity: isLocked ? 0.5 : 1, display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>🗑️ Hapus</button>
                       </div>
                     )}
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "8px" }}>
+                <div className="kelas-card-badges" style={{ display: "flex", gap: "5px", flexWrap: "wrap", marginBottom: "8px" }}>
                   {k.tingkatan && (
-                    <span className="badge" style={{ fontSize: "0.65rem", padding: "3px 6px", backgroundColor: "var(--primary-glow)", color: "var(--primary)", border: "1px solid rgba(139, 92, 246, 0.15)", fontWeight: "700" }}>
+                    <span className="badge" style={{ fontSize: "0.7rem", padding: "3px 7px", backgroundColor: "var(--primary-glow)", color: "var(--primary)", border: "1px solid rgba(139, 92, 246, 0.15)", fontWeight: "700" }}>
                       🎓 KLS {k.tingkatan}
                     </span>
                   )}
-                  <span className="badge badge-primary hide-on-mobile" style={{ fontSize: "0.65rem", padding: "3px 6px" }}>
+                  <span className="badge badge-primary hide-on-mobile" style={{ fontSize: "0.68rem", padding: "3px 7px" }}>
                     📚 {k.tahunAjaran}
                   </span>
-                  <span className="badge hide-on-mobile" style={{ fontSize: "0.65rem", padding: "3px 6px", backgroundColor: "rgba(16, 185, 129, 0.1)", color: "#10b981", border: "1px solid rgba(16, 185, 129, 0.15)" }}>
+                  <span className="badge hide-on-mobile" style={{ fontSize: "0.68rem", padding: "3px 7px", backgroundColor: "rgba(16, 185, 129, 0.1)", color: "#10b981", border: "1px solid rgba(16, 185, 129, 0.15)" }}>
                     ⏱️ {k.semester || "Ganjil"}
                   </span>
-                  <span className="badge" style={{ fontSize: "0.65rem", padding: "3px 6px", backgroundColor: "rgba(59,130,246,0.1)", color: "#3b82f6", border: "1px solid rgba(59,130,246,0.2)", borderRadius: "4px", fontWeight: "700" }}>
+                  <span className="badge" style={{ fontSize: "0.7rem", padding: "3px 7px", backgroundColor: "rgba(59,130,246,0.1)", color: "#3b82f6", border: "1px solid rgba(59,130,246,0.2)", borderRadius: "6px", fontWeight: "700" }}>
                     💻 {k.mataPelajaran}
                   </span>
                 </div>
                 
-                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", flexWrap: "wrap" }}>
-                  <span className="hide-on-mobile" style={{ fontSize: "0.7rem", color: "var(--text-secondary)", fontWeight: "600" }}>Kode:</span>
-                  <code style={{ fontSize: "0.7rem", backgroundColor: "var(--bg-tertiary)", padding: "2px 6px", borderRadius: "4px", color: "var(--primary)", border: "1px solid var(--border-color)", fontWeight: "700" }}>{k.id}</code>
+                <div className="kelas-card-code-row" style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", flexWrap: "nowrap", minWidth: 0 }}>
+                  <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)", fontWeight: "600", flexShrink: 0 }}>Kode:</span>
+                  <code style={{ fontSize: "0.72rem", backgroundColor: "var(--bg-tertiary)", padding: "2px 7px", borderRadius: "5px", color: "var(--primary)", border: "1px solid var(--border-color)", fontWeight: "700", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k.id}</code>
                   <button 
                     type="button"
                     onClick={(e) => {
@@ -1924,15 +2018,16 @@ export default function KelolaKelas() {
                       navigator.clipboard.writeText(k.id);
                       triggerConfirm("Kode Kelas berhasil disalin ke papan klip!", null, { title: "Salin Kode", confirmText: "OK", cancelText: "" });
                     }}
-                    style={{ background: "none", border: "none", cursor: "pointer", fontSize: "0.85rem", padding: "2px" }}
+                    style={{ background: "none", border: "none", cursor: "pointer", fontSize: "0.9rem", padding: "4px", flexShrink: 0, lineHeight: 1 }}
                     title="Salin Kode Kelas"
+                    aria-label={`Salin kode kelas ${k.nama}`}
                   >
                     📋
                   </button>
                 </div>
                 
                 {/* Elegant Stats Block */}
-                <div style={{ 
+                <div className="kelas-card-stats" style={{ 
                   display: "flex", 
                   justifyContent: "space-around", 
                   alignItems: "center", 
@@ -1940,27 +2035,27 @@ export default function KelolaKelas() {
                   border: "1px solid var(--border-color)",
                   borderRadius: "var(--radius-sm)", 
                   padding: "8px 0", 
-                  marginTop: "12px" 
+                  marginTop: "10px" 
                 }}>
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px", flex: 1 }}>
-                    <span style={{ fontSize: "1rem", fontWeight: "800", color: "var(--primary)", lineHeight: 1 }}>{k.siswa.length}</span>
-                    <span style={{ fontSize: "0.6rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", fontWeight: "700" }}>Siswa</span>
+                    <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--primary)", lineHeight: 1 }}>{k.siswa.length}</span>
+                    <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", fontWeight: "700" }}>Siswa</span>
                   </div>
                   <div style={{ width: "1px", height: "24px", backgroundColor: "var(--border-color)" }} />
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px", flex: 1 }}>
-                    <span style={{ fontSize: "1rem", fontWeight: "800", color: "var(--text-primary)", lineHeight: 1 }}>{k.kolomNilai.length}</span>
-                    <span style={{ fontSize: "0.6rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", fontWeight: "700" }}>Komponen</span>
+                    <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--text-primary)", lineHeight: 1 }}>{k.kolomNilai.length}</span>
+                    <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", fontWeight: "700" }}>Komponen</span>
                   </div>
                 </div>
 
                 {/* Phase-aware Micro Readiness Chips */}
                 {clsReadiness && (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "5px", marginTop: "10px" }}>
+                  <div className="kelas-card-readiness" style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "10px" }}>
                     <span
                       style={{
-                        fontSize: "0.66rem",
+                        fontSize: "0.72rem",
                         fontWeight: "700",
-                        padding: "2px 7px",
+                        padding: "3px 8px",
                         borderRadius: "6px",
                         backgroundColor: clsReadiness.fillRate === 100 ? "rgba(16, 185, 129, 0.12)" : "rgba(59, 130, 246, 0.1)",
                         color: clsReadiness.fillRate === 100 ? "#10b981" : "#3b82f6",
@@ -1974,9 +2069,9 @@ export default function KelolaKelas() {
                         href="/guru/remedial"
                         onClick={(e) => e.stopPropagation()}
                         style={{
-                          fontSize: "0.66rem",
+                          fontSize: "0.72rem",
                           fontWeight: "700",
-                          padding: "2px 7px",
+                          padding: "3px 8px",
                           borderRadius: "6px",
                           backgroundColor: "rgba(239, 68, 68, 0.12)",
                           color: "var(--danger)",
@@ -1989,9 +2084,9 @@ export default function KelolaKelas() {
                     ) : clsReadiness.gradedCount > 0 ? (
                       <span
                         style={{
-                          fontSize: "0.66rem",
+                          fontSize: "0.72rem",
                           fontWeight: "700",
-                          padding: "2px 7px",
+                          padding: "3px 8px",
                           borderRadius: "6px",
                           backgroundColor: "rgba(16, 185, 129, 0.12)",
                           color: "#10b981",
@@ -2004,9 +2099,9 @@ export default function KelolaKelas() {
                     {basePhase === "awal" && clsReadiness.tempNisnCount > 0 && (
                       <span
                         style={{
-                          fontSize: "0.66rem",
+                          fontSize: "0.72rem",
                           fontWeight: "700",
-                          padding: "2px 7px",
+                          padding: "3px 8px",
                           borderRadius: "6px",
                           backgroundColor: "rgba(245, 158, 11, 0.12)",
                           color: "#d97706",
@@ -2018,9 +2113,9 @@ export default function KelolaKelas() {
 
                     <span
                       style={{
-                        fontSize: "0.66rem",
+                        fontSize: "0.72rem",
                         fontWeight: "700",
-                        padding: "2px 7px",
+                        padding: "3px 8px",
                         borderRadius: "6px",
                         backgroundColor: clsReadiness.isPublished ? "rgba(16, 185, 129, 0.12)" : "var(--bg-secondary)",
                         color: clsReadiness.isPublished ? "#10b981" : "var(--text-muted)",
@@ -2033,9 +2128,9 @@ export default function KelolaKelas() {
                     {basePhase === "akhir" && (
                       <span
                         style={{
-                          fontSize: "0.66rem",
+                          fontSize: "0.72rem",
                           fontWeight: "600",
-                          padding: "2px 7px",
+                          padding: "3px 8px",
                           borderRadius: "6px",
                           backgroundColor: backupDateStr ? "rgba(59, 130, 246, 0.08)" : "rgba(245, 158, 11, 0.1)",
                           color: backupDateStr ? "var(--text-secondary)" : "#d97706",
@@ -2049,20 +2144,20 @@ export default function KelolaKelas() {
               </div>
 
               {/* Action buttons */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "auto", position: "relative", zIndex: 1 }}>
+              <div className="kelas-card-actions" style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "auto", position: "relative", zIndex: 1 }}>
                 <div style={{ display: "grid", gridTemplateColumns: basePhase === "akhir" ? "1fr 1fr 1fr" : "1fr 1fr", gap: "8px" }}>
-                  <Link href={`/guru/kelas/${k.id}`} className="btn btn-primary" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center" }} title="Kelola Nilai">
+                  <Link href={`/guru/kelas/${k.id}`} className="btn btn-primary kelas-card-action-btn" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center" }} title="Kelola Nilai">
                     <span>📊</span>
-                    <span style={{ fontSize: "0.65rem" }}>Nilai</span>
+                    <span className="kelas-card-action-label" style={{ fontSize: "0.7rem" }}>Nilai</span>
                   </Link>
-                  <Link href={`/guru/kelas/${k.id}?action=quick-attendance`} className="btn" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", backgroundColor: "#10b981", color: "#ffffff", border: "none", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center" }} title="Presensi">
+                  <Link href={`/guru/kelas/${k.id}?action=quick-attendance`} className="btn kelas-card-action-btn" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", backgroundColor: "#10b981", color: "#ffffff", border: "none", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center" }} title="Presensi">
                     <span>⚡</span>
-                    <span style={{ fontSize: "0.65rem" }}>Presensi</span>
+                    <span className="kelas-card-action-label" style={{ fontSize: "0.7rem" }}>Presensi</span>
                   </Link>
                   {basePhase === "akhir" && (
-                    <Link href={`/guru/kelas/${k.id}?action=export`} className="btn btn-secondary" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center", borderColor: "rgba(139, 92, 246, 0.4)", color: "#8b5cf6" }} title="Cetak & Ekspor Nilai Kelas">
+                    <Link href={`/guru/kelas/${k.id}?action=export`} className="btn btn-secondary kelas-card-action-btn" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center", borderColor: "rgba(139, 92, 246, 0.4)", color: "#8b5cf6" }} title="Cetak & Ekspor Nilai Kelas">
                       <span>🖨️</span>
-                      <span style={{ fontSize: "0.65rem" }}>Ekspor</span>
+                      <span className="kelas-card-action-label" style={{ fontSize: "0.7rem" }}>Ekspor</span>
                     </Link>
                   )}
                 </div>
@@ -3242,6 +3337,7 @@ export default function KelolaKelas() {
           readinessByClassId={readinessByClassId}
           onCompleted={async () => {
             setSelectedClassIds(new Set());
+            setSelectionMode(false);
             await fetchKelas();
           }}
         />
@@ -3275,7 +3371,10 @@ export default function KelolaKelas() {
             </span>
             <button
               type="button"
-              onClick={() => setSelectedClassIds(new Set())}
+              onClick={() => {
+                setSelectedClassIds(new Set());
+                setSelectionMode(false);
+              }}
               className="btn btn-secondary"
               style={{ padding: "4px 9px", fontSize: "0.74rem" }}
             >
@@ -3283,13 +3382,13 @@ export default function KelolaKelas() {
             </button>
           </div>
 
-          <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+          <div className="multi-select-floating-actions" style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
             <button
               type="button"
               onClick={() => handleBatchAction("publish")}
               disabled={isLocked}
               className="btn btn-secondary"
-              style={{ padding: "5px 10px", fontSize: "0.76rem", color: "#10b981", borderColor: "rgba(16,185,129,0.35)" }}
+              style={{ padding: "5px 10px", fontSize: "0.76rem", color: "#10b981", borderColor: "rgba(16,185,129,0.35)", whiteSpace: "nowrap", flexShrink: 0 }}
             >
               🌐 Publikasikan
             </button>
@@ -3298,7 +3397,7 @@ export default function KelolaKelas() {
               onClick={() => handleBatchAction("unpublish")}
               disabled={isLocked}
               className="btn btn-secondary"
-              style={{ padding: "5px 10px", fontSize: "0.76rem" }}
+              style={{ padding: "5px 10px", fontSize: "0.76rem", whiteSpace: "nowrap", flexShrink: 0 }}
             >
               🔒 Tarik
             </button>
@@ -3307,7 +3406,7 @@ export default function KelolaKelas() {
               onClick={() => handleBatchAction("backup")}
               disabled={isLocked}
               className="btn btn-secondary"
-              style={{ padding: "5px 10px", fontSize: "0.76rem" }}
+              style={{ padding: "5px 10px", fontSize: "0.76rem", whiteSpace: "nowrap", flexShrink: 0 }}
             >
               💾 Backup
             </button>
@@ -3315,7 +3414,7 @@ export default function KelolaKelas() {
               type="button"
               onClick={() => handleDownloadBundle(Array.from(selectedClassIds))}
               className="btn btn-secondary"
-              style={{ padding: "5px 10px", fontSize: "0.76rem" }}
+              style={{ padding: "5px 10px", fontSize: "0.76rem", whiteSpace: "nowrap", flexShrink: 0 }}
             >
               📦 Bundel Excel
             </button>
@@ -3324,7 +3423,7 @@ export default function KelolaKelas() {
               onClick={() => handleBatchAction("archive")}
               disabled={isLocked}
               className="btn btn-secondary"
-              style={{ padding: "5px 10px", fontSize: "0.76rem", color: "#d97706", borderColor: "rgba(245,158,11,0.35)" }}
+              style={{ padding: "5px 10px", fontSize: "0.76rem", color: "#d97706", borderColor: "rgba(245,158,11,0.35)", whiteSpace: "nowrap", flexShrink: 0 }}
             >
               📁 Arsipkan
             </button>
@@ -3333,7 +3432,7 @@ export default function KelolaKelas() {
               onClick={() => handleOpenWizard("prepare", Array.from(selectedClassIds))}
               disabled={isLocked}
               className="btn btn-primary"
-              style={{ padding: "5px 10px", fontSize: "0.76rem", backgroundColor: "#10b981", borderColor: "#10b981" }}
+              style={{ padding: "5px 10px", fontSize: "0.76rem", backgroundColor: "#10b981", borderColor: "#10b981", whiteSpace: "nowrap", flexShrink: 0 }}
             >
               🌱 Salin Sem. Baru
             </button>
@@ -3342,9 +3441,9 @@ export default function KelolaKelas() {
               onClick={() => handleOpenWizard("finalize", Array.from(selectedClassIds))}
               disabled={isLocked}
               className="btn btn-primary"
-              style={{ padding: "5px 10px", fontSize: "0.76rem", backgroundColor: "#8b5cf6", borderColor: "#8b5cf6" }}
+              style={{ padding: "5px 10px", fontSize: "0.76rem", backgroundColor: "#8b5cf6", borderColor: "#8b5cf6", whiteSpace: "nowrap", flexShrink: 0 }}
             >
-              🧙‍♂️ Tutup Semester
+              🎓 Tutup Semester
             </button>
           </div>
         </div>
@@ -3354,6 +3453,18 @@ export default function KelolaKelas() {
         @media (max-width: 1024px) {
           .multi-select-floating-bar {
             bottom: 76px !important;
+          }
+        }
+        @media (max-width: 640px) {
+          .multi-select-floating-actions {
+            flex-wrap: nowrap !important;
+            overflow-x: auto;
+            width: 100%;
+            padding-bottom: 2px;
+            scrollbar-width: none;
+          }
+          .multi-select-floating-actions::-webkit-scrollbar {
+            display: none;
           }
         }
       `}</style>
