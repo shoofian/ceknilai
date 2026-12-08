@@ -35,7 +35,7 @@ export default function RootLayout({ children }) {
           </div>
           <PwaInstallPrompt />
           <footer className="no-print" style={{ textAlign: "center", padding: "16px", color: "var(--text-secondary)", fontSize: "0.85rem", borderTop: "1px solid var(--border-color)", backgroundColor: "var(--bg-primary)" }}>
-            Powered by <strong style={{ color: "var(--primary)" }}>NIAL</strong>
+            Crafted by <strong style={{ color: "var(--primary)" }}>NIAL</strong>
           </footer>
         </ClientProviders>
       </body>

@@ -160,7 +160,7 @@ export default function LoginGuru() {
               Kelola Kelas dan Skema Penilaian Anda
             </h2>
             <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.85rem", color: "var(--text-muted)", marginTop: "4px" }}>
-              <span>Powered by</span>
+              <span>Crafted by</span>
               <span style={{ fontWeight: "700", color: "var(--text-secondary)" }}>NIAL</span>
             </div>
           </div>

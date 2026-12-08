@@ -829,13 +829,18 @@ export default function GuruLayout({ children }) {
               🚪
             </button>
           ) : (
-            <button
-              onClick={handleLogout}
-              className="btn btn-secondary"
-              style={{ width: "100%", justifyContent: "center", color: "var(--danger)", border: "1px solid rgba(239, 68, 68, 0.15)", backgroundColor: "var(--danger-glow)" }}
-            >
-              🚪 Keluar Sistem
-            </button>
+            <>
+              <button
+                onClick={handleLogout}
+                className="btn btn-secondary"
+                style={{ width: "100%", justifyContent: "center", color: "var(--danger)", border: "1px solid rgba(239, 68, 68, 0.15)", backgroundColor: "var(--danger-glow)" }}
+              >
+                🚪 Keluar Sistem
+              </button>
+              <div style={{ textAlign: "center", fontSize: "0.72rem", color: "var(--text-muted)", paddingTop: "4px", letterSpacing: "0.02em" }}>
+                Crafted by <strong style={{ color: "var(--text-secondary)", fontWeight: "700" }}>NIAL</strong>
+              </div>
+            </>
           )}
         </div>
       </aside>
