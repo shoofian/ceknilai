@@ -378,11 +378,30 @@ export default function GuruLayout({ children }) {
         <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flex: 1 }}>
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="mobile-header-menu-btn"
             aria-label={sidebarOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
             style={{ background: "none", border: "none", fontSize: "1.4rem", cursor: "pointer", color: "var(--text-primary)", padding: "4px", display: "flex", alignItems: "center", flexShrink: 0 }}
           >
             {sidebarOpen ? "✕" : "☰"}
           </button>
+          <div
+            className="mobile-header-brand-badge"
+            style={{
+              width: "26px",
+              height: "26px",
+              borderRadius: "7px",
+              background: "var(--theme-gradient, linear-gradient(135deg, var(--primary), var(--primary-hover)))",
+              display: "none",
+              justifyContent: "center",
+              alignItems: "center",
+              fontWeight: "800",
+              color: "#ffffff",
+              fontSize: "0.82rem",
+              flexShrink: 0,
+            }}
+          >
+            N
+          </div>
           <span
             style={{
               fontWeight: "800",

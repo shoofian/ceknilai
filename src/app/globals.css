@@ -2430,6 +2430,12 @@ html.dark[data-theme="bw"] .btn-theme-gradient {
     grid-template-columns: repeat(2, 1fr);
     gap: 16px;
   }
+  .mobile-header-menu-btn {
+    display: none !important;
+  }
+  .mobile-header-brand-badge {
+    display: flex !important;
+  }
 }
 
 @media (max-width: 640px) {
@@ -2438,6 +2444,9 @@ html.dark[data-theme="bw"] .btn-theme-gradient {
   }
   .mobile-only-inline {
     display: inline;
+  }
+  .kelas-page-stack {
+    gap: 12px !important;
   }
   .kelas-toolbar-actions {
     width: 100%;
@@ -2450,7 +2459,8 @@ html.dark[data-theme="bw"] .btn-theme-gradient {
     font-size: 0.78rem !important;
   }
   .phase-banner-card {
-    padding: 14px !important;
+    padding: 12px 14px !important;
+    gap: 10px !important;
   }
   .phase-banner-actions {
     width: 100%;
@@ -2460,45 +2470,67 @@ html.dark[data-theme="bw"] .btn-theme-gradient {
     padding-right: 0 !important;
   }
   .phase-banner-actions .btn {
-    padding: 8px 8px !important;
-    font-size: 0.76rem !important;
+    padding: 7px 6px !important;
+    font-size: 0.75rem !important;
     white-space: nowrap;
   }
   .grid-kelas {
     grid-template-columns: 1fr;
-    gap: 12px;
+    gap: 10px;
   }
   .grid-kelas .glass-card {
-    padding: 14px 16px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-    gap: 12px !important;
+    padding: 12px 14px;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+    gap: 10px !important;
   }
   .grid-kelas h3 {
-    font-size: 1.2rem !important;
+    font-size: 1.15rem !important;
     line-height: 1.2;
   }
   .grid-kelas .badge {
-    font-size: 0.7rem !important;
-    padding: 3px 7px !important;
+    font-size: 0.68rem !important;
+    padding: 2px 6px !important;
   }
   .grid-kelas .btn-dots {
-    font-size: 1.3rem !important;
+    font-size: 1.15rem !important;
+  }
+  .kelas-card-stats {
+    justify-content: flex-start !important;
+    gap: 10px !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 2px 0 !important;
+    margin-top: 6px !important;
+  }
+  .kelas-card-stat-item {
+    flex-direction: row !important;
+    gap: 4px !important;
+    flex: 0 0 auto !important;
+  }
+  .kelas-card-stat-val {
+    font-size: 0.85rem !important;
+  }
+  .kelas-card-stat-lbl {
+    font-size: 0.72rem !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    font-weight: 600 !important;
+  }
+  .kelas-card-stat-divider {
+    height: 12px !important;
+  }
+  .kelas-card-readiness {
+    margin-top: 6px !important;
   }
   .kelas-card-action-btn {
     flex-direction: row !important;
-    gap: 6px !important;
-    padding: 9px 8px !important;
-    min-height: 40px;
-    font-size: 0.8rem !important;
-  }
-  .kelas-card-action-label {
+    gap: 5px !important;
+    padding: 8px 6px !important;
+    min-height: 38px;
     font-size: 0.78rem !important;
   }
-}
-
-@media (max-width: 360px) {
-  .phase-banner-actions {
-    grid-template-columns: 1fr;
+  .kelas-card-action-label {
+    font-size: 0.76rem !important;
   }
 }
 

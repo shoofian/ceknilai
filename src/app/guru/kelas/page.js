@@ -1248,13 +1248,13 @@ export default function KelolaKelas() {
           transform: none !important;
         }
       `}} />
-      <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+      <div className="animate-fade-in kelas-page-stack" style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
       
       {/* Header section */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
         <div className="page-title-section" style={{ marginBottom: 0 }}>
           <h1 className="page-title">Manajemen Kelas</h1>
-          <p className="page-subtitle">Buat dan kelola kelas aktif untuk tahun ajaran berjalan.</p>
+          <p className="page-subtitle hide-on-mobile">Buat dan kelola kelas aktif untuk tahun ajaran berjalan.</p>
         </div>
       </div>
 
@@ -1641,14 +1641,13 @@ export default function KelolaKelas() {
 
               <button
                 onClick={handleOpenAdd}
-                className="btn btn-primary"
+                className="btn btn-primary hide-on-mobile"
                 style={{ opacity: isLocked ? 0.6 : 1, cursor: isLocked ? "not-allowed" : "pointer", padding: "7px 12px", fontSize: "0.84rem", display: "inline-flex", alignItems: "center", gap: "5px" }}
                 disabled={isLocked}
                 title="Tambah Kelas"
               >
                 <span>➕</span>
-                <span className="hide-on-mobile">Tambah Kelas</span>
-                <span className="mobile-only-inline">Kelas</span>
+                <span>Tambah Kelas</span>
               </button>
             </div>
           </div>
@@ -1823,10 +1822,13 @@ export default function KelolaKelas() {
                         </>
                       ) : basePhase === "akhir" ? (
                         <>
+                          {readinessOverall.globalBelowKkmCount > 0
+                            ? `${readinessOverall.globalBelowKkmCount} siswa < KKM`
+                            : "Semua tuntas KKM"}
+                          {` • Nilai ${readinessOverall.overallFillRate}% • `}
                           {unpublishedCount === 0
-                            ? "Semua kelas sudah dipublikasikan"
-                            : `${unpublishedCount} kelas belum dipublikasikan`}
-                          {` • ${readinessOverall.globalBelowKkmCount} siswa < KKM • Nilai terisi ${readinessOverall.overallFillRate}%`}
+                            ? "Semua publik"
+                            : `${unpublishedCount} belum publik`}
                         </>
                       ) : (
                         <>
@@ -1868,7 +1870,7 @@ export default function KelolaKelas() {
                         className="btn btn-primary"
                         style={{ padding: "7px 12px", fontSize: "0.8rem", backgroundColor: "#8b5cf6", borderColor: "#8b5cf6", justifyContent: "center" }}
                       >
-                        🎓 Mulai Finalisasi
+                        🎓 Finalisasi
                       </button>
                       <button
                         type="button"
@@ -1876,7 +1878,7 @@ export default function KelolaKelas() {
                         className="btn btn-secondary"
                         style={{ padding: "7px 12px", fontSize: "0.8rem", justifyContent: "center" }}
                       >
-                        📦 Unduh Excel
+                        📦 Paket Excel
                       </button>
                     </>
                   ) : (
@@ -1906,6 +1908,9 @@ export default function KelolaKelas() {
             const backupDateStr = clsReadiness?.lastBackupAt
               ? new Date(clsReadiness.lastBackupAt).toLocaleDateString("id-ID", { day: "numeric", month: "short" })
               : null;
+            const needsRemedial = (clsReadiness?.belowKkmCount || 0) > 0;
+            const needsGrades = clsReadiness && clsReadiness.fillRate < 100;
+            const accentColor = needsRemedial ? "#f59e0b" : needsGrades ? "#3b82f6" : clsReadiness ? "#10b981" : "var(--primary)";
             return (
             <div 
               key={k.id} 
@@ -1923,9 +1928,9 @@ export default function KelolaKelas() {
               style={{ 
                 display: "flex", 
                 flexDirection: "column", 
-                gap: "16px", 
-                borderBottom: "4px solid var(--primary)",
+                gap: "12px", 
                 border: isSelected ? "2px solid var(--primary)" : undefined,
+                borderLeft: !isSelected ? `4px solid ${accentColor}` : undefined,
                 boxShadow: isSelected ? "0 0 0 3px var(--primary-glow)" : undefined,
                 position: "relative",
                 overflow: "hidden",
@@ -1939,8 +1944,8 @@ export default function KelolaKelas() {
                 🏫
               </div>
               <div style={{ position: "relative", zIndex: 1 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginBottom: "8px" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flex: 1 }}>
+                <div className="kelas-card-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flex: 1, flexWrap: "wrap" }}>
                     <label
                       onClick={(e) => e.stopPropagation()}
                       title="Pilih kelas untuk aksi massal"
@@ -1955,7 +1960,7 @@ export default function KelolaKelas() {
                       />
                     </label>
                     <h3 style={{ 
-                      fontSize: "clamp(1.2rem, 4.5vw, 1.65rem)", 
+                      fontSize: "clamp(1.18rem, 4.4vw, 1.6rem)", 
                       fontWeight: "900", 
                       lineHeight: "1.15", 
                       margin: 0, 
@@ -1967,20 +1972,33 @@ export default function KelolaKelas() {
                     }}>
                       {k.nama}
                     </h3>
+                    <div className="kelas-card-badges" style={{ display: "inline-flex", gap: "4px", flexWrap: "wrap", alignItems: "center" }}>
+                      {k.tingkatan && (
+                        <span className="badge" style={{ fontSize: "0.66rem", padding: "2px 6px", backgroundColor: "var(--primary-glow)", color: "var(--primary)", border: "1px solid rgba(139, 92, 246, 0.15)", fontWeight: "700" }}>
+                          KLS {k.tingkatan}
+                        </span>
+                      )}
+                      <span className="badge" style={{ fontSize: "0.66rem", padding: "2px 6px", backgroundColor: "rgba(59,130,246,0.1)", color: "#3b82f6", border: "1px solid rgba(59,130,246,0.2)", borderRadius: "6px", fontWeight: "700" }}>
+                        {k.mataPelajaran}
+                      </span>
+                      <span className="badge badge-primary hide-on-mobile" style={{ fontSize: "0.65rem", padding: "2px 6px" }}>
+                        {k.tahunAjaran} • {k.semester || "Ganjil"}
+                      </span>
+                    </div>
                   </div>
                   
                   <div style={{ position: "relative", flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
                     <button 
                       onClick={() => setActiveDropdownId(activeDropdownId === k.id ? null : k.id)} 
                       className="btn-dots"
-                      style={{ background: "none", border: "none", color: "var(--text-secondary)", fontSize: "1.35rem", cursor: "pointer", minWidth: "34px", minHeight: "34px", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", transition: "background 0.2s" }}
+                      style={{ background: "var(--bg-secondary)", border: "1px solid var(--border-color)", color: "var(--text-secondary)", fontSize: "1.15rem", cursor: "pointer", minWidth: "34px", minHeight: "34px", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", transition: "background 0.2s" }}
                       title="Menu Kelas"
                       aria-label={`Menu kelas ${k.nama}`}
                     >
                       ⋮
                     </button>
                     {activeDropdownId === k.id && (
-                      <div style={{ position: "absolute", right: 0, top: "100%", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", boxShadow: "var(--shadow-lg)", zIndex: 20, display: "flex", flexDirection: "column", minWidth: "145px", overflow: "hidden", marginTop: "4px" }}>
+                      <div style={{ position: "absolute", right: 0, top: "100%", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", boxShadow: "var(--shadow-lg)", zIndex: 20, display: "flex", flexDirection: "column", minWidth: "150px", overflow: "hidden", marginTop: "4px" }}>
                         <button onClick={() => { navigator.clipboard.writeText(k.id); setActiveDropdownId(null); triggerConfirm("Kode Kelas berhasil disalin ke papan klip!", null, { title: "Salin Kode", confirmText: "OK", cancelText: "" }); }} style={{ padding: "9px 12px", background: "none", border: "none", color: "var(--text-primary)", textAlign: "left", fontSize: "0.85rem", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>🔗 Salin Kode</button>
                         <button onClick={() => { handleOpenEdit(k); setActiveDropdownId(null); }} disabled={isLocked} style={{ padding: "9px 12px", background: "none", border: "none", color: "var(--text-primary)", textAlign: "left", fontSize: "0.85rem", cursor: isLocked ? "not-allowed" : "pointer", opacity: isLocked ? 0.5 : 1, display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>✏️ Edit</button>
                         <button onClick={() => { handleDuplicateOpen(k); setActiveDropdownId(null); }} disabled={isLocked} style={{ padding: "9px 12px", background: "none", border: "none", color: "var(--text-primary)", textAlign: "left", fontSize: "0.85rem", cursor: isLocked ? "not-allowed" : "pointer", opacity: isLocked ? 0.5 : 1, display: "flex", alignItems: "center", gap: "6px", width: "100%" }}>📋 Duplikat</button>
@@ -1990,25 +2008,8 @@ export default function KelolaKelas() {
                     )}
                   </div>
                 </div>
-
-                <div className="kelas-card-badges" style={{ display: "flex", gap: "5px", flexWrap: "wrap", marginBottom: "8px" }}>
-                  {k.tingkatan && (
-                    <span className="badge" style={{ fontSize: "0.7rem", padding: "3px 7px", backgroundColor: "var(--primary-glow)", color: "var(--primary)", border: "1px solid rgba(139, 92, 246, 0.15)", fontWeight: "700" }}>
-                      🎓 KLS {k.tingkatan}
-                    </span>
-                  )}
-                  <span className="badge badge-primary hide-on-mobile" style={{ fontSize: "0.68rem", padding: "3px 7px" }}>
-                    📚 {k.tahunAjaran}
-                  </span>
-                  <span className="badge hide-on-mobile" style={{ fontSize: "0.68rem", padding: "3px 7px", backgroundColor: "rgba(16, 185, 129, 0.1)", color: "#10b981", border: "1px solid rgba(16, 185, 129, 0.15)" }}>
-                    ⏱️ {k.semester || "Ganjil"}
-                  </span>
-                  <span className="badge" style={{ fontSize: "0.7rem", padding: "3px 7px", backgroundColor: "rgba(59,130,246,0.1)", color: "#3b82f6", border: "1px solid rgba(59,130,246,0.2)", borderRadius: "6px", fontWeight: "700" }}>
-                    💻 {k.mataPelajaran}
-                  </span>
-                </div>
                 
-                <div className="kelas-card-code-row" style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", flexWrap: "nowrap", minWidth: 0 }}>
+                <div className="kelas-card-code-row hide-on-mobile" style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "4px", flexWrap: "nowrap", minWidth: 0 }}>
                   <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)", fontWeight: "600", flexShrink: 0 }}>Kode:</span>
                   <code style={{ fontSize: "0.72rem", backgroundColor: "var(--bg-tertiary)", padding: "2px 7px", borderRadius: "5px", color: "var(--primary)", border: "1px solid var(--border-color)", fontWeight: "700", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k.id}</code>
                   <button 
@@ -2026,7 +2027,7 @@ export default function KelolaKelas() {
                   </button>
                 </div>
                 
-                {/* Elegant Stats Block */}
+                {/* Elegant Stats Block (box on desktop, crisp inline strip on mobile) */}
                 <div className="kelas-card-stats" style={{ 
                   display: "flex", 
                   justifyContent: "space-around", 
@@ -2034,23 +2035,28 @@ export default function KelolaKelas() {
                   backgroundColor: "var(--bg-secondary)", 
                   border: "1px solid var(--border-color)",
                   borderRadius: "var(--radius-sm)", 
-                  padding: "8px 0", 
-                  marginTop: "10px" 
+                  padding: "7px 0", 
+                  marginTop: "8px" 
                 }}>
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px", flex: 1 }}>
-                    <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--primary)", lineHeight: 1 }}>{k.siswa.length}</span>
-                    <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", fontWeight: "700" }}>Siswa</span>
+                  <div className="kelas-card-stat-item" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px", flex: 1 }}>
+                    <span className="kelas-card-stat-val" style={{ fontSize: "1rem", fontWeight: "800", color: "var(--primary)", lineHeight: 1 }}>{k.siswa.length}</span>
+                    <span className="kelas-card-stat-lbl" style={{ fontSize: "0.64rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.4px", fontWeight: "700" }}>Siswa</span>
                   </div>
-                  <div style={{ width: "1px", height: "24px", backgroundColor: "var(--border-color)" }} />
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px", flex: 1 }}>
-                    <span style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--text-primary)", lineHeight: 1 }}>{k.kolomNilai.length}</span>
-                    <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", fontWeight: "700" }}>Komponen</span>
+                  <div className="kelas-card-stat-divider" style={{ width: "1px", height: "22px", backgroundColor: "var(--border-color)" }} />
+                  <div className="kelas-card-stat-item" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px", flex: 1 }}>
+                    <span className="kelas-card-stat-val" style={{ fontSize: "1rem", fontWeight: "800", color: "var(--text-primary)", lineHeight: 1 }}>{k.kolomNilai.length}</span>
+                    <span className="kelas-card-stat-lbl" style={{ fontSize: "0.64rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.4px", fontWeight: "700" }}>Komponen</span>
                   </div>
+                  {basePhase === "akhir" && backupDateStr && (
+                    <span className="mobile-only-inline" style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "600", marginLeft: "auto" }}>
+                      💾 {backupDateStr}
+                    </span>
+                  )}
                 </div>
 
                 {/* Phase-aware Micro Readiness Chips */}
                 {clsReadiness && (
-                  <div className="kelas-card-readiness" style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "10px" }}>
+                  <div className="kelas-card-readiness" style={{ display: "flex", flexWrap: "wrap", gap: "5px", marginTop: "8px" }}>
                     <span
                       style={{
                         fontSize: "0.72rem",
@@ -2058,10 +2064,10 @@ export default function KelolaKelas() {
                         padding: "3px 8px",
                         borderRadius: "6px",
                         backgroundColor: clsReadiness.fillRate === 100 ? "rgba(16, 185, 129, 0.12)" : "rgba(59, 130, 246, 0.1)",
-                        color: clsReadiness.fillRate === 100 ? "#10b981" : "#3b82f6",
+                        color: clsReadiness.fillRate === 100 ? "#059669" : "#2563eb",
                       }}
                     >
-                      📝 Terisi {clsReadiness.fillRate}%
+                      📝 {clsReadiness.fillRate}%
                     </span>
 
                     {clsReadiness.belowKkmCount > 0 ? (
@@ -2070,16 +2076,17 @@ export default function KelolaKelas() {
                         onClick={(e) => e.stopPropagation()}
                         style={{
                           fontSize: "0.72rem",
-                          fontWeight: "700",
+                          fontWeight: "800",
                           padding: "3px 8px",
                           borderRadius: "6px",
                           backgroundColor: "rgba(239, 68, 68, 0.12)",
+                          border: "1px solid rgba(239, 68, 68, 0.32)",
                           color: "var(--danger)",
                           textDecoration: "none",
                         }}
-                        title="Lihat di Posko Remedial"
+                        title="Lihat & tindak lanjuti di Posko Remedial"
                       >
-                        ⚠️ {clsReadiness.belowKkmCount} &lt; KKM
+                        ⚠️ {clsReadiness.belowKkmCount} &lt; KKM ›
                       </Link>
                     ) : clsReadiness.gradedCount > 0 ? (
                       <span
@@ -2089,7 +2096,7 @@ export default function KelolaKelas() {
                           padding: "3px 8px",
                           borderRadius: "6px",
                           backgroundColor: "rgba(16, 185, 129, 0.12)",
-                          color: "#10b981",
+                          color: "#059669",
                         }}
                       >
                         ✅ Tuntas
@@ -2117,8 +2124,8 @@ export default function KelolaKelas() {
                         fontWeight: "700",
                         padding: "3px 8px",
                         borderRadius: "6px",
-                        backgroundColor: clsReadiness.isPublished ? "rgba(16, 185, 129, 0.12)" : "var(--bg-secondary)",
-                        color: clsReadiness.isPublished ? "#10b981" : "var(--text-muted)",
+                        backgroundColor: clsReadiness.isPublished ? "rgba(16, 185, 129, 0.1)" : "var(--bg-secondary)",
+                        color: clsReadiness.isPublished ? "#059669" : "var(--text-muted)",
                         border: "1px solid var(--border-color)",
                       }}
                     >
@@ -2127,12 +2134,13 @@ export default function KelolaKelas() {
 
                     {basePhase === "akhir" && (
                       <span
+                        className={backupDateStr ? "hide-on-mobile" : ""}
                         style={{
                           fontSize: "0.72rem",
-                          fontWeight: "600",
+                          fontWeight: "700",
                           padding: "3px 8px",
                           borderRadius: "6px",
-                          backgroundColor: backupDateStr ? "rgba(59, 130, 246, 0.08)" : "rgba(245, 158, 11, 0.1)",
+                          backgroundColor: backupDateStr ? "rgba(59, 130, 246, 0.08)" : "rgba(245, 158, 11, 0.12)",
                           color: backupDateStr ? "var(--text-secondary)" : "#d97706",
                         }}
                       >
@@ -2143,19 +2151,19 @@ export default function KelolaKelas() {
                 )}
               </div>
 
-              {/* Action buttons */}
+              {/* Action buttons (Primary > Soft-Secondary > Subtle-Tertiary) */}
               <div className="kelas-card-actions" style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "auto", position: "relative", zIndex: 1 }}>
                 <div style={{ display: "grid", gridTemplateColumns: basePhase === "akhir" ? "1fr 1fr 1fr" : "1fr 1fr", gap: "8px" }}>
                   <Link href={`/guru/kelas/${k.id}`} className="btn btn-primary kelas-card-action-btn" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center" }} title="Kelola Nilai">
                     <span>📊</span>
                     <span className="kelas-card-action-label" style={{ fontSize: "0.7rem" }}>Nilai</span>
                   </Link>
-                  <Link href={`/guru/kelas/${k.id}?action=quick-attendance`} className="btn kelas-card-action-btn" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", backgroundColor: "#10b981", color: "#ffffff", border: "none", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center" }} title="Presensi">
+                  <Link href={`/guru/kelas/${k.id}?action=quick-attendance`} className="btn kelas-card-action-btn" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", backgroundColor: "rgba(16, 185, 129, 0.12)", color: "#059669", border: "1px solid rgba(16, 185, 129, 0.3)", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center" }} title="Presensi">
                     <span>⚡</span>
                     <span className="kelas-card-action-label" style={{ fontSize: "0.7rem" }}>Presensi</span>
                   </Link>
                   {basePhase === "akhir" && (
-                    <Link href={`/guru/kelas/${k.id}?action=export`} className="btn btn-secondary kelas-card-action-btn" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center", borderColor: "rgba(139, 92, 246, 0.4)", color: "#8b5cf6" }} title="Cetak & Ekspor Nilai Kelas">
+                    <Link href={`/guru/kelas/${k.id}?action=export`} className="btn btn-secondary kelas-card-action-btn" style={{ justifyContent: "center", padding: "8px", fontSize: "0.8rem", fontWeight: "700", display: "flex", flexDirection: "column", gap: "2px", alignItems: "center", borderColor: "var(--border-color)", color: "var(--text-secondary)" }} title="Cetak & Ekspor Nilai Kelas">
                       <span>🖨️</span>
                       <span className="kelas-card-action-label" style={{ fontSize: "0.7rem" }}>Ekspor</span>
                     </Link>
