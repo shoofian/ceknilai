@@ -12,6 +12,7 @@ import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 import { useSemesterPhase } from "@/components/SemesterPhaseSelector";
 
 const QuickStudentCardModal = dynamic(() => import("@/components/QuickStudentCardModal"), { ssr: false });
+const AllClassesOverviewModal = dynamic(() => import("@/components/AllClassesOverviewModal"), { ssr: false });
 
 export default function KelolaKelas() {
   const { confirmAsync, alertAsync, promptAsync, showSuccess } = useConfirm();
@@ -51,6 +52,10 @@ export default function KelolaKelas() {
   const [studentSearchQuery, setStudentSearchQuery] = useState("");
   const [showAllSearchResults, setShowAllSearchResults] = useState(false);
   const [quickStudentTarget, setQuickStudentTarget] = useState(null);
+  const [overviewModalOpen, setOverviewModalOpen] = useState(false);
+  const [overviewClasses, setOverviewClasses] = useState(null);
+  const [overviewLoading, setOverviewLoading] = useState(false);
+  const [overviewError, setOverviewError] = useState("");
 
   // Dropdown Constants
   const TINGKATAN_OPTIONS = [...Array.from({ length: 12 }, (_, i) => i + 1), "Ekskul"];
@@ -141,12 +146,39 @@ export default function KelolaKelas() {
       if (response.ok) {
         const data = await response.json();
         setKelas(data);
+        setOverviewClasses(null);
       }
     } catch (err) {
       console.error("Gagal mengambil data kelas", err);
     } finally {
       setLoading(false);
     }
+  };
+
+  const fetchOverviewData = async (forceRefresh = false) => {
+    if (!forceRefresh && overviewClasses) return;
+    setOverviewLoading(true);
+    setOverviewError("");
+    try {
+      const response = await fetch("/api/kelas?archived=all");
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "Gagal memuat data statistik keseluruhan kelas.");
+      }
+      const data = await response.json();
+      setOverviewClasses(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error("Gagal memuat overview kelas:", err);
+      setOverviewError(err.message || "Terjadi kesalahan saat memuat statistik.");
+    } finally {
+      setOverviewLoading(false);
+    }
+  };
+
+  const handleOpenOverview = () => {
+    setToolbarMenuOpen(false);
+    setOverviewModalOpen(true);
+    fetchOverviewData(false);
   };
 
   const startBulkSync = async () => {
@@ -1149,8 +1181,28 @@ export default function KelolaKelas() {
               )}
             </div>
 
-            {/* Right Actions: Opsi Dropdown + Tambah Kelas */}
+            {/* Right Actions: Overview + Opsi Dropdown + Tambah Kelas */}
             <div style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={handleOpenOverview}
+                className="btn btn-secondary"
+                style={{
+                  padding: "7px 12px",
+                  fontSize: "0.84rem",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  borderColor: "rgba(16, 185, 129, 0.35)",
+                  color: "#10b981",
+                  fontWeight: "700",
+                }}
+                title="Lihat ringkasan insight dan statistik keseluruhan kelas"
+              >
+                <span>📊</span>
+                <span>Overview</span>
+              </button>
+
               <div style={{ position: "relative" }} onClick={(e) => e.stopPropagation()}>
                 <button
                   type="button"
@@ -2681,6 +2733,17 @@ export default function KelolaKelas() {
           initialNisn={quickStudentTarget.nisn}
           isLocked={isLocked}
           onClose={() => setQuickStudentTarget(null)}
+        />
+      )}
+
+      {overviewModalOpen && (
+        <AllClassesOverviewModal
+          isOpen={overviewModalOpen}
+          onClose={() => setOverviewModalOpen(false)}
+          classesData={overviewClasses}
+          loading={overviewLoading}
+          error={overviewError}
+          onRefresh={() => fetchOverviewData(true)}
         />
       )}
 
