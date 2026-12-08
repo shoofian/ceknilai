@@ -1427,10 +1427,10 @@ export default function KelolaKelas() {
                   fontWeight: "700",
                   opacity: isLocked ? 0.5 : 1,
                 }}
-                title="Wizard Tutup Semester & Siapkan Semester Baru"
+                title="Tutup & Arsipkan Semester / Siapkan Semester Baru"
               >
                 <span>{basePhase === "awal" ? "🌱" : "🎓"}</span>
-                <span>{basePhase === "awal" ? "Sem. Baru" : "Finalisasi"}</span>
+                <span>{basePhase === "awal" ? "Sem. Baru" : "Tutup Semester"}</span>
               </button>
 
               <div style={{ position: "relative" }} onClick={(e) => e.stopPropagation()}>
@@ -1610,7 +1610,7 @@ export default function KelolaKelas() {
                       }}
                     >
                       <span>🎓</span>
-                      <span>Finalisasi Akhir Semester</span>
+                      <span>Tutup &amp; Arsipkan Semester</span>
                     </button>
                     <button
                       type="button"
@@ -1754,6 +1754,7 @@ export default function KelolaKelas() {
           {!phaseBannerDismissed && readinessOverall && (() => {
             const unpublishedCount = Math.max(0, readinessOverall.totalClasses - readinessOverall.publishedClassesCount);
             const needSetupCount = Object.values(readinessByClassId).filter((r) => r.needsSetup).length;
+            const allReadyForClosure = unpublishedCount === 0 && readinessOverall.overallFillRate === 100;
             return (
               <div
                 className="glass-card no-hover-lift animate-fade-in phase-banner-card"
@@ -1806,7 +1807,9 @@ export default function KelolaKelas() {
                       {basePhase === "awal"
                         ? "Langkah Berikutnya • Persiapan Semester Baru"
                         : basePhase === "akhir"
-                          ? "Langkah Berikutnya • Finalisasi Akhir Semester"
+                          ? allReadyForClosure
+                            ? "Semester Siap Ditutup & Diarsipkan"
+                            : "Tuntaskan & Rilis Nilai Akhir Semester"
                           : "Pantauan Pembelajaran Berjalan"}
                     </div>
                     <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginTop: "3px", lineHeight: 1.4 }}>
@@ -1821,15 +1824,19 @@ export default function KelolaKelas() {
                             : "Semua NISN valid"}
                         </>
                       ) : basePhase === "akhir" ? (
-                        <>
-                          {readinessOverall.globalBelowKkmCount > 0
-                            ? `${readinessOverall.globalBelowKkmCount} siswa < KKM`
-                            : "Semua tuntas KKM"}
-                          {` • Nilai ${readinessOverall.overallFillRate}% • `}
-                          {unpublishedCount === 0
-                            ? "Semua publik"
-                            : `${unpublishedCount} belum publik`}
-                        </>
+                        allReadyForClosure ? (
+                          <>
+                            Semua kelas sudah publik &amp; nilai 100%
+                            {readinessOverall.globalBelowKkmCount > 0 ? ` (${readinessOverall.globalBelowKkmCount} siswa < KKM)` : ""}
+                            . Amankan arsip Excel &amp; siapkan semester baru.
+                          </>
+                        ) : (
+                          <>
+                            {unpublishedCount > 0 ? `${unpublishedCount} kelas belum publik` : "Semua publik"}
+                            {` • Nilai ${readinessOverall.overallFillRate}%`}
+                            {readinessOverall.globalBelowKkmCount > 0 ? ` • ${readinessOverall.globalBelowKkmCount} siswa < KKM` : ""}
+                          </>
+                        )
                       ) : (
                         <>
                           Nilai terisi {readinessOverall.overallFillRate}% • {readinessOverall.globalBelowKkmCount} siswa &lt; KKM • Kehadiran {readinessOverall.overallAttendanceRate ?? "-"}%
@@ -1870,7 +1877,7 @@ export default function KelolaKelas() {
                         className="btn btn-primary"
                         style={{ padding: "7px 12px", fontSize: "0.8rem", backgroundColor: "#8b5cf6", borderColor: "#8b5cf6", justifyContent: "center" }}
                       >
-                        🎓 Finalisasi
+                        🎓 Tutup Semester
                       </button>
                       <button
                         type="button"

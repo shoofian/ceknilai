@@ -63,6 +63,8 @@ export default function SemesterWizardModal({
   const [doPublish, setDoPublish] = useState(true);
   const [doDownloadBundle, setDoDownloadBundle] = useState(true);
   const [doArchive, setDoArchive] = useState(false);
+  const [continueToPrepare, setContinueToPrepare] = useState(false);
+  const [handoffNotice, setHandoffNotice] = useState("");
 
   // Prepare (New Semester) options
   const expectedTerm = useMemo(() => getExpectedAcademicTerm(), []);
@@ -145,27 +147,64 @@ export default function SemesterWizardModal({
     setSelectedIds(new Set());
   };
 
-  // Pre-flight stats for finalize mode
+  // Pre-flight & exception-based readiness analysis for finalize mode
   const finalizePreFlight = useMemo(() => {
     let incompleteCount = 0;
     let belowKkmTotal = 0;
     let unbackedCount = 0;
+    let unpublishedCount = 0;
+    let latestBackupMs = 0;
     selectedList.forEach((c) => {
       const r = readinessByClassId[c.id];
       if (!r || r.needsSetup || r.fillRate < 100) incompleteCount++;
       if (r?.belowKkmCount > 0) belowKkmTotal += r.belowKkmCount;
-      if (!r?.lastBackupAt) unbackedCount++;
+      if (!r?.isPublished) unpublishedCount++;
+      if (!r?.lastBackupAt) {
+        unbackedCount++;
+      } else {
+        const ms = new Date(r.lastBackupAt).getTime();
+        if (Number.isFinite(ms) && ms > latestBackupMs) latestBackupMs = ms;
+      }
     });
-    return { incompleteCount, belowKkmTotal, unbackedCount };
+    const latestBackupStr = latestBackupMs > 0
+      ? new Date(latestBackupMs).toLocaleDateString("id-ID", { day: "numeric", month: "short" })
+      : null;
+    return {
+      totalCount: selectedList.length,
+      incompleteCount,
+      belowKkmTotal,
+      unbackedCount,
+      unpublishedCount,
+      publishedCount: Math.max(0, selectedList.length - unpublishedCount),
+      latestBackupStr,
+    };
   }, [selectedList, readinessByClassId]);
+
+  const willPublishNow = doPublish && finalizePreFlight.unpublishedCount > 0;
+  const hasFinalizeAction = doBackup || willPublishNow || doDownloadBundle || doArchive;
+
+  const finalizeButtonLabel = useMemo(() => {
+    const n = selectedList.length;
+    if (n === 0) return "Pilih Minimal 1 Kelas";
+    if (!hasFinalizeAction) return "Pilih Minimal 1 Langkah";
+    if (doArchive && (doBackup || doDownloadBundle || willPublishNow)) {
+      return `🎓 Amankan & Arsipkan (${n} Kelas)`;
+    }
+    if (doArchive) return `📁 Arsipkan ${n} Kelas`;
+    if (willPublishNow && (doBackup || doDownloadBundle)) {
+      return `🌐 Rilis & Amankan (${n} Kelas)`;
+    }
+    if (willPublishNow) return `🌐 Rilis Nilai (${finalizePreFlight.unpublishedCount} Kelas)`;
+    return `🛡️ Amankan Dokumen (${n} Kelas)`;
+  }, [selectedList.length, hasFinalizeAction, doArchive, doBackup, doDownloadBundle, willPublishNow, finalizePreFlight.unpublishedCount]);
 
   const handleRunFinalize = async () => {
     if (selectedList.length === 0) {
       await alertAsync("Pilih minimal 1 kelas terlebih dahulu.");
       return;
     }
-    if (!doBackup && !doPublish && !doDownloadBundle && !doArchive) {
-      await alertAsync("Pilih minimal 1 aksi finalisasi yang akan dijalankan.");
+    if (!hasFinalizeAction) {
+      await alertAsync("Pilih minimal 1 langkah penutupan semester yang akan dijalankan.");
       return;
     }
 
@@ -176,7 +215,7 @@ export default function SemesterWizardModal({
 
     try {
       if (doBackup) {
-        setProgressMsg("Membuat backup snapshot kelas terpilih...");
+        setProgressMsg("Menyimpan snapshot cadangan kelas terpilih...");
         const res = await fetch("/api/kelas/batch", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -184,23 +223,28 @@ export default function SemesterWizardModal({
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Gagal mem-backup kelas.");
-        logs.push(`💾 Backup selesai: ${data.successCount} kelas`);
+        logs.push(`💾 Cadangan snapshot disimpan: ${data.successCount} kelas`);
       }
 
-      if (doPublish) {
-        setProgressMsg("Mempublikasikan Nilai Akhir ke portal siswa...");
-        const res = await fetch("/api/kelas/batch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "publish", kelasIds: ids }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Gagal mempublikasikan nilai.");
-        logs.push(`🌐 Nilai Akhir dipublikasikan: ${data.successCount} kelas`);
+      if (willPublishNow) {
+        const privatIds = selectedList
+          .filter((c) => !readinessByClassId[c.id]?.isPublished)
+          .map((c) => c.id);
+        if (privatIds.length > 0) {
+          setProgressMsg(`Merilis Nilai Akhir untuk ${privatIds.length} kelas privat...`);
+          const res = await fetch("/api/kelas/batch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "publish", kelasIds: privatIds }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Gagal merilis nilai.");
+          logs.push(`🌐 Nilai Akhir dirilis ke portal siswa: ${data.successCount} kelas`);
+        }
       }
 
       if (doDownloadBundle) {
-        setProgressMsg("Menyiapkan paket unduhan Excel akhir semester...");
+        setProgressMsg("Menyiapkan bundel Leger Excel (.xlsx)...");
         const resAll = await fetch("/api/kelas?archived=all");
         if (resAll.ok) {
           const allData = await resAll.json();
@@ -208,13 +252,13 @@ export default function SemesterWizardModal({
           const fullSelected = (allData || []).filter((k) => idSet.has(k.id));
           if (fullSelected.length > 0) {
             exportSemesterExcelBundle(fullSelected);
-            logs.push(`📦 Paket Excel diunduh (${fullSelected.length} kelas)`);
+            logs.push(`📦 Bundel Leger Excel diunduh (${fullSelected.length} kelas, 4 sheet)`);
           }
         }
       }
 
       if (doArchive) {
-        setProgressMsg("Mengarsipkan kelas terpilih...");
+        setProgressMsg("Memindahkan kelas terpilih ke Arsip...");
         const res = await fetch("/api/kelas/batch", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -222,19 +266,31 @@ export default function SemesterWizardModal({
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Gagal mengarsipkan kelas.");
-        logs.push(`📁 Kelas diarsipkan: ${data.successCount} kelas`);
+        logs.push(`📁 Dipindahkan ke Arsip (dapat dipulihkan kapan saja): ${data.successCount} kelas`);
       }
 
-      setResultSummary({
-        type: "finalize",
-        logs,
-        clonedIds: ids,
-      });
       if (onCompleted) await onCompleted();
-      showSuccess("Finalisasi semester selesai dijalankan!");
+
+      if (continueToPrepare) {
+        if (doArchive) {
+          await handleToggleIncludeArchived(true);
+        }
+        setSelectedIds(new Set(ids));
+        setMode("prepare");
+        setResultSummary(null);
+        setHandoffNotice(logs.join(" • "));
+        showSuccess("Penutupan semester selesai! Lanjutkan buat kelas semester baru.");
+      } else {
+        setResultSummary({
+          type: "finalize",
+          logs,
+          clonedIds: ids,
+        });
+        showSuccess("Tutup & arsip semester selesai dijalankan!");
+      }
     } catch (err) {
       console.error("Finalize wizard failed:", err);
-      await alertAsync(err.message || "Terjadi kesalahan saat memproses finalisasi.");
+      await alertAsync(err.message || "Terjadi kesalahan saat memproses penutupan semester.");
     } finally {
       setIsRunning(false);
       setProgressMsg("");
@@ -349,13 +405,13 @@ export default function SemesterWizardModal({
           }}
         >
           <div>
-            <h3 style={{ margin: 0, fontSize: "clamp(1rem, 3vw, 1.22rem)", fontWeight: 800 }}>
-              {mode === "finalize" ? "🧙‍♂️ Wizard Tutup Semester" : "🌱 Wizard Siapkan Semester Baru"}
+            <h3 style={{ margin: 0, fontSize: "clamp(1rem, 3vw, 1.2rem)", fontWeight: 800 }}>
+              {mode === "finalize" ? "🎓 Tutup & Arsipkan Semester" : "🌱 Siapkan Kelas Semester Baru"}
             </h3>
             <p style={{ margin: "3px 0 0 0", fontSize: "0.78rem", color: "var(--text-muted)" }}>
               {mode === "finalize"
-                ? "Backup, publikasikan nilai, unduh rekap Excel, dan arsipkan banyak kelas sekaligus."
-                : "Gandakan struktur komponen & daftar siswa dari kelas sebelumnya untuk semester baru secara massal."}
+                ? "Pastikan nilai siap, amankan bukti leger Excel & cadangan, lalu arsipkan kelas lama sebelum masuk semester baru."
+                : "Gandakan struktur komponen, bobot, & daftar siswa dari kelas sebelumnya agar tidak mengetik ulang dari nol."}
             </p>
           </div>
           <button
@@ -398,11 +454,12 @@ export default function SemesterWizardModal({
             onClick={() => {
               setMode("finalize");
               setResultSummary(null);
+              setHandoffNotice("");
             }}
             className={mode === "finalize" ? "btn btn-primary" : "btn btn-secondary"}
-            style={{ justifyContent: "center", fontSize: "0.82rem", fontWeight: 700, padding: "8px 12px" }}
+            style={{ justifyContent: "center", fontSize: "0.8rem", fontWeight: 700, padding: "8px 10px" }}
           >
-            🧙‍♂️ Tutup Semester (Finalisasi)
+            🎓 1. Tutup Semester Lama
           </button>
           <button
             type="button"
@@ -414,19 +471,35 @@ export default function SemesterWizardModal({
             className={mode === "prepare" ? "btn btn-primary" : "btn btn-secondary"}
             style={{
               justifyContent: "center",
-              fontSize: "0.82rem",
+              fontSize: "0.8rem",
               fontWeight: 700,
-              padding: "8px 12px",
+              padding: "8px 10px",
               backgroundColor: mode === "prepare" ? "#10b981" : undefined,
               borderColor: mode === "prepare" ? "#10b981" : undefined,
             }}
           >
-            🌱 Siapkan Semester Baru
+            🌱 2. Buka Semester Baru
           </button>
         </div>
 
         {/* Body */}
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
+          {handoffNotice && mode === "prepare" && !resultSummary && (
+            <div
+              className="animate-fade-in"
+              style={{
+                padding: "10px 14px",
+                borderRadius: "10px",
+                backgroundColor: "rgba(16, 185, 129, 0.1)",
+                border: "1px solid rgba(16, 185, 129, 0.3)",
+                fontSize: "0.8rem",
+                color: "#059669",
+                fontWeight: 600,
+              }}
+            >
+              ✅ Penutupan selesai ({handoffNotice}). Sekarang atur kelas untuk semester berikutnya di bawah ini:
+            </div>
+          )}
           {resultSummary ? (
             <div
               className="animate-fade-in"
@@ -581,74 +654,257 @@ export default function SemesterWizardModal({
 
               {/* Step 2: Mode Specific Config */}
               {mode === "finalize" ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                  {(finalizePreFlight.belowKkmTotal > 0 || finalizePreFlight.incompleteCount > 0) && selectedList.length > 0 && (
-                    <div
-                      style={{
-                        padding: "11px 14px",
-                        borderRadius: "10px",
-                        backgroundColor: "rgba(245, 158, 11, 0.08)",
-                        border: "1px solid rgba(245, 158, 11, 0.3)",
-                        fontSize: "0.8rem",
-                        color: "var(--text-secondary)",
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                        gap: "8px",
-                      }}
-                    >
-                      <div>
-                        <strong style={{ color: "#d97706" }}>⚠️ Pemeriksaan Kesiapan:</strong>{" "}
-                        {finalizePreFlight.incompleteCount > 0 && `${finalizePreFlight.incompleteCount} kelas belum terisi 100%`}
-                        {finalizePreFlight.incompleteCount > 0 && finalizePreFlight.belowKkmTotal > 0 && " • "}
-                        {finalizePreFlight.belowKkmTotal > 0 && `${finalizePreFlight.belowKkmTotal} siswa masih di bawah KKM`}
-                      </div>
-                      {finalizePreFlight.belowKkmTotal > 0 && (
-                        <Link href="/guru/remedial" onClick={onClose} style={{ fontSize: "0.75rem", fontWeight: 700, color: "#d97706", textDecoration: "underline" }}>
-                          Cek Posko Remedial →
-                        </Link>
-                      )}
+                <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                  {/* 2A. Status Kelayakan & Publikasi (State-Aware) */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <div style={{ fontWeight: 800, fontSize: "0.88rem" }}>
+                      2. Cek Kesiapan &amp; Visibilitas Nilai
                     </div>
-                  )}
 
-                  <div style={{ fontWeight: 800, fontSize: "0.9rem" }}>
-                    2. Pilih Langkah Finalisasi Otomatis
+                    {selectedList.length > 0 && (
+                      finalizePreFlight.unpublishedCount === 0 ? (
+                        <div
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: "10px",
+                            backgroundColor: "rgba(16, 185, 129, 0.08)",
+                            border: "1px solid rgba(16, 185, 129, 0.25)",
+                            fontSize: "0.8rem",
+                            color: "#059669",
+                            fontWeight: 600,
+                          }}
+                        >
+                          ✅ Semua kelas terpilih ({finalizePreFlight.totalCount}/{finalizePreFlight.totalCount}) sudah berstatus <strong>Publik</strong> — siswa sudah bisa melihat nilainya.
+                        </div>
+                      ) : (
+                        <label
+                          style={{
+                            display: "flex",
+                            gap: "10px",
+                            alignItems: "flex-start",
+                            padding: "10px 12px",
+                            borderRadius: "10px",
+                            backgroundColor: doPublish ? "rgba(59, 130, 246, 0.07)" : "var(--bg-secondary)",
+                            border: doPublish ? "1px solid rgba(59, 130, 246, 0.35)" : "1px solid var(--border-color)",
+                            cursor: isRunning ? "not-allowed" : "pointer",
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={doPublish}
+                            onChange={(e) => setDoPublish(e.target.checked)}
+                            disabled={isRunning}
+                            style={{ marginTop: "3px" }}
+                          />
+                          <div>
+                            <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                              🌐 Rilis Nilai Akhir untuk {finalizePreFlight.unpublishedCount} Kelas Privat
+                            </div>
+                            <div style={{ fontSize: "0.73rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                              {finalizePreFlight.publishedCount > 0
+                                ? `${finalizePreFlight.publishedCount} kelas lainnya sudah publik. Centang agar siswa di kelas privat juga dapat melihat nilainya.`
+                                : "Siswa di kelas terpilih akan langsung dapat melihat Nilai Akhir di portal cek nilai."}
+                            </div>
+                          </div>
+                        </label>
+                      )
+                    )}
+
+                    {(finalizePreFlight.belowKkmTotal > 0 || finalizePreFlight.incompleteCount > 0) && selectedList.length > 0 && (
+                      <div
+                        style={{
+                          padding: "10px 12px",
+                          borderRadius: "10px",
+                          backgroundColor: "rgba(245, 158, 11, 0.08)",
+                          border: "1px solid rgba(245, 158, 11, 0.3)",
+                          fontSize: "0.79rem",
+                          color: "var(--text-secondary)",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "8px",
+                        }}
+                      >
+                        <div>
+                          <strong style={{ color: "#d97706" }}>⚠️ Catatan Kesiapan:</strong>{" "}
+                          {finalizePreFlight.incompleteCount > 0 && `${finalizePreFlight.incompleteCount} kelas belum terisi 100%`}
+                          {finalizePreFlight.incompleteCount > 0 && finalizePreFlight.belowKkmTotal > 0 && " • "}
+                          {finalizePreFlight.belowKkmTotal > 0 && `${finalizePreFlight.belowKkmTotal} siswa masih < KKM`}
+                        </div>
+                        {finalizePreFlight.belowKkmTotal > 0 && (
+                          <Link href="/guru/remedial" onClick={onClose} style={{ fontSize: "0.75rem", fontWeight: 700, color: "#d97706", textDecoration: "underline" }}>
+                            Buka Posko Remedial →
+                          </Link>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "8px" }}>
-                    {[
-                      { checked: doBackup, set: setDoBackup, label: "💾 Backup Snapshot Semua Terpilih", desc: "Simpan cadangan aman di database sebelum finalisasi." },
-                      { checked: doPublish, set: setDoPublish, label: "🌐 Publikasikan Nilai Akhir", desc: "Siswa dapat melihat nilai akhir di portal cek nilai." },
-                      { checked: doDownloadBundle, set: setDoDownloadBundle, label: "📦 Unduh Paket Rekap Excel", desc: "Leger nilai, remedial, dan presensi dalam 1 file .xlsx." },
-                      { checked: doArchive, set: setDoArchive, label: "📁 Arsipkan Kelas Setelah Selesai", desc: "Pindahkan kelas terpilih ke Arsip agar daftar tetap bersih." },
-                    ].map((opt, idx) => (
+
+                  {/* 2B. Pengamanan Administrasi */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <div style={{ fontWeight: 800, fontSize: "0.88rem" }}>
+                      3. Amankan Bukti &amp; Cadangan Administrasi
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "8px" }}>
                       <label
-                        key={idx}
                         style={{
                           display: "flex",
                           gap: "10px",
                           alignItems: "flex-start",
                           padding: "10px 12px",
                           borderRadius: "10px",
-                          backgroundColor: opt.checked ? "rgba(59, 130, 246, 0.06)" : "var(--bg-secondary)",
-                          border: opt.checked ? "1px solid rgba(59, 130, 246, 0.35)" : "1px solid var(--border-color)",
+                          backgroundColor: doBackup ? "rgba(59, 130, 246, 0.06)" : "var(--bg-secondary)",
+                          border: doBackup ? "1px solid rgba(59, 130, 246, 0.35)" : "1px solid var(--border-color)",
                           cursor: isRunning ? "not-allowed" : "pointer",
                         }}
                       >
                         <input
                           type="checkbox"
-                          checked={opt.checked}
-                          onChange={(e) => opt.set(e.target.checked)}
+                          checked={doBackup}
+                          onChange={(e) => setDoBackup(e.target.checked)}
                           disabled={isRunning}
                           style={{ marginTop: "3px" }}
                         />
                         <div>
-                          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)" }}>{opt.label}</div>
-                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "2px" }}>{opt.desc}</div>
+                          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                            💾 Simpan Cadangan Data di Sistem
+                          </div>
+                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                            {finalizePreFlight.unbackedCount > 0
+                              ? `${finalizePreFlight.unbackedCount} kelas belum pernah dicadangkan.`
+                              : `Cadangan terbaru: ${finalizePreFlight.latestBackupStr || "Tersedia"}. Simpan ulang snapshot terbaru.`}
+                          </div>
                         </div>
                       </label>
-                    ))}
+
+                      <label
+                        style={{
+                          display: "flex",
+                          gap: "10px",
+                          alignItems: "flex-start",
+                          padding: "10px 12px",
+                          borderRadius: "10px",
+                          backgroundColor: doDownloadBundle ? "rgba(59, 130, 246, 0.06)" : "var(--bg-secondary)",
+                          border: doDownloadBundle ? "1px solid rgba(59, 130, 246, 0.35)" : "1px solid var(--border-color)",
+                          cursor: isRunning ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={doDownloadBundle}
+                          onChange={(e) => setDoDownloadBundle(e.target.checked)}
+                          disabled={isRunning}
+                          style={{ marginTop: "3px" }}
+                        />
+                        <div>
+                          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                            📦 Unduh Bundel Leger Excel (.xlsx)
+                          </div>
+                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                            1 file Excel berisi 4 sheet (Ringkasan, Nilai, Remedial, Presensi) untuk arsip/laporan.
+                          </div>
+                        </div>
+                      </label>
+                    </div>
                   </div>
+
+                  {/* 2C. Penutupan & Transisi */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <div style={{ fontWeight: 800, fontSize: "0.88rem" }}>
+                      4. Penutupan &amp; Transisi ke Semester Baru
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "8px" }}>
+                      <label
+                        style={{
+                          display: "flex",
+                          gap: "10px",
+                          alignItems: "flex-start",
+                          padding: "10px 12px",
+                          borderRadius: "10px",
+                          backgroundColor: doArchive ? "rgba(245, 158, 11, 0.08)" : "var(--bg-secondary)",
+                          border: doArchive ? "1px solid rgba(245, 158, 11, 0.4)" : "1px solid var(--border-color)",
+                          cursor: isRunning ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={doArchive}
+                          onChange={(e) => setDoArchive(e.target.checked)}
+                          disabled={isRunning}
+                          style={{ marginTop: "3px" }}
+                        />
+                        <div>
+                          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                            📁 Pindahkan ke Arsip Setelah Selesai
+                          </div>
+                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                            Daftar aktif bersih untuk semester baru. Data tetap utuh &amp; dapat dipulihkan kapan saja dari menu Arsip.
+                          </div>
+                        </div>
+                      </label>
+
+                      <label
+                        style={{
+                          display: "flex",
+                          gap: "10px",
+                          alignItems: "flex-start",
+                          padding: "10px 12px",
+                          borderRadius: "10px",
+                          backgroundColor: continueToPrepare ? "rgba(16, 185, 129, 0.08)" : "var(--bg-secondary)",
+                          border: continueToPrepare ? "1px solid rgba(16, 185, 129, 0.4)" : "1px solid var(--border-color)",
+                          cursor: isRunning ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={continueToPrepare}
+                          onChange={(e) => setContinueToPrepare(e.target.checked)}
+                          disabled={isRunning}
+                          style={{ marginTop: "3px" }}
+                        />
+                        <div>
+                          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                            🌱 Lanjut Duplikat ke Semester Baru
+                          </div>
+                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                            Otomatis membuka langkah pembuatan kelas semester berikutnya dari kelas terpilih setelah selesai.
+                          </div>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Pre-Execution Impact Summary */}
+                  {selectedList.length > 0 && (
+                    <div
+                      style={{
+                        padding: "10px 14px",
+                        borderRadius: "10px",
+                        backgroundColor: "var(--bg-secondary)",
+                        border: "1px dashed var(--border-color)",
+                        fontSize: "0.77rem",
+                        color: "var(--text-secondary)",
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      <strong style={{ color: "var(--text-primary)" }}>📋 Ringkasan Dampak ({selectedList.length} kelas):</strong>{" "}
+                      {[
+                        willPublishNow
+                          ? `Merilis nilai ${finalizePreFlight.unpublishedCount} kelas privat`
+                          : finalizePreFlight.unpublishedCount === 0
+                            ? "Visibilitas siswa tetap (semua sudah Publik)"
+                            : `${finalizePreFlight.unpublishedCount} kelas tetap Privat`,
+                        doBackup ? "simpan cadangan sistem" : null,
+                        doDownloadBundle ? "unduh 1 file Excel" : null,
+                        doArchive ? "arsipkan ke menu Arsip (bisa dipulihkan)" : "kelas tetap di daftar aktif",
+                        continueToPrepare ? "lanjut buat semester baru" : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" • ")}
+                      .
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -753,7 +1009,7 @@ export default function SemesterWizardModal({
               <button
                 type="button"
                 onClick={handleRunFinalize}
-                disabled={isRunning || selectedList.length === 0}
+                disabled={isRunning || selectedList.length === 0 || !hasFinalizeAction}
                 className="btn btn-primary"
                 style={{ fontWeight: 700 }}
               >
@@ -763,7 +1019,7 @@ export default function SemesterWizardModal({
                     <span>Memproses...</span>
                   </>
                 ) : (
-                  `🚀 Jalankan Finalisasi (${selectedList.length} Kelas)`
+                  finalizeButtonLabel
                 )}
               </button>
             ) : (
