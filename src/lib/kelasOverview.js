@@ -517,6 +517,8 @@ export function computeAllClassesOverview(allClasses = [], filters = {}) {
       icon: "🆔",
       title: "Identitas Siswa Perlu Dilengkapi",
       description: `Terdapat ${parts.join(" dan ")}. Melengkapi identitas mempermudah login portal cek nilai & sinkronisasi e-Rapor.`,
+      actionLabel: "Lengkapi di e-Rapor",
+      href: "/guru/erapor",
     });
   }
 
@@ -538,10 +540,13 @@ export function computeAllClassesOverview(allClasses = [], filters = {}) {
   if (olderClasses.length > 0) {
     insights.push({
       id: "older-term",
-      severity: "info",
+      severity: "warning",
       icon: "📦",
       title: `${olderClasses.length} Kelas dari Periode Lampau`,
       description: `Kelas seperti ${olderClasses[0].nama} (${olderClasses[0].tahunAjaran} ${olderClasses[0].semester}) dapat diarsipkan jika semester sudah selesai.`,
+      actionLabel: "Tutup / Arsipkan",
+      href: "/guru/arsip",
+      actionType: "open-wizard-finalize",
     });
   }
 
@@ -551,9 +556,16 @@ export function computeAllClassesOverview(allClasses = [], filters = {}) {
       severity: "info",
       icon: "🔒",
       title: "Semua Nilai Akhir Masih Mode Privat",
-      description: "Belum ada kelas yang mempublikasikan Nilai Akhir ke portal siswa. Publikasikan dari detail kelas bila sudah final.",
+      description: "Belum ada kelas yang mempublikasikan Nilai Akhir ke portal siswa. Publikasikan bila nilai akhir sudah siap.",
+      actionLabel: "Rilis Nilai Akhir",
+      actionType: "open-wizard-finalize",
     });
   }
+
+  const severityOrder = { danger: 0, warning: 1, info: 2, success: 3 };
+  insights.sort(
+    (a, b) => (severityOrder[a.severity] ?? 9) - (severityOrder[b.severity] ?? 9)
+  );
 
   return {
     filterOptions,

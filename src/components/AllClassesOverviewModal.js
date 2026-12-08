@@ -31,20 +31,32 @@ const SEVERITY_STYLES = {
   },
 };
 
-function StudentRankList({ title, subtitle, students, variant, maskName, onNavigate }) {
+function StudentRankList({ title, subtitle, students, variant, maskName, onNavigate, onSelectStudent }) {
   const isTop = variant === "top";
   const accentColor = isTop ? "#10b981" : "#ef4444";
   const accentBg = isTop ? "rgba(16, 185, 129, 0.1)" : "rgba(239, 68, 68, 0.1)";
   const accentBorder = isTop ? "rgba(16, 185, 129, 0.28)" : "rgba(239, 68, 68, 0.28)";
 
-  const getRankBadgeStyle = (idx) => {
+  const getBadgeProps = (s, idx) => {
     if (isTop) {
-      if (idx === 0) return { bg: "rgba(245, 158, 11, 0.18)", color: "#d97706", border: "rgba(245, 158, 11, 0.4)" };
-      if (idx === 1) return { bg: "rgba(148, 163, 184, 0.2)", color: "var(--text-primary)", border: "rgba(148, 163, 184, 0.4)" };
-      if (idx === 2) return { bg: "rgba(180, 83, 9, 0.16)", color: "#b45309", border: "rgba(180, 83, 9, 0.35)" };
-      return { bg: accentBg, color: accentColor, border: accentBorder };
+      let style = { bg: accentBg, color: accentColor, border: accentBorder };
+      if (idx === 0) style = { bg: "rgba(245, 158, 11, 0.18)", color: "#d97706", border: "rgba(245, 158, 11, 0.4)" };
+      else if (idx === 1) style = { bg: "rgba(148, 163, 184, 0.2)", color: "var(--text-primary)", border: "rgba(148, 163, 184, 0.4)" };
+      else if (idx === 2) style = { bg: "rgba(180, 83, 9, 0.16)", color: "#b45309", border: "rgba(180, 83, 9, 0.35)" };
+      return {
+        label: `#${idx + 1}`,
+        title: `Peringkat ${idx + 1}`,
+        style,
+      };
     }
-    return { bg: accentBg, color: accentColor, border: accentBorder };
+    const gap = s.belowKkm ? parseFloat((s.kkm - s.finalScore).toFixed(1)) : 0;
+    return {
+      label: s.belowKkm ? `-${gap}` : "⚠️",
+      title: s.belowKkm ? `${gap} poin di bawah KKM ${s.kkm}` : `Nilai terendah (${s.finalScore})`,
+      style: s.belowKkm
+        ? { bg: accentBg, color: accentColor, border: accentBorder }
+        : { bg: "rgba(245, 158, 11, 0.12)", color: "#d97706", border: "rgba(245, 158, 11, 0.35)" },
+    };
   };
 
   return (
@@ -81,32 +93,29 @@ function StudentRankList({ title, subtitle, students, variant, maskName, onNavig
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "7px" }}>
           {students.map((s, idx) => {
-            const rankStyle = getRankBadgeStyle(idx);
-            return (
-              <Link
-                key={`${variant}-${s.kelasId}-${s.nisn}-${idx}`}
-                href={`/guru/kelas/${s.kelasId}`}
-                onClick={onNavigate}
-                className="ov-student-row"
-              >
+            const badge = getBadgeProps(s, idx);
+            const rowInner = (
+              <>
                 <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: 1 }}>
                   <span
+                    title={badge.title}
                     style={{
-                      width: "26px",
+                      minWidth: isTop ? "28px" : "36px",
                       height: "26px",
+                      padding: "0 5px",
                       borderRadius: "8px",
                       display: "inline-flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      fontSize: "0.74rem",
+                      fontSize: "0.72rem",
                       fontWeight: 800,
-                      backgroundColor: rankStyle.bg,
-                      color: rankStyle.color,
-                      border: `1px solid ${rankStyle.border}`,
+                      backgroundColor: badge.style.bg,
+                      color: badge.style.color,
+                      border: `1px solid ${badge.style.border}`,
                       flexShrink: 0,
                     }}
                   >
-                    #{idx + 1}
+                    {badge.label}
                   </span>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div
@@ -169,8 +178,36 @@ function StudentRankList({ title, subtitle, students, variant, maskName, onNavig
                       {s.predikat} • KKM {s.kkm}
                     </div>
                   </div>
-                  <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>↗</span>
+                  <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }} title={onSelectStudent ? "Buka kartu nilai siswa" : "Buka kelas"}>
+                    ↗
+                  </span>
                 </div>
+              </>
+            );
+
+            if (onSelectStudent) {
+              return (
+                <button
+                  key={`${variant}-${s.kelasId}-${s.nisn}-${idx}`}
+                  type="button"
+                  onClick={() => onSelectStudent(s)}
+                  className="ov-student-row"
+                  style={{ width: "100%", textAlign: "left", cursor: "pointer" }}
+                  title="Klik untuk membuka kartu nilai & kehadiran siswa ini"
+                >
+                  {rowInner}
+                </button>
+              );
+            }
+
+            return (
+              <Link
+                key={`${variant}-${s.kelasId}-${s.nisn}-${idx}`}
+                href={`/guru/kelas/${s.kelasId}`}
+                onClick={onNavigate}
+                className="ov-student-row"
+              >
+                {rowInner}
               </Link>
             );
           })}
@@ -187,6 +224,8 @@ export default function AllClassesOverviewModal({
   loading,
   error,
   onRefresh,
+  onSelectStudent,
+  onOpenWizard,
 }) {
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -200,6 +239,7 @@ export default function AllClassesOverviewModal({
   const [filterSemester, setFilterSemester] = useState("Semua");
   const [filterMapel, setFilterMapel] = useState("Semua");
   const [sortBy, setSortBy] = useState("nama");
+  const [showAllInsights, setShowAllInsights] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -236,11 +276,27 @@ export default function AllClassesOverviewModal({
       list.sort((a, b) => a.fillRate - b.fillRate);
     } else if (sortBy === "att-desc") {
       list.sort((a, b) => (b.attendanceRate ?? -1) - (a.attendanceRate ?? -1));
+    } else if (sortBy === "att-asc") {
+      list.sort((a, b) => (a.attendanceRate ?? 999) - (b.attendanceRate ?? 999));
     } else {
       list.sort((a, b) => (a.nama || "").localeCompare(b.nama || ""));
     }
     return list;
   }, [classSummaries, sortBy]);
+
+  const showTahunFilter = filterOptions.tahunAjaran.length > 2;
+  const showSemesterFilter = filterOptions.semester.length > 2;
+  const showMapelFilter = filterOptions.mataPelajaran.length > 2;
+  const singleContextParts = [];
+  if (!showTahunFilter && filterOptions.tahunAjaran[1]) singleContextParts.push(filterOptions.tahunAjaran[1]);
+  if (!showSemesterFilter && filterOptions.semester[1]) singleContextParts.push(filterOptions.semester[1]);
+  if (!showMapelFilter && filterOptions.mataPelajaran[1]) singleContextParts.push(filterOptions.mataPelajaran[1]);
+  const hasAnyDropdown = showTahunFilter || showSemesterFilter || showMapelFilter;
+
+  const jumpToComparison = (targetSort) => {
+    setSortBy(targetSort);
+    setActiveTab("comparison");
+  };
 
   const hasActiveFilter =
     filterTahun !== "Semua" || filterSemester !== "Semua" || filterMapel !== "Semua";
@@ -340,8 +396,29 @@ export default function AllClassesOverviewModal({
           border: 1px solid var(--border-color);
           display: flex;
           flex-direction: column;
-          gap: 3px;
+          gap: 4px;
           min-width: 0;
+          text-align: left;
+          transition: border-color 0.15s ease, transform 0.15s ease;
+        }
+        .ov-kpi-card.is-clickable {
+          cursor: pointer;
+        }
+        .ov-kpi-card.is-clickable:hover {
+          border-color: var(--primary);
+          transform: translateY(-1px);
+        }
+        .ov-meta-strip {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px 14px;
+          padding: 8px 12px;
+          border-radius: 10px;
+          background-color: var(--bg-secondary);
+          border: 1px solid var(--border-color);
+          font-size: 0.75rem;
+          color: var(--text-secondary);
+          align-items: center;
         }
         .ov-two-col {
           display: grid;
@@ -416,12 +493,13 @@ export default function AllClassesOverviewModal({
             text-align: center;
           }
           .ov-filters {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
+            display: flex;
+            flex-wrap: wrap;
             width: 100%;
+            gap: 6px;
           }
           .ov-filters select {
-            width: 100% !important;
+            flex: 1 1 115px;
             max-width: none !important;
           }
           .ov-kpi-grid {
@@ -487,16 +565,17 @@ export default function AllClassesOverviewModal({
               className="btn btn-secondary"
               style={{
                 padding: "6px 10px",
-                fontSize: "0.78rem",
+                fontSize: "0.76rem",
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "5px",
                 opacity: loading ? 0.6 : 1,
+                whiteSpace: "nowrap",
               }}
               title="Muat ulang statistik terbaru dari server"
             >
               <span>🔄</span>
-              <span className="hide-on-mobile">{loading ? "Memuat..." : "Segarkan"}</span>
+              <span>{loading ? "Muat..." : "Segarkan"}</span>
             </button>
             <button
               type="button"
@@ -588,46 +667,68 @@ export default function AllClassesOverviewModal({
                 </div>
 
                 <div className="ov-filters">
-                  <select
-                    className="form-input"
-                    value={filterTahun}
-                    onChange={(e) => setFilterTahun(e.target.value)}
-                    aria-label="Filter Tahun Ajaran"
-                    style={{ padding: "6px 10px", fontSize: "0.78rem", width: "auto", minWidth: "105px" }}
-                  >
-                    {filterOptions.tahunAjaran.map((ta) => (
-                      <option key={ta} value={ta}>
-                        {ta === "Semua" ? "Semua TA" : ta}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="form-input"
-                    value={filterSemester}
-                    onChange={(e) => setFilterSemester(e.target.value)}
-                    aria-label="Filter Semester"
-                    style={{ padding: "6px 10px", fontSize: "0.78rem", width: "auto", minWidth: "105px" }}
-                  >
-                    {filterOptions.semester.map((sem) => (
-                      <option key={sem} value={sem}>
-                        {sem === "Semua" ? "Semua Smt" : sem}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="form-input"
-                    value={filterMapel}
-                    onChange={(e) => setFilterMapel(e.target.value)}
-                    aria-label="Filter Mata Pelajaran"
-                    style={{ padding: "6px 10px", fontSize: "0.78rem", width: "auto", maxWidth: "160px" }}
-                  >
-                    {filterOptions.mataPelajaran.map((mp) => (
-                      <option key={mp} value={mp}>
-                        {mp === "Semua" ? "Semua Mapel" : mp}
-                      </option>
-                    ))}
-                  </select>
-                  {hasActiveFilter && (
+                  {singleContextParts.length > 0 && (
+                    <span
+                      style={{
+                        fontSize: "0.74rem",
+                        fontWeight: 700,
+                        color: "var(--text-secondary)",
+                        padding: "5px 9px",
+                        borderRadius: "8px",
+                        backgroundColor: "var(--bg-primary)",
+                        border: "1px solid var(--border-color)",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      📚 {singleContextParts.join(" • ")}
+                    </span>
+                  )}
+                  {showTahunFilter && (
+                    <select
+                      className="form-input"
+                      value={filterTahun}
+                      onChange={(e) => setFilterTahun(e.target.value)}
+                      aria-label="Filter Tahun Ajaran"
+                      style={{ padding: "6px 10px", fontSize: "0.78rem", width: "auto", minWidth: "105px" }}
+                    >
+                      {filterOptions.tahunAjaran.map((ta) => (
+                        <option key={ta} value={ta}>
+                          {ta === "Semua" ? "Semua TA" : ta}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {showSemesterFilter && (
+                    <select
+                      className="form-input"
+                      value={filterSemester}
+                      onChange={(e) => setFilterSemester(e.target.value)}
+                      aria-label="Filter Semester"
+                      style={{ padding: "6px 10px", fontSize: "0.78rem", width: "auto", minWidth: "105px" }}
+                    >
+                      {filterOptions.semester.map((sem) => (
+                        <option key={sem} value={sem}>
+                          {sem === "Semua" ? "Semua Smt" : sem}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {showMapelFilter && (
+                    <select
+                      className="form-input"
+                      value={filterMapel}
+                      onChange={(e) => setFilterMapel(e.target.value)}
+                      aria-label="Filter Mata Pelajaran"
+                      style={{ padding: "6px 10px", fontSize: "0.78rem", width: "auto", maxWidth: "160px" }}
+                    >
+                      {filterOptions.mataPelajaran.map((mp) => (
+                        <option key={mp} value={mp}>
+                          {mp === "Semua" ? "Semua Mapel" : mp}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {hasAnyDropdown && hasActiveFilter && (
                     <button
                       type="button"
                       onClick={() => {
@@ -650,106 +751,215 @@ export default function AllClassesOverviewModal({
                 </div>
               ) : activeTab === "insight" ? (
                 <>
-                  {/* 8 Balanced KPI Stat Cards (4x2 PC, 2x4 Mobile) */}
+                  {/* Tier 1: 4 Primary Actionable KPI Cards */}
                   <div className="ov-kpi-grid">
-                    <div className="ov-kpi-card">
-                      <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Total Kelas</span>
-                      <span style={{ fontSize: "1.55rem", fontWeight: 900, color: "var(--primary)", lineHeight: 1.15 }}>
-                        {summary.totalClasses}
-                      </span>
-                      <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
-                        {summary.uniqueSubjectsCount} mapel • {summary.totalComponentsCount} komp.
-                      </span>
-                    </div>
-
-                    <div className="ov-kpi-card">
-                      <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Total Siswa</span>
-                      <span style={{ fontSize: "1.55rem", fontWeight: 900, color: "var(--text-primary)", lineHeight: 1.15 }}>
-                        {summary.totalStudentEntries}
-                      </span>
-                      <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
-                        {summary.uniqueStudentsCount} unik • ~{summary.avgStudentsPerClass}/kls
-                      </span>
-                    </div>
-
                     <div className="ov-kpi-card">
                       <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Rata-rata Nilai</span>
                       <span style={{ fontSize: "1.55rem", fontWeight: 900, color: summary.overallAverage !== null ? (summary.overallAverage >= 75 ? "#10b981" : "#f59e0b") : "var(--text-muted)", lineHeight: 1.15 }}>
                         {summary.overallAverage !== null ? summary.overallAverage : "-"}
                       </span>
                       <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
-                        Median: {summary.medianScore !== null ? summary.medianScore : "-"} ({summary.globalGradedStudents} siswa)
+                        Median {summary.medianScore !== null ? summary.medianScore : "-"} • {summary.lowestScore !== null ? `${summary.lowestScore}–${summary.highestScore}` : "Belum ada"}
                       </span>
                     </div>
 
-                    <div className="ov-kpi-card">
-                      <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Rentang Nilai</span>
-                      <span style={{ fontSize: "1.35rem", fontWeight: 900, color: "var(--text-primary)", lineHeight: 1.25 }}>
-                        {summary.lowestScore !== null ? `${summary.lowestScore} – ${summary.highestScore}` : "-"}
-                      </span>
-                      <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
-                        {summary.lowestScore !== null ? `Selisih ${(summary.highestScore - summary.lowestScore).toFixed(1)} poin` : "Belum ada nilai"}
-                      </span>
-                    </div>
-
-                    <div className="ov-kpi-card">
-                      <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Ketuntasan KKM</span>
+                    <button
+                      type="button"
+                      onClick={() => jumpToComparison("pass-asc")}
+                      className="ov-kpi-card is-clickable"
+                      title="Klik untuk membandingkan ketuntasan per kelas (terendah dulu)"
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                        <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Ketuntasan KKM</span>
+                        <span style={{ fontSize: "0.7rem", color: "var(--primary)", fontWeight: 700 }}>↗</span>
+                      </div>
                       <span style={{ fontSize: "1.55rem", fontWeight: 900, color: summary.overallPassRate !== null ? (summary.overallPassRate >= 80 ? "#10b981" : summary.overallPassRate >= 60 ? "#f59e0b" : "var(--danger)") : "var(--text-muted)", lineHeight: 1.15 }}>
                         {summary.overallPassRate !== null ? `${summary.overallPassRate}%` : "-"}
                       </span>
-                      <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
+                      <div style={{ width: "100%", height: "4px", borderRadius: "9999px", backgroundColor: "var(--bg-primary)", overflow: "hidden", marginTop: "2px" }}>
+                        <div style={{ width: `${summary.overallPassRate ?? 0}%`, height: "100%", backgroundColor: (summary.overallPassRate ?? 0) >= 80 ? "#10b981" : (summary.overallPassRate ?? 0) >= 60 ? "#f59e0b" : "var(--danger)" }} />
+                      </div>
+                      <span style={{ fontSize: "0.72rem", color: summary.globalBelowKkmCount > 0 ? "var(--danger)" : "var(--text-secondary)", fontWeight: summary.globalBelowKkmCount > 0 ? 700 : 500 }}>
                         {summary.globalPassCount} tuntas • {summary.globalBelowKkmCount} &lt; KKM
                       </span>
-                    </div>
+                    </button>
 
-                    <div className="ov-kpi-card">
-                      <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Kelengkapan Nilai</span>
-                      <span style={{ fontSize: "1.55rem", fontWeight: 900, color: "#3b82f6", lineHeight: 1.15 }}>
+                    <button
+                      type="button"
+                      onClick={() => jumpToComparison("fill-asc")}
+                      className="ov-kpi-card is-clickable"
+                      title="Klik untuk melihat kelas dengan pengisian nilai terendah"
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                        <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Kelengkapan Nilai</span>
+                        <span style={{ fontSize: "0.7rem", color: "var(--primary)", fontWeight: 700 }}>↗</span>
+                      </div>
+                      <span style={{ fontSize: "1.55rem", fontWeight: 900, color: summary.overallFillRate === 100 ? "#10b981" : "#3b82f6", lineHeight: 1.15 }}>
                         {summary.overallFillRate}%
                       </span>
+                      <div style={{ width: "100%", height: "4px", borderRadius: "9999px", backgroundColor: "var(--bg-primary)", overflow: "hidden", marginTop: "2px" }}>
+                        <div style={{ width: `${summary.overallFillRate}%`, height: "100%", backgroundColor: summary.overallFillRate === 100 ? "#10b981" : "#3b82f6" }} />
+                      </div>
                       <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
-                        {summary.globalCompleteStudents} lengkap 100%
+                        {summary.globalCompleteStudents} siswa lengkap 100%
                       </span>
-                    </div>
+                    </button>
 
-                    <div className="ov-kpi-card">
-                      <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Kehadiran Global</span>
-                      <span style={{ fontSize: "1.55rem", fontWeight: 900, color: summary.overallAttendanceRate !== null ? "#10b981" : "var(--text-muted)", lineHeight: 1.15 }}>
+                    <button
+                      type="button"
+                      onClick={() => jumpToComparison("att-asc")}
+                      className="ov-kpi-card is-clickable"
+                      title="Klik untuk melihat kelas dengan kehadiran terendah"
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                        <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Kehadiran Global</span>
+                        <span style={{ fontSize: "0.7rem", color: "var(--primary)", fontWeight: 700 }}>↗</span>
+                      </div>
+                      <span style={{ fontSize: "1.55rem", fontWeight: 900, color: summary.overallAttendanceRate !== null ? (summary.overallAttendanceRate >= 85 ? "#10b981" : "#f59e0b") : "var(--text-muted)", lineHeight: 1.15 }}>
                         {summary.overallAttendanceRate !== null ? `${summary.overallAttendanceRate}%` : "-"}
                       </span>
+                      <div style={{ width: "100%", height: "4px", borderRadius: "9999px", backgroundColor: "var(--bg-primary)", overflow: "hidden", marginTop: "2px" }}>
+                        <div style={{ width: `${summary.overallAttendanceRate ?? 0}%`, height: "100%", backgroundColor: (summary.overallAttendanceRate ?? 0) >= 85 ? "#10b981" : "#f59e0b" }} />
+                      </div>
                       <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
                         {summary.totalMeetingsCount} pertemuan • {summary.attCounts.A} Alpha
                       </span>
-                    </div>
-
-                    <div className="ov-kpi-card">
-                      <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Publikasi &amp; Bonus</span>
-                      <span style={{ fontSize: "1.55rem", fontWeight: 900, color: "#8b5cf6", lineHeight: 1.15 }}>
-                        {summary.publishedClassesCount}/{summary.totalClasses}
-                      </span>
-                      <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
-                        Kelas publik • {summary.totalBonusStars} ⭐ bonus
-                      </span>
-                    </div>
+                    </button>
                   </div>
 
-                  {/* Top 5 Highest & Bottom 5 Lowest Students */}
+                  {/* Tier 2: Compact Context Strip */}
+                  <div className="ov-meta-strip">
+                    <span>🏫 <strong>{summary.totalClasses}</strong> Kelas ({summary.uniqueSubjectsCount} mapel • {summary.totalComponentsCount} komp)</span>
+                    <span>👥 <strong>{summary.uniqueStudentsCount}</strong> Siswa (~{summary.avgStudentsPerClass}/kls)</span>
+                    <span>🌐 <strong>{summary.publishedClassesCount}/{summary.totalClasses}</strong> Publik</span>
+                    <span>⭐ <strong>{summary.totalBonusStars}</strong> Bintang Bonus</span>
+                  </div>
+
+                  {/* Inverted Pyramid: Prioritized Actionable Insights FIRST */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <h4 style={{ margin: 0, fontSize: "0.94rem", fontWeight: 800 }}>
+                        💡 Temuan &amp; Tindakan Prioritas
+                      </h4>
+                      <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+                        {insights.length} temuan (urut urgensi)
+                      </span>
+                    </div>
+
+                    {insights.length === 0 ? (
+                      <div style={{ padding: "14px", borderRadius: "10px", backgroundColor: "rgba(16, 185, 129, 0.08)", border: "1px solid rgba(16, 185, 129, 0.25)", fontSize: "0.84rem", color: "var(--text-primary)" }}>
+                        ✅ Semua kelas berjalan baik dan tidak ada peringatan khusus saat ini.
+                      </div>
+                    ) : (
+                      <>
+                        <div className="ov-insights-grid">
+                          {(showAllInsights ? insights : insights.slice(0, 4)).map((item) => {
+                            const st = SEVERITY_STYLES[item.severity] || SEVERITY_STYLES.info;
+                            return (
+                              <div
+                                key={item.id}
+                                style={{
+                                  padding: "12px 14px",
+                                  borderRadius: "10px",
+                                  backgroundColor: st.bg,
+                                  border: `1px solid ${st.border}`,
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  justifyContent: "space-between",
+                                  gap: "8px",
+                                }}
+                              >
+                                <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+                                  <span style={{ fontSize: "1.1rem", lineHeight: 1.25, flexShrink: 0 }}>{item.icon}</span>
+                                  <div style={{ minWidth: 0 }}>
+                                    <div style={{ fontSize: "0.84rem", fontWeight: 800, color: st.accent }}>
+                                      {item.title}
+                                    </div>
+                                    <div style={{ fontSize: "0.77rem", color: "var(--text-secondary)", lineHeight: 1.45, marginTop: "3px" }}>
+                                      {item.description}
+                                    </div>
+                                  </div>
+                                </div>
+                                {item.actionLabel && (
+                                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                                    {item.actionType === "open-wizard-finalize" && onOpenWizard ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => onOpenWizard("finalize")}
+                                        style={{
+                                          fontSize: "0.73rem",
+                                          fontWeight: 700,
+                                          color: st.accent,
+                                          padding: "4px 9px",
+                                          borderRadius: "6px",
+                                          backgroundColor: "var(--bg-primary)",
+                                          border: `1px solid ${st.border}`,
+                                          cursor: "pointer",
+                                        }}
+                                      >
+                                        {item.actionLabel} →
+                                      </button>
+                                    ) : item.href ? (
+                                      <Link
+                                        href={item.href}
+                                        onClick={onClose}
+                                        style={{
+                                          fontSize: "0.73rem",
+                                          fontWeight: 700,
+                                          color: st.accent,
+                                          textDecoration: "none",
+                                          padding: "4px 9px",
+                                          borderRadius: "6px",
+                                          backgroundColor: "var(--bg-primary)",
+                                          border: `1px solid ${st.border}`,
+                                        }}
+                                      >
+                                        {item.actionLabel} →
+                                      </Link>
+                                    ) : null}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {insights.length > 4 && (
+                          <div style={{ display: "flex", justifyContent: "center" }}>
+                            <button
+                              type="button"
+                              onClick={() => setShowAllInsights((prev) => !prev)}
+                              className="btn btn-secondary"
+                              style={{ padding: "5px 14px", fontSize: "0.76rem", fontWeight: 700 }}
+                            >
+                              {showAllInsights
+                                ? "Tampilkan 4 temuan teratas ▲"
+                                : `Lihat ${insights.length - 4} temuan lainnya ▾`}
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+
+                  {/* Top 5 Highest & Bottom 5 Support Students */}
                   <div className="ov-two-col">
                     <StudentRankList
                       title="🏆 5 Siswa Nilai Tertinggi"
-                      subtitle="Peraih nilai akhir tertinggi dari seluruh kelas terpilih"
+                      subtitle="Peraih nilai akhir tertinggi (klik untuk buka kartu siswa)"
                       students={top5Students}
                       variant="top"
                       maskName={maskName}
                       onNavigate={onClose}
+                      onSelectStudent={onSelectStudent}
                     />
                     <StudentRankList
-                      title="📌 5 Siswa Nilai Terendah"
-                      subtitle="Prioritas pendampingan / remedial dari seluruh kelas terpilih"
+                      title="📌 5 Siswa Prioritas Pendampingan"
+                      subtitle="Selisih di bawah KKM (klik untuk buka kartu siswa)"
                       students={bottom5Students}
                       variant="bottom"
                       maskName={maskName}
                       onNavigate={onClose}
+                      onSelectStudent={onSelectStudent}
                     />
                   </div>
 
@@ -818,98 +1028,49 @@ export default function AllClassesOverviewModal({
                           Belum ada data presensi pertemuan yang tercatat di kelas terpilih.
                         </div>
                       ) : (
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: "6px" }}>
-                          {[
-                            { key: "H", label: "Hadir", color: "#10b981" },
-                            { key: "I", label: "Izin", color: "#3b82f6" },
-                            { key: "S", label: "Sakit", color: "#f59e0b" },
-                            { key: "A", label: "Alpha", color: "#ef4444" },
-                            { key: "D", label: "Dispen", color: "#8b5cf6" },
-                          ].map((st) => {
-                            const count = summary.attCounts[st.key] || 0;
-                            const pct = totalAttCount > 0 ? Math.round((count / totalAttCount) * 100) : 0;
-                            return (
-                              <div key={st.key} style={{ padding: "8px 4px", borderRadius: "8px", backgroundColor: "var(--bg-primary)", border: "1px solid var(--border-color)", textAlign: "center" }}>
-                                <div style={{ fontSize: "0.68rem", fontWeight: 800, color: st.color }}>{st.label}</div>
-                                <div style={{ fontSize: "1.02rem", fontWeight: 900, color: "var(--text-primary)", marginTop: "2px" }}>{count}</div>
-                                <div style={{ fontSize: "0.64rem", color: "var(--text-muted)" }}>{pct}%</div>
-                              </div>
-                            );
-                          })}
-                        </div>
+                        <>
+                          <div style={{ display: "flex", height: "12px", borderRadius: "9999px", overflow: "hidden", backgroundColor: "var(--bg-tertiary)" }}>
+                            {[
+                              { key: "H", label: "Hadir", color: "#10b981" },
+                              { key: "I", label: "Izin", color: "#3b82f6" },
+                              { key: "S", label: "Sakit", color: "#f59e0b" },
+                              { key: "A", label: "Alpha", color: "#ef4444" },
+                              { key: "D", label: "Dispen", color: "#8b5cf6" },
+                            ].map((seg) => {
+                              const count = summary.attCounts[seg.key] || 0;
+                              const pct = (count / totalAttCount) * 100;
+                              if (pct <= 0) return null;
+                              return (
+                                <div
+                                  key={seg.key}
+                                  style={{ width: `${pct}%`, backgroundColor: seg.color }}
+                                  title={`${seg.label}: ${count} (${Math.round(pct)}%)`}
+                                />
+                              );
+                            })}
+                          </div>
+                          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: "6px" }}>
+                            {[
+                              { key: "H", label: "Hadir", color: "#10b981" },
+                              { key: "I", label: "Izin", color: "#3b82f6" },
+                              { key: "S", label: "Sakit", color: "#f59e0b" },
+                              { key: "A", label: "Alpha", color: "#ef4444" },
+                              { key: "D", label: "Dispen", color: "#8b5cf6" },
+                            ].map((st) => {
+                              const count = summary.attCounts[st.key] || 0;
+                              const pct = totalAttCount > 0 ? Math.round((count / totalAttCount) * 100) : 0;
+                              return (
+                                <div key={st.key} style={{ padding: "8px 4px", borderRadius: "8px", backgroundColor: "var(--bg-primary)", border: "1px solid var(--border-color)", textAlign: "center" }}>
+                                  <div style={{ fontSize: "0.68rem", fontWeight: 800, color: st.color }}>{st.label}</div>
+                                  <div style={{ fontSize: "1.02rem", fontWeight: 900, color: "var(--text-primary)", marginTop: "2px" }}>{count}</div>
+                                  <div style={{ fontSize: "0.64rem", color: "var(--text-muted)" }}>{pct}%</div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </>
                       )}
                     </div>
-                  </div>
-
-                  {/* Actionable Insights */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <h4 style={{ margin: 0, fontSize: "0.94rem", fontWeight: 800 }}>
-                        💡 Insight &amp; Rekomendasi Otomatis
-                      </h4>
-                      <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
-                        {insights.length} temuan utama
-                      </span>
-                    </div>
-
-                    {insights.length === 0 ? (
-                      <div style={{ padding: "14px", borderRadius: "10px", backgroundColor: "rgba(16, 185, 129, 0.08)", border: "1px solid rgba(16, 185, 129, 0.25)", fontSize: "0.84rem", color: "var(--text-primary)" }}>
-                        ✅ Semua kelas berjalan baik dan tidak ada peringatan khusus saat ini.
-                      </div>
-                    ) : (
-                      <div className="ov-insights-grid">
-                        {insights.map((item) => {
-                          const st = SEVERITY_STYLES[item.severity] || SEVERITY_STYLES.info;
-                          return (
-                            <div
-                              key={item.id}
-                              style={{
-                                padding: "12px 14px",
-                                borderRadius: "10px",
-                                backgroundColor: st.bg,
-                                border: `1px solid ${st.border}`,
-                                display: "flex",
-                                flexDirection: "column",
-                                justifyContent: "space-between",
-                                gap: "8px",
-                              }}
-                            >
-                              <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
-                                <span style={{ fontSize: "1.1rem", lineHeight: 1.25, flexShrink: 0 }}>{item.icon}</span>
-                                <div style={{ minWidth: 0 }}>
-                                  <div style={{ fontSize: "0.84rem", fontWeight: 800, color: st.accent }}>
-                                    {item.title}
-                                  </div>
-                                  <div style={{ fontSize: "0.77rem", color: "var(--text-secondary)", lineHeight: 1.45, marginTop: "3px" }}>
-                                    {item.description}
-                                  </div>
-                                </div>
-                              </div>
-                              {item.href && (
-                                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                                  <Link
-                                    href={item.href}
-                                    onClick={onClose}
-                                    style={{
-                                      fontSize: "0.73rem",
-                                      fontWeight: 700,
-                                      color: st.accent,
-                                      textDecoration: "none",
-                                      padding: "4px 9px",
-                                      borderRadius: "6px",
-                                      backgroundColor: "var(--bg-primary)",
-                                      border: `1px solid ${st.border}`,
-                                    }}
-                                  >
-                                    {item.actionLabel} →
-                                  </Link>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
                   </div>
 
                   {/* Subject Breakdown & Data Readiness */}
@@ -1008,6 +1169,7 @@ export default function AllClassesOverviewModal({
                         <option value="fill-asc">Kelengkapan Nilai Terendah</option>
                         <option value="students-desc">Siswa Terbanyak</option>
                         <option value="att-desc">Kehadiran Tertinggi</option>
+                        <option value="att-asc">Kehadiran Terendah</option>
                       </select>
                     </div>
                   </div>
@@ -1111,7 +1273,9 @@ export default function AllClassesOverviewModal({
 
                   {/* Mobile Card List (No horizontal scroll!) */}
                   <div className="ov-mobile-cards">
-                    {sortedClasses.map((c) => (
+                    {sortedClasses.map((c) => {
+                      const statusAccent = c.belowKkmCount > 0 ? "#f59e0b" : c.fillRate < 100 ? "#3b82f6" : "#10b981";
+                      return (
                       <div
                         key={c.id}
                         style={{
@@ -1119,6 +1283,7 @@ export default function AllClassesOverviewModal({
                           borderRadius: "12px",
                           backgroundColor: "var(--bg-secondary)",
                           border: "1px solid var(--border-color)",
+                          borderLeft: `4px solid ${statusAccent}`,
                           display: "flex",
                           flexDirection: "column",
                           gap: "10px",
@@ -1131,20 +1296,35 @@ export default function AllClassesOverviewModal({
                               {c.mataPelajaran} • {c.tahunAjaran} ({c.semester})
                             </div>
                           </div>
-                          <span
-                            style={{
-                              padding: "2px 7px",
-                              borderRadius: "6px",
-                              fontSize: "0.68rem",
-                              fontWeight: 700,
-                              backgroundColor: c.isPublished ? "rgba(16, 185, 129, 0.12)" : "var(--bg-primary)",
-                              color: c.isPublished ? "#10b981" : "var(--text-muted)",
-                              border: "1px solid var(--border-color)",
-                              flexShrink: 0,
-                            }}
-                          >
-                            {c.isPublished ? "Publik" : "Privat"}
-                          </span>
+                          <div style={{ display: "flex", gap: "4px", alignItems: "center", flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                            {c.belowKkmCount > 0 && (
+                              <span
+                                style={{
+                                  padding: "2px 7px",
+                                  borderRadius: "6px",
+                                  fontSize: "0.68rem",
+                                  fontWeight: 700,
+                                  backgroundColor: "rgba(239, 68, 68, 0.12)",
+                                  color: "var(--danger)",
+                                }}
+                              >
+                                ⚠️ {c.belowKkmCount} &lt; KKM
+                              </span>
+                            )}
+                            <span
+                              style={{
+                                padding: "2px 7px",
+                                borderRadius: "6px",
+                                fontSize: "0.68rem",
+                                fontWeight: 700,
+                                backgroundColor: c.isPublished ? "rgba(16, 185, 129, 0.12)" : "var(--bg-primary)",
+                                color: c.isPublished ? "#10b981" : "var(--text-muted)",
+                                border: "1px solid var(--border-color)",
+                              }}
+                            >
+                              {c.isPublished ? "Publik" : "Privat"}
+                            </span>
+                          </div>
                         </div>
 
                         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "6px" }}>
@@ -1192,7 +1372,8 @@ export default function AllClassesOverviewModal({
                           </Link>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}

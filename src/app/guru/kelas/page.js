@@ -3338,6 +3338,14 @@ export default function KelolaKelas() {
           loading={overviewLoading}
           error={overviewError}
           onRefresh={() => fetchOverviewData(true)}
+          onSelectStudent={(student) => {
+            setOverviewModalOpen(false);
+            setQuickStudentTarget({ kelasId: student.kelasId, nisn: student.nisn });
+          }}
+          onOpenWizard={(mode) => {
+            setOverviewModalOpen(false);
+            handleOpenWizard(mode);
+          }}
         />
       )}
 
