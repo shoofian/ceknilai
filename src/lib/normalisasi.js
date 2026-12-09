@@ -2,10 +2,10 @@ import { getBonusStarWeight, getStudentBonusFinalPoints } from "@/lib/bonusStars
 import { recalculateAllRemedialUpdates } from "@/lib/remedial";
 
 export const NORM_METHOD_LABELS = {
-  linear: "Geser Linear",
-  minmax: "Skala Min-Max",
-  scalemax: "Skala ke Max",
-  rescale: "Pemetaan Skala",
+  linear: "Tambah Poin Rata",
+  minmax: "Tarik Rentang (Min-Max)",
+  scalemax: "Patok Nilai Puncak",
+  rescale: "Konversi Skala 0–100",
 };
 
 const VALID_NORM_METHODS = new Set(["linear", "minmax", "scalemax", "rescale"]);
@@ -124,16 +124,16 @@ export function formatNormConfigSummary(config) {
 
   if (config.method === "linear") {
     const val = Number(config.linearPoin);
-    return `Geser Linear (${val >= 0 ? `+${val}` : val} poin)`;
+    return `Tambah Poin Rata (${val >= 0 ? `+${val}` : val} poin)`;
   }
   if (config.method === "minmax") {
-    return `Min-Max (${config.minTarget}–${config.maxTarget})`;
+    return `Tarik Rentang ${config.minTarget}–${config.maxTarget}`;
   }
   if (config.method === "scalemax") {
-    return `Skala ke Max (${config.maxOnlyTarget})`;
+    return `Patok Nilai Puncak (${config.maxOnlyTarget})`;
   }
   if (config.method === "rescale") {
-    return `Pemetaan Skala (${config.rescaleMin}–${config.rescaleMax})`;
+    return `Konversi Skala 0–100 → ${config.rescaleMin}–${config.rescaleMax}`;
   }
   return null;
 }

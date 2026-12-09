@@ -1,6 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
+
+const subscribeNoop = () => () => {};
+const getSupportsTextSecurity = () => {
+  if (typeof CSS !== "undefined" && typeof CSS.supports === "function") {
+    return CSS.supports("-webkit-text-security", "disc") || CSS.supports("text-security", "disc");
+  }
+  return true;
+};
+const getServerSupportsTextSecurity = () => true;
 
 export default function PinDigitInput({
   value = "",
@@ -11,6 +20,11 @@ export default function PinDigitInput({
   const [showDigits, setShowDigits] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(-1);
   const inputRefs = useRef([]);
+  const supportsTextSecurity = useSyncExternalStore(
+    subscribeNoop,
+    getSupportsTextSecurity,
+    getServerSupportsTextSecurity
+  );
 
   const digits = Array.from({ length: 6 }, (_, i) => value[i] || "");
 
@@ -73,46 +87,68 @@ export default function PinDigitInput({
         {digits.map((d, idx) => {
           const isFocused = focusedIndex === idx;
           const isFilled = d !== "";
+          const useOverlayMask = !showDigits && !supportsTextSecurity;
           return (
-            <input
-              key={idx}
-              ref={(el) => { inputRefs.current[idx] = el; }}
-              type="tel"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              disabled={disabled}
-              autoFocus={autoFocus && idx === 0}
-              value={d}
-              onChange={(e) => handleChange(idx, e)}
-              onKeyDown={(e) => handleKeyDown(idx, e)}
-              onPaste={handlePaste}
-              onFocus={(e) => {
-                setFocusedIndex(idx);
-                e.target.select();
-              }}
-              onBlur={() => setFocusedIndex(-1)}
-              aria-label={`Digit PIN ke-${idx + 1}`}
-              style={{
-                width: "100%",
-                height: "48px",
-                textAlign: "center",
-                fontSize: "1.25rem",
-                fontWeight: "800",
-                WebkitTextSecurity: showDigits ? "none" : "disc",
-                borderRadius: "12px",
-                border: isFocused
-                  ? "2px solid var(--primary, #3b82f6)"
-                  : isFilled
-                  ? "1.5px solid var(--primary, #3b82f6)"
-                  : "1.5px solid var(--border-color)",
-                backgroundColor: isFocused ? "var(--bg-primary)" : "var(--bg-secondary)",
-                color: "var(--text-primary)",
-                outline: "none",
-                boxShadow: isFocused ? "0 0 0 3px rgba(59, 130, 246, 0.18)" : "none",
-                transition: "all 0.15s ease"
-              }}
-            />
+            <div key={idx} style={{ position: "relative", width: "100%", height: "48px" }}>
+              <input
+                ref={(el) => { inputRefs.current[idx] = el; }}
+                type="tel"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                disabled={disabled}
+                autoFocus={autoFocus && idx === 0}
+                value={d}
+                onChange={(e) => handleChange(idx, e)}
+                onKeyDown={(e) => handleKeyDown(idx, e)}
+                onPaste={handlePaste}
+                onFocus={(e) => {
+                  setFocusedIndex(idx);
+                  e.target.select();
+                }}
+                onBlur={() => setFocusedIndex(-1)}
+                aria-label={`Digit PIN ke-${idx + 1}`}
+                style={{
+                  width: "100%",
+                  height: "48px",
+                  textAlign: "center",
+                  fontSize: "1.25rem",
+                  fontWeight: "800",
+                  WebkitTextSecurity: showDigits ? "none" : "disc",
+                  borderRadius: "12px",
+                  border: isFocused
+                    ? "2px solid var(--primary, #3b82f6)"
+                    : isFilled
+                    ? "1.5px solid var(--primary, #3b82f6)"
+                    : "1.5px solid var(--border-color)",
+                  backgroundColor: isFocused ? "var(--bg-primary)" : "var(--bg-secondary)",
+                  color: useOverlayMask ? "transparent" : "var(--text-primary)",
+                  caretColor: "var(--primary, #3b82f6)",
+                  outline: "none",
+                  boxShadow: isFocused ? "0 0 0 3px rgba(59, 130, 246, 0.18)" : "none",
+                  transition: "all 0.15s ease"
+                }}
+              />
+              {useOverlayMask && isFilled && (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    pointerEvents: "none",
+                    fontSize: "1.35rem",
+                    fontWeight: "800",
+                    color: "var(--text-primary)",
+                    lineHeight: 1,
+                  }}
+                >
+                  •
+                </span>
+              )}
+            </div>
           );
         })}
       </div>

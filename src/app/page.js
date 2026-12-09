@@ -31,6 +31,7 @@ function StudentPortalContent() {
   const [loginMode, setLoginMode] = useState("dob"); // 'dob' | 'pin'
   const [quickPin, setQuickPin] = useState("");
   const [forgotPinHint, setForgotPinHint] = useState(false);
+  const [autoOpenReset, setAutoOpenReset] = useState(false);
   const [rememberNisn, setRememberNisn] = useState(false);
   const [pinRequired, setPinRequired] = useState(false);
   const [hasPin, setHasPin] = useState(false);
@@ -61,6 +62,15 @@ function StudentPortalContent() {
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const [hideStudentPrivacy, setHideStudentPrivacy] = useState(false);
+
+  const maskStudentName = (fullName) => {
+    const clean = String(fullName || "").trim();
+    if (!clean) return "Siswa Disamarkan";
+    return clean
+      .split(/\s+/)
+      .map((part) => (part.length <= 1 ? "•" : `${part[0]}${"•".repeat(Math.min(5, part.length - 1))}`))
+      .join(" ");
+  };
 
   // Dynamic filter options derived from search results
   const tahunAjaranOptions = results ? ["Semua", ...Array.from(new Set(results.map(r => r.tahunAjaran).filter(Boolean))).sort()] : [];
@@ -274,6 +284,7 @@ function StudentPortalContent() {
 
       if (res.status === 400 && data.requiresBirthDate) {
         setLoginMode("dob");
+        setAutoOpenReset(false);
         setError(data.error || "Siswa ini belum mengaktifkan PIN. Silakan masuk dengan NISN + Tanggal Lahir.");
         return;
       }
@@ -293,6 +304,10 @@ function StudentPortalContent() {
         setPinRequired(true);
         setHasPin(true);
         setPinSecurityQuestion(data.securityQuestion || "Pertanyaan Keamanan");
+        if (autoOpenReset) {
+          setForgotPinMode(true);
+          setAutoOpenReset(false);
+        }
         setTimeout(() => {
           const el = document.getElementById("pin-gate");
           if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -301,6 +316,7 @@ function StudentPortalContent() {
       }
 
       const resolvedNisn = data.resolvedNisn || nisn.trim();
+      setAutoOpenReset(false);
       setPinRequired(false);
       setHasPin(!!data.hasPin);
       if (data.securityQuestion) setPinSecurityQuestion(data.securityQuestion);
@@ -584,7 +600,7 @@ function StudentPortalContent() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
                   <button
                     type="button"
-                    onClick={() => { setPinRequired(false); setPinError(""); setForgotPinMode(false); setPinInput(""); }}
+                    onClick={() => { setPinRequired(false); setPinError(""); setForgotPinMode(false); setAutoOpenReset(false); setPinInput(""); }}
                     style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "0.8rem", fontWeight: "700", cursor: "pointer", padding: "4px 0" }}
                   >
                     ← Ganti NISN / Metode
@@ -696,7 +712,7 @@ function StudentPortalContent() {
               }}>
                 <button
                   type="button"
-                  onClick={() => { setLoginMode("dob"); setError(""); }}
+                  onClick={() => { setLoginMode("dob"); setAutoOpenReset(false); setForgotPinHint(false); setError(""); }}
                   style={{
                     padding: "8px 10px",
                     borderRadius: "7px",
@@ -713,7 +729,7 @@ function StudentPortalContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setLoginMode("pin"); setError(""); setPinRequired(false); }}
+                  onClick={() => { setLoginMode("pin"); setAutoOpenReset(false); setForgotPinHint(false); setError(""); setPinRequired(false); }}
                   style={{
                     padding: "8px 10px",
                     borderRadius: "7px",
@@ -812,7 +828,7 @@ function StudentPortalContent() {
                     </div>
                     {forgotPinHint && (
                       <p style={{ marginTop: "8px", marginBottom: 0, padding: "8px 10px", borderRadius: "var(--radius-sm)", backgroundColor: "rgba(59, 130, 246, 0.08)", border: "1px solid rgba(59, 130, 246, 0.2)", color: "var(--primary)", fontSize: "0.75rem", lineHeight: 1.45 }}>
-                        💡 Untuk mereset PIN: masukkan <strong>NISN &amp; Tanggal Lahir</strong> Anda lalu tekan <strong>Cari Nilai Saya</strong>, setelah itu pilih <em>Lupa PIN</em> pada gerbang PIN.
+                        💡 Untuk mereset PIN: masukkan <strong>NISN &amp; Tanggal Lahir</strong> Anda lalu tekan <strong>Cari Nilai Saya</strong> — layar Reset PIN akan langsung terbuka otomatis.
                       </p>
                     )}
                   </div>
@@ -832,7 +848,7 @@ function StudentPortalContent() {
                       </p>
                       <button
                         type="button"
-                        onClick={() => { setLoginMode("dob"); setError(""); setForgotPinHint(true); }}
+                        onClick={() => { setLoginMode("dob"); setError(""); setForgotPinHint(true); setAutoOpenReset(true); }}
                         style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "0.72rem", fontWeight: "700", cursor: "pointer", padding: "4px 0", whiteSpace: "nowrap" }}
                       >
                         Lupa PIN?
@@ -943,29 +959,38 @@ function StudentPortalContent() {
           <div id="search-results" style={{ width: "100%", maxWidth: "900px" }} className="animate-fade-in">
             
             {/* Banner Notifikasi Push Web PWA */}
-            <PushNotificationManager nisn={nisn} studentName={results[0]?.siswa?.nama || ""} />
+            <PushNotificationManager
+              nisn={nisn}
+              studentName={hideStudentPrivacy ? maskStudentName(results[0]?.siswa?.nama) : (results[0]?.siswa?.nama || "")}
+            />
 
             {/* Header pencarian */}
-            <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "10px" }}>
-              <h3 style={{ fontSize: "1.5rem", fontWeight: "800", display: "flex", alignItems: "center", gap: "10px" }}>
-                <span>📊 Hasil Pencarian Nilai</span>
+            <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", flexWrap: "wrap", gap: "10px" }}>
+              <h3 style={{ fontSize: "clamp(1.15rem, 3vw, 1.45rem)", fontWeight: "800", display: "flex", alignItems: "center", gap: "8px", margin: 0 }}>
+                <span>
+                  {results.length === 1
+                    ? "📊 Rapor Nilai Siswa"
+                    : activeClassId !== null
+                    ? "📊 Detail Nilai Kelas"
+                    : "📊 Daftar Nilai Kelas"}
+                </span>
               </h3>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                 <button
                   type="button"
                   onClick={() => setHideStudentPrivacy((prev) => !prev)}
                   className="btn btn-secondary"
                   aria-pressed={hideStudentPrivacy}
-                  title={hideStudentPrivacy ? "Tampilkan kembali nilai & NISN di layar" : "Samarkan nilai & NISN jika berada di tempat umum"}
+                  title={hideStudentPrivacy ? "Tampilkan kembali nama, NISN, nilai & status di layar" : "Samarkan nama, NISN, nilai & status jika berada di tempat umum"}
                   style={{
-                    padding: "6px 11px",
-                    fontSize: "0.78rem",
+                    padding: "6px 10px",
+                    fontSize: "0.76rem",
                     fontWeight: "700",
                     borderColor: hideStudentPrivacy ? "var(--primary)" : "var(--border-color)",
                     color: hideStudentPrivacy ? "var(--primary)" : "var(--text-secondary)",
                   }}
                 >
-                  {hideStudentPrivacy ? "🙈 Nilai Disamarkan" : "👁️ Samarkan Layar"}
+                  {hideStudentPrivacy ? "🙈 Disamarkan" : "👁️ Samarkan"}
                 </button>
                 <button
                   type="button"
@@ -979,18 +1004,20 @@ function StudentPortalContent() {
                   }}
                   className="btn btn-secondary"
                   style={{
-                    padding: "6px 12px",
-                    fontSize: "0.78rem",
+                    padding: "6px 10px",
+                    fontSize: "0.76rem",
                     fontWeight: "700",
                     borderColor: hasPin ? "var(--success, #10b981)" : "var(--border-color)",
                     color: hasPin ? "var(--success, #10b981)" : "var(--text-primary)"
                   }}
                 >
-                  {hasPin ? "🔐 PIN Aktif (Atur)" : "🔓 Pasang PIN Pengaman"}
+                  {hasPin ? "🔐 PIN Aktif" : "🔓 Pasang PIN"}
                 </button>
-                <span className="badge badge-primary" style={{ fontSize: "0.9rem", padding: "6px 14px" }}>
-                  👤 {results[0].siswa.nama}
-                </span>
+                {activeClassId === null && (
+                  <span className="badge badge-primary" style={{ fontSize: "0.82rem", padding: "5px 12px" }}>
+                    👤 {hideStudentPrivacy ? maskStudentName(results[0].siswa.nama) : results[0].siswa.nama}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1003,7 +1030,7 @@ function StudentPortalContent() {
                     setError("");
                   }}
                   className="btn btn-secondary"
-                  style={{ padding: "6px 12px", fontSize: "0.78rem", fontWeight: "700" }}
+                  style={{ padding: "6px 10px", fontSize: "0.76rem", fontWeight: "700" }}
                 >
                   ↩ Ganti Siswa
                 </button>
@@ -1178,17 +1205,37 @@ function StudentPortalContent() {
                                   width: "42px",
                                   height: "42px",
                                   borderRadius: "50%",
-                                  backgroundColor: isTopPred ? "var(--success-glow)" : isMidPred ? "var(--warning-glow)" : "var(--danger-glow)",
-                                  border: `1.5px solid ${isTopPred ? "var(--success)" : isMidPred ? "var(--warning)" : "var(--danger)"}`,
+                                  backgroundColor: hideStudentPrivacy
+                                    ? "var(--bg-secondary)"
+                                    : isTopPred
+                                    ? "var(--success-glow)"
+                                    : isMidPred
+                                    ? "var(--warning-glow)"
+                                    : "var(--danger-glow)",
+                                  border: `1.5px solid ${
+                                    hideStudentPrivacy
+                                      ? "var(--border-color)"
+                                      : isTopPred
+                                      ? "var(--success)"
+                                      : isMidPred
+                                      ? "var(--warning)"
+                                      : "var(--danger)"
+                                  }`,
                                   display: "flex",
                                   alignItems: "center",
                                   justifyContent: "center",
                                   fontSize: "1.1rem",
                                   fontWeight: "800",
-                                  color: isTopPred ? "var(--success)" : isMidPred ? "var(--warning)" : "var(--danger)"
+                                  color: hideStudentPrivacy
+                                    ? "var(--text-muted)"
+                                    : isTopPred
+                                    ? "var(--success)"
+                                    : isMidPred
+                                    ? "var(--warning)"
+                                    : "var(--danger)"
                                 }}
                               >
-                                {res.predikat}
+                                {hideStudentPrivacy ? "•" : res.predikat}
                               </div>
                             )}
                           </div>
@@ -1197,7 +1244,7 @@ function StudentPortalContent() {
                             <div>
                               <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase" }}>Nilai Akhir</span>
                               {res.isNilaiAkhirGenerated ? (
-                                <p style={{ fontSize: "1.5rem", fontWeight: "800", color: "var(--primary)", margin: 0 }}>
+                                <p style={{ fontSize: "1.5rem", fontWeight: "800", color: hideStudentPrivacy ? "var(--text-muted)" : "var(--primary)", margin: 0 }}>
                                   {hideStudentPrivacy ? "••" : res.nilaiAkhir.toFixed(2)}
                                 </p>
                               ) : (
@@ -1206,19 +1253,46 @@ function StudentPortalContent() {
                             </div>
                             
                             {res.isNilaiAkhirGenerated ? (
-                              <span
-                                className={`badge ${res.statusKelulusan === "LULUS" ? "badge-success" : "badge-danger"}`}
-                                style={{ fontSize: "0.72rem", padding: "5px 10px", borderRadius: "6px" }}
-                              >
-                                {res.statusKelulusan}
-                              </span>
+                              hideStudentPrivacy ? (
+                                <span
+                                  className="badge"
+                                  style={{
+                                    fontSize: "0.72rem",
+                                    padding: "5px 10px",
+                                    borderRadius: "6px",
+                                    backgroundColor: "var(--bg-tertiary)",
+                                    color: "var(--text-muted)",
+                                    border: "1px solid var(--border-color)",
+                                  }}
+                                >
+                                  TERSEMBUNYI
+                                </span>
+                              ) : (
+                                <span
+                                  className={`badge ${res.statusKelulusan === "LULUS" ? "badge-success" : "badge-danger"}`}
+                                  style={{ fontSize: "0.72rem", padding: "5px 10px", borderRadius: "6px" }}
+                                >
+                                  {res.statusKelulusan}
+                                </span>
+                              )
                             ) : null}
                           </div>
 
                           {/* Progress (hanya ditampilkan jika nilai akhir sudah dipublikasi) */}
                           {res.isNilaiAkhirGenerated && (
                             <div style={{ width: "100%", height: "6px", backgroundColor: "var(--bg-tertiary)", borderRadius: "99px", overflow: "hidden", marginTop: "4px" }}>
-                              <div style={{ width: `${Math.min(res.nilaiAkhir, 100)}%`, height: "100%", backgroundColor: res.nilaiAkhir >= res.kkm ? "var(--success)" : "var(--danger)", borderRadius: "99px" }}></div>
+                              <div
+                                style={{
+                                  width: hideStudentPrivacy ? "100%" : `${Math.min(res.nilaiAkhir, 100)}%`,
+                                  height: "100%",
+                                  backgroundColor: hideStudentPrivacy
+                                    ? "var(--border-color)"
+                                    : res.nilaiAkhir >= res.kkm
+                                    ? "var(--success)"
+                                    : "var(--danger)",
+                                  borderRadius: "99px",
+                                }}
+                              ></div>
                             </div>
                           )}
 
@@ -1337,88 +1411,53 @@ function StudentPortalContent() {
 
                   return (
                     <Fragment key={res.kelasId}>
-                      {/* Top Navigation & Action Row */}
-                      <div
-                        className="no-print animate-fade-in"
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          flexWrap: "wrap",
-                          gap: "10px",
-                          marginBottom: "14px",
-                        }}
-                      >
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", flex: "1 1 240px" }}>
-                          {results.length > 1 && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => { setActiveClassId(null); setSimulationScores({}); setIsSimulatorOpen(false); }}
-                                className="btn btn-secondary"
-                                style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "8px 12px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)" }}
-                              >
-                                ⬅️ Daftar Kelas
-                              </button>
-                              <select
-                                aria-label="Pindah cepat kelas atau mata pelajaran"
-                                value={activeClassId || ""}
-                                onChange={(e) => {
-                                  setActiveClassId(e.target.value);
-                                  setSimulationScores({});
-                                  setIsSimulatorOpen(false);
-                                }}
-                                className="form-input"
-                                style={{
-                                  width: "auto",
-                                  minWidth: "160px",
-                                  maxWidth: "240px",
-                                  padding: "7px 10px",
-                                  fontSize: "0.82rem",
-                                  fontWeight: "700",
-                                  borderRadius: "var(--radius-sm)",
-                                }}
-                              >
-                                {results.map((item) => (
-                                  <option key={item.kelasId} value={item.kelasId}>
-                                    {item.mataPelajaran || "Mapel"} — {item.namaKelas}
-                                  </option>
-                                ))}
-                              </select>
-                            </>
-                          )}
-                        </div>
-
-                        <div className="portal-detail-actions" style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                          {showSimBtn && (
-                            <button
-                              type="button"
-                              onClick={() => setIsSimulatorOpen(true)}
-                              className="compact-action-btn"
-                              style={{ border: "1px solid rgba(59,130,246,0.3)", background: "rgba(59,130,246,0.08)", color: "var(--primary)" }}
-                            >
-                              ✨ Simulasi
-                            </button>
-                          )}
+                      {/* Class Switcher Bar (hanya tampil jika siswa punya > 1 kelas) */}
+                      {results.length > 1 && (
+                        <div
+                          className="no-print animate-fade-in"
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "8px",
+                            flexWrap: "wrap",
+                            marginBottom: "12px",
+                          }}
+                        >
                           <button
                             type="button"
-                            onClick={() => handleDownloadImage(res.kelasId)}
-                            disabled={isGenerating}
-                            className="compact-action-btn"
-                            style={{ border: "1px solid rgba(16,185,129,0.3)", background: "rgba(16,185,129,0.08)", color: "#059669", cursor: isGenerating ? "wait" : "pointer", opacity: isGenerating ? 0.6 : 1 }}
+                            onClick={() => { setActiveClassId(null); setSimulationScores({}); setIsSimulatorOpen(false); }}
+                            className="btn btn-secondary"
+                            style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "7px 12px", fontSize: "0.8rem", borderRadius: "var(--radius-sm)" }}
                           >
-                            {isGenerating ? "⏳ Menyiapkan..." : "📸 Bagikan"}
+                            ⬅️ Daftar Kelas
                           </button>
-                          <button
-                            type="button"
-                            onClick={handlePrintKHS}
-                            className="compact-action-btn"
-                            style={{ border: "1px solid rgba(245,158,11,0.3)", background: "rgba(245,158,11,0.08)", color: "#d97706" }}
+                          <select
+                            aria-label="Pindah cepat kelas atau mata pelajaran"
+                            value={activeClassId || ""}
+                            onChange={(e) => {
+                              setActiveClassId(e.target.value);
+                              setSimulationScores({});
+                              setIsSimulatorOpen(false);
+                            }}
+                            className="form-input"
+                            style={{
+                              width: "auto",
+                              flex: "1 1 180px",
+                              maxWidth: "300px",
+                              padding: "7px 10px",
+                              fontSize: "0.82rem",
+                              fontWeight: "700",
+                              borderRadius: "var(--radius-sm)",
+                            }}
                           >
-                            🖨️ Cetak KHS
-                          </button>
+                            {results.map((item) => (
+                              <option key={item.kelasId} value={item.kelasId}>
+                                {item.mataPelajaran || "Mapel"} — {item.namaKelas}
+                              </option>
+                            ))}
+                          </select>
                         </div>
-                      </div>
+                      )}
 
                       <div id={`rapor-card-${res.kelasId}`} className="glass-card animate-fade-in" style={{ borderTop: "4px solid var(--primary)", position: "relative" }}>
                         <div className="no-print">
@@ -1458,7 +1497,7 @@ function StudentPortalContent() {
                               border: "1px solid var(--border-color)",
                             }}>
                               <span style={{ fontSize: "0.9rem", fontWeight: "800", color: "var(--text-primary)" }}>
-                                {res.siswa.nama}
+                                {hideStudentPrivacy ? maskStudentName(res.siswa.nama) : res.siswa.nama}
                               </span>
                               <span style={{ fontSize: "0.76rem", fontFamily: "monospace", color: "var(--text-secondary)", fontWeight: "600" }}>
                                 NISN: {hideStudentPrivacy && String(res.siswa.nisn || "").length > 4 ? `${"•".repeat(Math.max(4, String(res.siswa.nisn).length - 4))}${String(res.siswa.nisn).slice(-4)}` : res.siswa.nisn}
@@ -1476,7 +1515,7 @@ function StudentPortalContent() {
                             display: "grid",
                             gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
                             gap: "10px",
-                            marginBottom: "20px",
+                            marginBottom: "14px",
                           }}>
                             {/* Tile 1: Nilai Akhir / Status Rilis */}
                             <div style={{
@@ -1495,7 +1534,7 @@ function StudentPortalContent() {
                               {res.isNilaiAkhirGenerated ? (
                                 <>
                                   <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
-                                    <span style={{ fontSize: "2rem", fontWeight: "800", color: "var(--text-primary)", lineHeight: 1 }}>
+                                    <span style={{ fontSize: "2rem", fontWeight: "800", color: hideStudentPrivacy ? "var(--text-muted)" : "var(--text-primary)", lineHeight: 1 }}>
                                       {hideStudentPrivacy ? "••" : res.nilaiAkhir}
                                     </span>
                                     <span style={{
@@ -1503,18 +1542,32 @@ function StudentPortalContent() {
                                       fontWeight: "700",
                                       padding: "2px 8px",
                                       borderRadius: "999px",
-                                      backgroundColor: isFinalTuntas ? "rgba(16, 185, 129, 0.12)" : "rgba(239, 68, 68, 0.12)",
-                                      color: isFinalTuntas ? "#059669" : "#dc2626",
-                                      border: `1px solid ${isFinalTuntas ? "rgba(16, 185, 129, 0.3)" : "rgba(239, 68, 68, 0.3)"}`,
+                                      backgroundColor: hideStudentPrivacy
+                                        ? "var(--bg-tertiary)"
+                                        : isFinalTuntas
+                                        ? "rgba(16, 185, 129, 0.12)"
+                                        : "rgba(239, 68, 68, 0.12)",
+                                      color: hideStudentPrivacy
+                                        ? "var(--text-muted)"
+                                        : isFinalTuntas
+                                        ? "#059669"
+                                        : "#dc2626",
+                                      border: `1px solid ${
+                                        hideStudentPrivacy
+                                          ? "var(--border-color)"
+                                          : isFinalTuntas
+                                          ? "rgba(16, 185, 129, 0.3)"
+                                          : "rgba(239, 68, 68, 0.3)"
+                                      }`,
                                     }}>
-                                      {isFinalTuntas ? "Tuntas KKM" : "Di Bawah KKM"}
+                                      {hideStudentPrivacy ? "Disamarkan" : isFinalTuntas ? "Tuntas KKM" : "Di Bawah KKM"}
                                     </span>
                                   </div>
                                   <div style={{ width: "100%", height: "5px", backgroundColor: "var(--border-color)", borderRadius: "99px", overflow: "hidden", marginTop: "2px" }}>
                                     <div style={{
-                                      width: `${Math.min(Number(res.nilaiAkhir) || 0, 100)}%`,
+                                      width: hideStudentPrivacy ? "100%" : `${Math.min(Number(res.nilaiAkhir) || 0, 100)}%`,
                                       height: "100%",
-                                      backgroundColor: isFinalTuntas ? "var(--success)" : "var(--danger)",
+                                      backgroundColor: hideStudentPrivacy ? "var(--border-color)" : isFinalTuntas ? "var(--success)" : "var(--danger)",
                                       borderRadius: "99px",
                                     }} />
                                   </div>
@@ -1557,11 +1610,11 @@ function StudentPortalContent() {
                                     borderRadius: "10px",
                                     fontSize: "1.4rem",
                                     fontWeight: "800",
-                                    backgroundColor: predStyle.bg,
-                                    color: predStyle.color,
-                                    border: `1.5px solid ${predStyle.border}`,
+                                    backgroundColor: hideStudentPrivacy ? "var(--bg-tertiary)" : predStyle.bg,
+                                    color: hideStudentPrivacy ? "var(--text-muted)" : predStyle.color,
+                                    border: `1.5px solid ${hideStudentPrivacy ? "var(--border-color)" : predStyle.border}`,
                                   }}>
-                                    {res.predikat}
+                                    {hideStudentPrivacy ? "•" : res.predikat}
                                   </span>
                                   <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.35 }}>
                                     Batas KKM kelas: <strong>{res.kkm}</strong>
@@ -1606,12 +1659,12 @@ function StudentPortalContent() {
                                     Rincian →
                                   </span>
                                 </div>
-                                <div style={{ fontSize: "1.65rem", fontWeight: "800", color: "var(--success)", lineHeight: 1.1 }}>
-                                  {res.rekapPresensi.persentase}%
+                                <div style={{ fontSize: "1.65rem", fontWeight: "800", color: hideStudentPrivacy ? "var(--text-muted)" : "var(--success)", lineHeight: 1.1 }}>
+                                  {hideStudentPrivacy ? "••%" : `${res.rekapPresensi.persentase}%`}
                                 </div>
                                 <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                                  <span>Hadir {res.rekapPresensi.summary.H}/{res.rekapPresensi.totalPertemuan}</span>
-                                  {(res.rekapPresensi.summary.I > 0 || res.rekapPresensi.summary.S > 0 || res.rekapPresensi.summary.D > 0 || res.rekapPresensi.summary.A > 0) && (
+                                  <span>{hideStudentPrivacy ? "Rincian disamarkan" : `Hadir ${res.rekapPresensi.summary.H}/${res.rekapPresensi.totalPertemuan}`}</span>
+                                  {!hideStudentPrivacy && (res.rekapPresensi.summary.I > 0 || res.rekapPresensi.summary.S > 0 || res.rekapPresensi.summary.D > 0 || res.rekapPresensi.summary.A > 0) && (
                                     <span style={{ color: "var(--text-muted)" }}>
                                       • {[
                                         res.rekapPresensi.summary.I > 0 ? `I:${res.rekapPresensi.summary.I}` : null,
@@ -1644,13 +1697,17 @@ function StudentPortalContent() {
                                   <span style={{ fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-muted)" }}>
                                     Keaktifan Kelas
                                   </span>
-                                  <div style={{ fontSize: "1.55rem", fontWeight: "800", color: res.bonusStars > 0 ? "#d97706" : "var(--text-muted)", lineHeight: 1.1 }}>
-                                    {res.bonusStars > 0
+                                  <div style={{ fontSize: "1.55rem", fontWeight: "800", color: hideStudentPrivacy ? "var(--text-muted)" : (res.bonusStars > 0 ? "#d97706" : "var(--text-muted)"), lineHeight: 1.1 }}>
+                                    {hideStudentPrivacy
+                                      ? "•• ⭐"
+                                      : res.bonusStars > 0
                                       ? (addToFinal ? `+${bonusPoints} Poin` : `${res.bonusStars} ⭐`)
                                       : "0 ⭐"}
                                   </div>
                                   <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-                                    {res.bonusStars > 0
+                                    {hideStudentPrivacy
+                                      ? "Poin keaktifan disamarkan"
+                                      : res.bonusStars > 0
                                       ? `${res.bonusStars} ⭐ (1⭐ = +${starWeight}) • ${addToFinal ? "Masuk Nilai Akhir" : "Apresiasi"}`
                                       : "Belum ada poin keaktifan"}
                                   </span>
@@ -1659,16 +1716,60 @@ function StudentPortalContent() {
                             })()}
                           </div>
 
+                          {/* Strip Aksi Sekunder (diletakkan setelah ringkasan agar skor tetap prioritas utama di atas lipatan) */}
+                          <div className="portal-detail-actions" style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "flex-end",
+                            gap: "8px",
+                            flexWrap: "wrap",
+                            paddingBottom: "16px",
+                            marginBottom: "16px",
+                            borderBottom: "1px dashed var(--border-color)",
+                          }}>
+                            {showSimBtn && (
+                              <button
+                                type="button"
+                                onClick={() => setIsSimulatorOpen(true)}
+                                className="compact-action-btn"
+                                style={{ border: "1px solid rgba(59,130,246,0.3)", background: "rgba(59,130,246,0.08)", color: "var(--primary)" }}
+                              >
+                                ✨ Simulasi
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadImage(res.kelasId)}
+                              disabled={isGenerating}
+                              className="compact-action-btn"
+                              style={{ border: "1px solid rgba(16,185,129,0.3)", background: "rgba(16,185,129,0.08)", color: "#059669", cursor: isGenerating ? "wait" : "pointer", opacity: isGenerating ? 0.6 : 1 }}
+                            >
+                              {isGenerating ? "⏳ Menyiapkan..." : "📸 Bagikan"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handlePrintKHS}
+                              className="compact-action-btn"
+                              style={{ border: "1px solid rgba(245,158,11,0.3)", background: "rgba(245,158,11,0.08)", color: "#d97706" }}
+                            >
+                              🖨️ Cetak KHS
+                            </button>
+                          </div>
+
                           {/* ZONA 3: Detailed Grades Table */}
                           {(() => {
                             let tuntasComp = 0;
                             let belowKkmComp = 0;
+                            let missingComp = 0;
                             let emptyComp = 0;
+                            let totalComp = 0;
                             (res.detailNilai || []).forEach((col) => {
                               const itemsToCheck = col.isGroup && col.subDetail?.length > 0 ? col.subDetail : [col];
                               itemsToCheck.forEach((it) => {
+                                totalComp++;
                                 const v = it.nilaiAsli;
-                                if (v === null || v === "" || v === "-") emptyComp++;
+                                if (it.isMayoritasSudah) missingComp++;
+                                else if (v === null || v === "" || v === "-") emptyComp++;
                                 else if (v === "Tuntas" || (typeof v === "number" && v >= res.kkm)) tuntasComp++;
                                 else if (v === "Belum Tuntas" || (typeof v === "number" && v < res.kkm)) belowKkmComp++;
                               });
@@ -1680,7 +1781,7 @@ function StudentPortalContent() {
                                     Rincian Komponen Nilai
                                   </h5>
                                   <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                                    {notesCount > 0 && (
+                                    {notesCount > 0 && !hideStudentPrivacy && (
                                       <span style={{
                                         fontSize: "0.72rem",
                                         fontWeight: "700",
@@ -1700,18 +1801,31 @@ function StudentPortalContent() {
                                 </div>
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "6px", fontSize: "0.72rem" }}>
                                   <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                                    <span style={{ padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(16, 185, 129, 0.1)", color: "#059669", fontWeight: "700" }}>
-                                      ✅ {tuntasComp} Tuntas
-                                    </span>
-                                    {belowKkmComp > 0 && (
-                                      <span style={{ padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(239, 68, 68, 0.1)", color: "#dc2626", fontWeight: "700" }}>
-                                        ⚠️ {belowKkmComp} &lt; KKM
+                                    {hideStudentPrivacy ? (
+                                      <span style={{ padding: "2px 8px", borderRadius: "999px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", color: "var(--text-muted)", fontWeight: "700" }}>
+                                        🙈 {totalComp} Komponen Disamarkan
                                       </span>
-                                    )}
-                                    {emptyComp > 0 && (
-                                      <span style={{ padding: "2px 8px", borderRadius: "999px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", color: "var(--text-secondary)", fontWeight: "700" }}>
-                                        ⏳ {emptyComp} Belum Diisi
-                                      </span>
+                                    ) : (
+                                      <>
+                                        <span style={{ padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(16, 185, 129, 0.1)", color: "#059669", fontWeight: "700" }}>
+                                          ✅ {tuntasComp} Tuntas
+                                        </span>
+                                        {belowKkmComp > 0 && (
+                                          <span style={{ padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(239, 68, 68, 0.1)", color: "#dc2626", fontWeight: "700" }}>
+                                            ⚠️ {belowKkmComp} &lt; KKM
+                                          </span>
+                                        )}
+                                        {missingComp > 0 && (
+                                          <span style={{ padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(245, 158, 11, 0.12)", border: "1px solid rgba(245, 158, 11, 0.3)", color: "#b45309", fontWeight: "700" }}>
+                                            ⚠️ {missingComp} Kosong (Susulan)
+                                          </span>
+                                        )}
+                                        {emptyComp > 0 && (
+                                          <span style={{ padding: "2px 8px", borderRadius: "999px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", color: "var(--text-secondary)", fontWeight: "700" }}>
+                                            ⏳ {emptyComp} Belum Diisi
+                                          </span>
+                                        )}
+                                      </>
                                     )}
                                   </div>
                                   <span style={{ color: "var(--text-muted)" }}>
@@ -1723,9 +1837,21 @@ function StudentPortalContent() {
                           })()}
 
                           <div className="portal-detail-grid">
-                            {res.detailNilai.map((col) => {
+                            {res.detailNilai.map((col, colIdx) => {
                               const isExpanded = expandedGroups[col.kolomId] !== false;
                               const colTone = getScoreTone(col.nilaiAsli, col.isMayoritasSudah);
+                              let isOrphanStandalone = false;
+                              if (!col.isGroup) {
+                                const nextCol = res.detailNilai[colIdx + 1];
+                                const endsStandaloneRun = !nextCol || nextCol.isGroup;
+                                if (endsStandaloneRun) {
+                                  let runLen = 0;
+                                  for (let j = colIdx; j >= 0 && !res.detailNilai[j].isGroup; j--) {
+                                    runLen++;
+                                  }
+                                  isOrphanStandalone = runLen % 2 === 1;
+                                }
+                              }
 
                               const renderInfoBtn = (item, ariaLabel, titleText, size = 28) => (
                                 <button
@@ -1771,8 +1897,10 @@ function StudentPortalContent() {
 
                               const renderScoreReadout = (val, isMayoritas, tone, remObj, isCompact = false, infoItem = null) => (
                                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px" }}>
-                                  <span style={{ fontWeight: isCompact ? "700" : "800", fontSize: isCompact ? "0.9rem" : "1.02rem", color: tone.color, lineHeight: 1.15 }}>
-                                    {isMayoritas ? (
+                                  <span style={{ fontWeight: isCompact ? "700" : "800", fontSize: isCompact ? "0.9rem" : "1.02rem", color: hideStudentPrivacy ? "var(--text-muted)" : tone.color, lineHeight: 1.15 }}>
+                                    {hideStudentPrivacy ? (
+                                      val === null || val === "" || val === "-" ? (isMayoritas ? "••" : "Belum Diisi") : "••"
+                                    ) : isMayoritas ? (
                                       <button
                                         type="button"
                                         onClick={(e) => {
@@ -1788,18 +1916,16 @@ function StudentPortalContent() {
                                       </button>
                                     ) : val === null || val === "" || val === "-" ? (
                                       "Belum Diisi"
-                                    ) : hideStudentPrivacy ? (
-                                      "••"
                                     ) : (
                                       val
                                     )}
                                   </span>
-                                  {tone.label && !remObj && !isMayoritas && typeof val === "number" && (
+                                  {!hideStudentPrivacy && tone.label && !remObj && !isMayoritas && typeof val === "number" && (
                                     <span style={{ fontSize: isCompact ? "0.62rem" : "0.66rem", fontWeight: "700", color: tone.color, opacity: 0.9 }}>
                                       {tone.label}
                                     </span>
                                   )}
-                                  {remObj && (
+                                  {remObj && !hideStudentPrivacy && (
                                     <span
                                       style={{
                                         fontSize: isCompact ? "0.62rem" : "0.65rem",
@@ -1821,6 +1947,7 @@ function StudentPortalContent() {
                                 return (
                                   <div
                                     key={col.kolomId}
+                                    className={isOrphanStandalone ? "portal-detail-card-span" : undefined}
                                     style={{
                                       border: "1px solid var(--border-color)",
                                       borderRadius: "10px",
@@ -1873,7 +2000,7 @@ function StudentPortalContent() {
                                           color: "var(--text-primary)",
                                           width: "fit-content",
                                         }}>
-                                          💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {col.catatan}
+                                          💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {hideStudentPrivacy ? "Disamarkan (mode privasi)" : col.catatan}
                                         </div>
                                       )}
                                     </div>
@@ -1956,7 +2083,7 @@ function StudentPortalContent() {
                                           color: "var(--text-primary)",
                                           width: "fit-content",
                                         }}>
-                                          💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {col.catatan}
+                                          💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {hideStudentPrivacy ? "Disamarkan (mode privasi)" : col.catatan}
                                         </div>
                                       )}
                                     </div>
@@ -2033,7 +2160,7 @@ function StudentPortalContent() {
                                                     color: "var(--text-primary)",
                                                     width: "fit-content",
                                                   }}>
-                                                    💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {sub.catatan}
+                                                    💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {hideStudentPrivacy ? "Disamarkan (mode privasi)" : sub.catatan}
                                                   </div>
                                                 )}
                                               </div>
@@ -2076,7 +2203,7 @@ function StudentPortalContent() {
                                 Catatan Guru Pengampu
                               </span>
                               <p style={{ margin: 0, fontSize: "0.92rem", color: "var(--text-primary)", lineHeight: 1.55, fontWeight: "500" }}>
-                                &ldquo;{res.siswa.catatan}&rdquo;
+                                {hideStudentPrivacy ? "Catatan disamarkan saat mode privasi aktif." : `\u201c${res.siswa.catatan}\u201d`}
                               </p>
                             </div>
                           )}
@@ -3606,7 +3733,8 @@ function StudentPortalContent() {
             gap: 12px;
             align-items: start;
           }
-          .portal-detail-group-card {
+          .portal-detail-group-card,
+          .portal-detail-card-span {
             grid-column: 1 / -1;
           }
         }

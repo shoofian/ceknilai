@@ -22,32 +22,52 @@ export default function PushNotificationManager({ nisn, studentName = "" }) {
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    const cleanNisn = (nisn || "").toString().trim();
+
     if (typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window) {
       queueMicrotask(() => {
+        if (cancelled) return;
         setIsSupported(true);
         setPermission(Notification.permission);
+        setStatusMessage("");
+        setLoading(false);
+        setIsSubscribed(false);
         try {
-          if (nisn && localStorage.getItem(`ceknilai_push_banner_dismissed_${nisn}`) === "true") {
-            setDismissed(true);
-          }
-        } catch (_) {}
+          const isDismissedForNisn = Boolean(
+            cleanNisn && localStorage.getItem(`ceknilai_push_banner_dismissed_${cleanNisn}`) === "true"
+          );
+          setDismissed(isDismissedForNisn);
+        } catch (_) {
+          setDismissed(false);
+        }
       });
 
-      // Cek apakah sudah pernah subscribe
+      // Cek apakah perangkat punya push subscription DAN terdaftar untuk NISN ini
       navigator.serviceWorker.ready.then((reg) => {
         reg.pushManager.getSubscription().then((sub) => {
-          if (sub) {
-            setIsSubscribed(true);
-          }
+          if (cancelled) return;
+          let isNisnSubscribed = false;
+          try {
+            isNisnSubscribed = Boolean(
+              cleanNisn && localStorage.getItem(`ceknilai_push_subscribed_${cleanNisn}`) === "true"
+            );
+          } catch (_) {}
+          setIsSubscribed(Boolean(sub && isNisnSubscribed));
         });
       });
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [nisn]);
 
   const handleDismiss = () => {
+    const cleanNisn = (nisn || "").toString().trim();
     setDismissed(true);
     try {
-      if (nisn) localStorage.setItem(`ceknilai_push_banner_dismissed_${nisn}`, "true");
+      if (cleanNisn) localStorage.setItem(`ceknilai_push_banner_dismissed_${cleanNisn}`, "true");
     } catch (_) {}
   };
 
@@ -100,6 +120,12 @@ export default function PushNotificationManager({ nisn, studentName = "" }) {
         throw new Error(data.error || "Gagal menyimpan langganan notifikasi");
       }
 
+      const cleanNisn = (nisn || "").toString().trim();
+      try {
+        if (cleanNisn) {
+          localStorage.setItem(`ceknilai_push_subscribed_${cleanNisn}`, "true");
+        }
+      } catch (_) {}
       setIsSubscribed(true);
       setStatusMessage("✅ Notifikasi aktif! Anda akan menerima pemberitahuan otomatis saat guru selesai menginput nilai baru.");
     } catch (err) {
@@ -128,7 +154,9 @@ export default function PushNotificationManager({ nisn, studentName = "" }) {
       >
         <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.82rem", fontWeight: "700", color: "var(--text-primary)" }}>
           <span>🔔</span>
-          <span>Notifikasi nilai aktif di perangkat ini</span>
+          <span>
+            Notifikasi nilai aktif{studentName ? ` untuk ${studentName}` : " di perangkat ini"}
+          </span>
         </div>
         <button
           type="button"

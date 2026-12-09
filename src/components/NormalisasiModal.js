@@ -80,6 +80,12 @@ export default function NormalisasiModal({
     getColScore
   );
 
+  const sortedByBase = [...(previewData.computedPreview || [])].sort((a, b) => a.normBase - b.normBase);
+  const lowSample = sortedByBase[0] || null;
+  const midSample = sortedByBase[Math.floor(sortedByBase.length / 2)] || null;
+  const highSample = sortedByBase[sortedByBase.length - 1] || null;
+  const hasMultipleDistinctSamples = sortedByBase.length > 1 && lowSample && highSample && lowSample.normBase !== highSample.normBase;
+
   const savedDriftDetected = (() => {
     if (!savedConfig || siswaList.length === 0) return false;
     const savedPreview = computeNormalizationPreview(kelas, savedConfig, getColScore);
@@ -169,7 +175,7 @@ export default function NormalisasiModal({
               )}
             </h3>
             <p style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginTop: "4px", marginBottom: 0, lineHeight: 1.4 }}>
-              Sesuaikan rentang dan distribusi nilai siswa tanpa mengubah nilai komponen fisik (batas maksimal {classMaxCap}).
+              Sesuaikan nilai akhir sekelas tanpa mengubah nilai tugas/ulangan per komponen (batas maks. {classMaxCap}).
             </p>
           </div>
           <button onClick={onClose} aria-label="Tutup" style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "8px", width: "32px", height: "32px", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: "1rem", cursor: "pointer", flexShrink: 0 }}>✕</button>
@@ -299,7 +305,12 @@ export default function NormalisasiModal({
 
           {/* Method Selector */}
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <label style={{ fontSize: "0.82rem", fontWeight: "700" }}>Pilih Metode Normalisasi:</label>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <label style={{ fontSize: "0.82rem", fontWeight: "700" }}>Pilih Teknik Normalisasi:</label>
+              <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                Perhatikan lencana patokan agar sesuai kebutuhan kelas
+              </span>
+            </div>
             <div
               className="norm-method-grid"
               role="radiogroup"
@@ -311,10 +322,42 @@ export default function NormalisasiModal({
               }}
             >
               {[
-                { id: "linear", icon: "➕", title: "Geser Linear", desc: "Tambah/kurang poin tetap ke semua siswa" },
-                { id: "minmax", icon: "📊", title: "Skala Min-Max", desc: "Seragamkan sebaran ke rentang target" },
-                { id: "scalemax", icon: "🎯", title: "Skala ke Max", desc: "Nilai tertinggi kelas jadi target" },
-                { id: "rescale", icon: "🔄", title: "Pemetaan 0–100", desc: "Konversi skala 0–100 ke rentang baru" },
+                {
+                  id: "linear",
+                  icon: "➕",
+                  title: "Tambah Poin Rata",
+                  badge: "Poin Tetap",
+                  badgeBg: "rgba(16, 185, 129, 0.12)",
+                  badgeColor: "#059669",
+                  desc: "Semua siswa naik/turun poin yang sama (misal +5)."
+                },
+                {
+                  id: "minmax",
+                  icon: "📊",
+                  title: "Tarik Rentang Kelas",
+                  badge: "Ikut Nilai Kelas",
+                  badgeBg: "rgba(59, 130, 246, 0.12)",
+                  badgeColor: "#2563eb",
+                  desc: "Nilai terendah kelas → Min, tertinggi kelas → Max."
+                },
+                {
+                  id: "scalemax",
+                  icon: "🎯",
+                  title: "Patok Nilai Puncak",
+                  badge: "Ikut Tertinggi Kelas",
+                  badgeBg: "rgba(139, 92, 246, 0.12)",
+                  badgeColor: "#7c3aed",
+                  desc: "Nilai 0 tetap 0; tertinggi kelas diangkat ke Max."
+                },
+                {
+                  id: "rescale",
+                  icon: "🔄",
+                  title: "Konversi Skala 0–100",
+                  badge: "Rumus Statis",
+                  badgeBg: "rgba(245, 158, 11, 0.14)",
+                  badgeColor: "#b45309",
+                  desc: "Skor 0 → Min & 100 → Max (tanpa bandingkan teman)."
+                },
               ].map((m) => {
                 const active = normMethod === m.id;
                 return (
@@ -339,11 +382,16 @@ export default function NormalisasiModal({
                     }}
                   >
                     <span style={{ fontSize: "1rem", lineHeight: 1.2, flexShrink: 0 }}>{m.icon}</span>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: "0.8rem", fontWeight: "800", color: active ? "var(--primary)" : "var(--text-primary)", lineHeight: 1.25 }}>
-                        {m.title}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", flexWrap: "wrap" }}>
+                        <span style={{ fontSize: "0.8rem", fontWeight: "800", color: active ? "var(--primary)" : "var(--text-primary)", lineHeight: 1.25 }}>
+                          {m.title}
+                        </span>
+                        <span style={{ fontSize: "0.62rem", fontWeight: "700", padding: "1px 6px", borderRadius: "999px", backgroundColor: m.badgeBg, color: m.badgeColor, whiteSpace: "nowrap" }}>
+                          {m.badge}
+                        </span>
                       </div>
-                      <div style={{ fontSize: "0.69rem", color: "var(--text-secondary)", marginTop: "2px", lineHeight: 1.3 }}>
+                      <div style={{ fontSize: "0.69rem", color: "var(--text-secondary)", marginTop: "3px", lineHeight: 1.35 }}>
                         {m.desc}
                       </div>
                     </div>
@@ -356,30 +404,36 @@ export default function NormalisasiModal({
           {/* Method Parameters */}
           <div style={{ backgroundColor: "var(--bg-secondary)", padding: "14px 16px", borderRadius: "8px", border: "1px solid var(--border-color)", display: "flex", flexDirection: "column", gap: "10px" }}>
             {normMethod === "linear" && (
-              <div>
-                <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
-                  Poin Tambahan (Bisa positif/negatif):
-                </label>
-                <input
-                  type="number"
-                  className="form-input"
-                  value={normLinearPoin}
-                  onChange={(e) => setNormLinearPoin(e.target.value)}
-                  placeholder="Contoh: 5 atau -3"
-                  style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%", maxWidth: "160px" }}
-                />
-                <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "block", marginTop: "4px" }}>
-                  {normLinearPoin !== "" && !isNaN(Number(normLinearPoin)) ? (
-                    <>Setiap siswa akan mendapat penyesuaian <strong>{Number(normLinearPoin) >= 0 ? `+${normLinearPoin}` : normLinearPoin}</strong> poin pada nilai akhirnya.</>
-                  ) : (
-                    "Ketikkan angka poin penambahan (misal 5) atau pengurangan (misal -3) untuk melihat simulasi."
-                  )}
-                </span>
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", padding: "8px 10px", backgroundColor: "rgba(16,185,129,0.06)", borderRadius: "6px", border: "1px solid rgba(16,185,129,0.18)", lineHeight: "1.45" }}>
+                  <strong>📖 Cara Kerja:</strong> Menambah atau mengurangi poin yang sama rata ke semua siswa. Jarak nilai antar siswa tetap utuh (hasil akhir tetap dibatasi 0–{classMaxCap}).
+                </div>
+                <div>
+                  <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
+                    Poin Tambahan (Bisa positif/negatif):
+                  </label>
+                  <input
+                    type="number"
+                    className="form-input"
+                    value={normLinearPoin}
+                    onChange={(e) => setNormLinearPoin(e.target.value)}
+                    placeholder="Contoh: 5 atau -3"
+                    style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%", maxWidth: "160px" }}
+                  />
+                </div>
               </div>
             )}
 
             {normMethod === "minmax" && (
-              <div>
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", padding: "8px 10px", backgroundColor: "rgba(59,130,246,0.06)", borderRadius: "6px", border: "1px solid rgba(59,130,246,0.15)", lineHeight: "1.45" }}>
+                  <strong>📖 Cara Kerja:</strong> Patokannya adalah <strong>nilai nyata di kelas ini</strong> — siswa terendah (<strong>{previewData.minBase}</strong>) ditarik tepat menjadi <strong>Min</strong> dan tertinggi (<strong>{previewData.maxBase}</strong>) menjadi <strong>Max</strong>. Jika nanti ada nilai baru yang mengubah terendah/tertinggi kelas, klik <em>Penyesuaian Ulang</em>.
+                </div>
+                {previewData.minBase === 0 && siswaList.length > 0 && (
+                  <div style={{ fontSize: "0.72rem", color: "#b45309", backgroundColor: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.3)", borderRadius: "6px", padding: "6px 10px", lineHeight: 1.4 }}>
+                    💡 <strong>Catatan:</strong> Nilai terendah kelas saat ini adalah <strong>0</strong>. Jika angka 0 tersebut berasal dari siswa yang belum ikut ujian/tugas, maka siswa itu akan langsung naik ke target Min dan memengaruhi skala siswa lainnya.
+                  </div>
+                )}
                 <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
                   <div style={{ flex: 1, minWidth: "130px" }}>
                     <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
@@ -390,7 +444,7 @@ export default function NormalisasiModal({
                       className="form-input"
                       value={normMinTarget}
                       onChange={(e) => setNormMinTarget(e.target.value)}
-                      placeholder="Contoh: 60"
+                      placeholder="Contoh: 65"
                       style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%" }}
                     />
                   </div>
@@ -419,60 +473,53 @@ export default function NormalisasiModal({
                     />
                   </div>
                 </div>
-                <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "block", marginTop: "6px" }}>
-                  {normMinTarget !== "" && normMaxTarget !== "" ? (
-                    <>Nilai terendah akan diset ke <strong>{normMinTarget}</strong> dan tertinggi ke <strong>{normMaxTarget}</strong> secara proporsional.</>
-                  ) : (
-                    `Tentukan target batas bawah (misal 60) dan target batas atas (maks. ${classMaxCap}) untuk meratakan sebaran nilai.`
-                  )}
-                </span>
               </div>
             )}
 
             {normMethod === "scalemax" && (
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
-                  <label style={{ fontSize: "0.8rem", fontWeight: "700" }}>
-                    Target Nilai Tertinggi (Max):
-                  </label>
-                  {classMaxCap < 100 && Number(normMaxOnlyTarget) !== classMaxCap && (
-                    <button
-                      type="button"
-                      onClick={handleSetUpperTargetToMaxCap}
-                      style={{ fontSize: "0.68rem", fontWeight: "700", padding: "1px 7px", borderRadius: "999px", border: "1px solid rgba(59,130,246,0.3)", backgroundColor: "rgba(59,130,246,0.1)", color: "#3b82f6", cursor: "pointer" }}
-                    >
-                      Ikuti MaxCap ({classMaxCap})
-                    </button>
-                  )}
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", padding: "8px 10px", backgroundColor: "rgba(139,92,246,0.06)", borderRadius: "6px", border: "1px solid rgba(139,92,246,0.18)", lineHeight: "1.45" }}>
+                  <strong>📖 Cara Kerja:</strong> Nilai <strong>0 tetap 0</strong>, sedangkan peraih nilai tertinggi kelas (<strong>{previewData.maxBase}</strong>) dikali rasio agar menjadi <strong>Target Max</strong>. Cocok bila soal terlalu sulit sehingga tidak ada siswa yang mencapai 90–100 (siswa lain ikut naik proporsional).
                 </div>
-                <input
-                  type="number"
-                  className="form-input"
-                  value={normMaxOnlyTarget}
-                  onChange={(e) => setNormMaxOnlyTarget(e.target.value)}
-                  placeholder={`Contoh: ${classMaxCap}`}
-                  style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%", maxWidth: "160px" }}
-                />
-                <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "block", marginTop: "4px" }}>
-                  {normMaxOnlyTarget !== "" ? (
-                    <>Siswa dengan nilai murni tertinggi akan diset menjadi <strong>{normMaxOnlyTarget}</strong>, dan nilai siswa lainnya disesuaikan secara proporsional.</>
-                  ) : (
-                    `Ketikkan target nilai tertinggi (maks. ${classMaxCap}) yang akan menjadi patokan skala nilai kelas.`
-                  )}
-                </span>
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
+                    <label style={{ fontSize: "0.8rem", fontWeight: "700" }}>
+                      Target Nilai Tertinggi (Max):
+                    </label>
+                    {classMaxCap < 100 && Number(normMaxOnlyTarget) !== classMaxCap && (
+                      <button
+                        type="button"
+                        onClick={handleSetUpperTargetToMaxCap}
+                        style={{ fontSize: "0.68rem", fontWeight: "700", padding: "1px 7px", borderRadius: "999px", border: "1px solid rgba(59,130,246,0.3)", backgroundColor: "rgba(59,130,246,0.1)", color: "#3b82f6", cursor: "pointer" }}
+                      >
+                        Ikuti MaxCap ({classMaxCap})
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="number"
+                    className="form-input"
+                    value={normMaxOnlyTarget}
+                    onChange={(e) => setNormMaxOnlyTarget(e.target.value)}
+                    placeholder={`Contoh: ${classMaxCap}`}
+                    style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%", maxWidth: "160px" }}
+                  />
+                </div>
               </div>
             )}
 
             {normMethod === "rescale" && (
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", padding: "8px 10px", backgroundColor: "rgba(59,130,246,0.06)", borderRadius: "6px", border: "1px solid rgba(59,130,246,0.12)", lineHeight: "1.5" }}>
-                  <strong>📖 Cara Kerja:</strong> Seluruh nilai murni (skala 0–100) dipetakan secara linear ke rentang skala baru yang Anda tentukan.<br/>
-                  <strong>Rumus:</strong> <code style={{ fontSize: "0.72rem", padding: "1px 4px", borderRadius: "3px", backgroundColor: "var(--bg-tertiary)" }}>Nilai Baru = Min Baru + (Nilai Lama / 100) × (Max Baru − Min Baru)</code>
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", padding: "8px 10px", backgroundColor: "rgba(245,158,11,0.06)", borderRadius: "6px", border: "1px solid rgba(245,158,11,0.2)", lineHeight: "1.45" }}>
+                  <strong>📖 Cara Kerja (Rumus Statis):</strong> Tidak bergantung pada nilai teman sekelas — skor mutlak <strong>0</strong> dipetakan ke <strong>Batas Bawah</strong> dan skor mutlak <strong>100</strong> ke <strong>Batas Atas</strong> (dibulatkan ke bilangan bulat). Nilai tertinggi kelas (<strong>{previewData.maxBase}</strong>) tidak otomatis menjadi Batas Atas kecuali memang bernilai 100.<br/>
+                  <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                    Rumus: <code style={{ fontSize: "0.7rem", padding: "1px 4px", borderRadius: "3px", backgroundColor: "var(--bg-tertiary)" }}>Min + (Nilai / 100) × (Max − Min)</code>
+                  </span>
                 </div>
                 <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
                   <div style={{ flex: 1, minWidth: "130px" }}>
                     <label style={{ fontSize: "0.8rem", fontWeight: "700", display: "block", marginBottom: "4px" }}>
-                      Batas Bawah Skala Baru:
+                      Batas Bawah (Untuk Skor 0):
                     </label>
                     <input
                       type="number"
@@ -486,7 +533,7 @@ export default function NormalisasiModal({
                   <div style={{ flex: 1, minWidth: "130px" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", marginBottom: "4px" }}>
                       <label style={{ fontSize: "0.8rem", fontWeight: "700" }}>
-                        Batas Atas Skala Baru:
+                        Batas Atas (Untuk Skor 100):
                       </label>
                       {classMaxCap < 100 && Number(normRescaleMax) !== classMaxCap && (
                         <button
@@ -508,16 +555,51 @@ export default function NormalisasiModal({
                     />
                   </div>
                 </div>
-                <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "block", marginTop: "2px", lineHeight: "1.5" }}>
-                  {normRescaleMin !== "" && normRescaleMax !== "" && !isNaN(Number(normRescaleMin)) && !isNaN(Number(normRescaleMax)) ? (
-                    <>
-                      Nilai <strong>0</strong> akan menjadi <strong>{normRescaleMin}</strong>, nilai <strong>100</strong> akan menjadi <strong>{normRescaleMax}</strong> (dibulatkan ke bilangan bulat terdekat).
-                      {" "}Contoh: nilai <strong>50</strong> → <strong>{Math.round(Number(normRescaleMin) + (50 / 100) * (Number(normRescaleMax) - Number(normRescaleMin)))}</strong>, nilai <strong>75</strong> → <strong>{Math.round(Number(normRescaleMin) + (75 / 100) * (Number(normRescaleMax) - Number(normRescaleMin)))}</strong>
-                    </>
-                  ) : (
-                    `Masukkan batas bawah dan atas skala baru (maks. ${classMaxCap}). Misal: 25 dan ${Math.min(95, classMaxCap)} untuk memetakan nilai 0–100.`
-                  )}
-                </span>
+              </div>
+            )}
+
+            {/* Live 3-Point Class Effect Preview */}
+            {siswaList.length > 0 && lowSample && highSample && (
+              <div style={{
+                padding: "8px 11px",
+                borderRadius: "7px",
+                backgroundColor: "var(--bg-primary)",
+                border: "1px dashed var(--border-color)",
+                fontSize: "0.73rem",
+                color: "var(--text-secondary)",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: "6px 12px",
+                lineHeight: 1.4,
+              }}>
+                <strong style={{ color: "var(--text-primary)" }}>
+                  {previewData.isParamReady ? "📌 Efek di Kelas Ini:" : "📌 Patokan Kelas Saat Ini:"}
+                </strong>
+                {previewData.isParamReady ? (
+                  <>
+                    <span>
+                      Terendah (<strong>{lowSample.normBase}</strong> → <strong style={{ color: "var(--primary)" }}>{lowSample.normalizedScore}</strong>)
+                    </span>
+                    {hasMultipleDistinctSamples && midSample && (
+                      <span>
+                        • Tengah (<strong>{midSample.normBase}</strong> → <strong style={{ color: "var(--primary)" }}>{midSample.normalizedScore}</strong>)
+                      </span>
+                    )}
+                    {hasMultipleDistinctSamples && (
+                      <span>
+                        • Tertinggi (<strong>{highSample.normBase}</strong> → <strong style={{ color: "var(--primary)" }}>{highSample.normalizedScore}</strong>)
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span>
+                    Terendah <strong>{lowSample.normBase}</strong>
+                    {hasMultipleDistinctSamples && midSample ? <> • Tengah <strong>{midSample.normBase}</strong></> : null}
+                    {hasMultipleDistinctSamples ? <> • Tertinggi <strong>{highSample.normBase}</strong></> : null}
+                    {" "}— isi parameter di atas untuk membandingkan hasilnya.
+                  </span>
+                )}
               </div>
             )}
 
@@ -599,7 +681,7 @@ export default function NormalisasiModal({
                   {
                     id: "after",
                     title: "➕ Tambah Bintang Setelah Normalisasi",
-                    desc: "Kurva normalisasi dihitung dari nilai murni saja, lalu poin bintang ditambahkan di atasnya (tetap dibatasi MaxCap)."
+                    desc: "Penyesuaian normalisasi dihitung dari nilai murni saja, lalu poin bintang ditambahkan di atasnya (tetap dibatasi MaxCap)."
                   }
                 ].map(opt => {
                   const active = bonusMode === opt.id;
@@ -652,6 +734,11 @@ export default function NormalisasiModal({
 
             const effectiveBonusMode = hasBonusPointsFeature ? bonusMode : "after";
             const maxCap = Number(kelas?.skemaPenilaian?.maxCap) || 100;
+            const showFormulaCol = Boolean(
+              (hasBonusPointsFeature && effectiveBonusMode === "after" && hasAnyBonusStars) ||
+                katrolStudentsCount > 0 ||
+                clippedCount > 0
+            );
 
             return (
               <div style={{ display: "flex", flexDirection: "column", gap: "10px", ...(isPreviewExpanded ? { flex: 1, minHeight: 0 } : {}) }}>
@@ -755,9 +842,11 @@ export default function NormalisasiModal({
                           {hasAnyBonusStars ? "Murni (+⭐)" : "Murni"}
                         </th>
                         <th style={{ padding: "8px 8px", textAlign: "center" }}>Saat Ini</th>
-                        <th style={{ padding: "8px 8px", textAlign: "center" }}>Kurva</th>
-                        <th style={{ padding: "8px 8px", textAlign: "center" }}>Prediksi Akhir</th>
-                        <th style={{ padding: "8px 8px", textAlign: "center" }}>Δ Norm</th>
+                        {showFormulaCol && (
+                          <th style={{ padding: "8px 8px", textAlign: "center" }}>Hasil Rumus</th>
+                        )}
+                        <th style={{ padding: "8px 8px", textAlign: "center" }}>Hasil Akhir</th>
+                        <th style={{ padding: "8px 8px", textAlign: "center" }}>Perubahan (+/-)</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -782,9 +871,11 @@ export default function NormalisasiModal({
                                 </span>
                               )}
                             </td>
-                            <td style={{ padding: "6px 8px", textAlign: "center", fontWeight: "700", color: isParamReady ? "var(--text-secondary)" : "var(--text-muted)" }}>
-                              {isParamReady ? s.normalizedScore : "-"}
-                            </td>
+                            {showFormulaCol && (
+                              <td style={{ padding: "6px 8px", textAlign: "center", fontWeight: "700", color: isParamReady ? "var(--text-secondary)" : "var(--text-muted)" }}>
+                                {isParamReady ? s.normalizedScore : "-"}
+                              </td>
+                            )}
                             <td style={{ padding: "6px 8px", textAlign: "center", fontWeight: "800", color: isParamReady ? "var(--primary)" : "var(--text-muted)" }}>
                               {isParamReady ? (
                                 <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: "1px" }}>
