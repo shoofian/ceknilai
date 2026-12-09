@@ -23,8 +23,15 @@ export default function PushNotificationManager({ nisn, studentName = "" }) {
 
   useEffect(() => {
     if (typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window) {
-      setIsSupported(true);
-      setPermission(Notification.permission);
+      queueMicrotask(() => {
+        setIsSupported(true);
+        setPermission(Notification.permission);
+        try {
+          if (nisn && localStorage.getItem(`ceknilai_push_banner_dismissed_${nisn}`) === "true") {
+            setDismissed(true);
+          }
+        } catch (_) {}
+      });
 
       // Cek apakah sudah pernah subscribe
       navigator.serviceWorker.ready.then((reg) => {
@@ -35,7 +42,14 @@ export default function PushNotificationManager({ nisn, studentName = "" }) {
         });
       });
     }
-  }, []);
+  }, [nisn]);
+
+  const handleDismiss = () => {
+    setDismissed(true);
+    try {
+      if (nisn) localStorage.setItem(`ceknilai_push_banner_dismissed_${nisn}`, "true");
+    } catch (_) {}
+  };
 
   if (!isSupported || !nisn || dismissed) return null;
 
@@ -96,40 +110,116 @@ export default function PushNotificationManager({ nisn, studentName = "" }) {
     }
   };
 
+  if (isSubscribed) {
+    return (
+      <div
+        className="glass-card no-print animate-fade-in"
+        style={{
+          marginBottom: "14px",
+          padding: "8px 14px",
+          borderLeft: "4px solid var(--success)",
+          backgroundColor: "rgba(16, 185, 129, 0.05)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "10px",
+          borderRadius: "10px",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.82rem", fontWeight: "700", color: "var(--text-primary)" }}>
+          <span>🔔</span>
+          <span>Notifikasi nilai aktif di perangkat ini</span>
+        </div>
+        <button
+          type="button"
+          onClick={handleDismiss}
+          aria-label="Tutup banner notifikasi"
+          title="Sembunyikan banner ini"
+          style={{
+            background: "none",
+            border: "none",
+            fontSize: "0.95rem",
+            color: "var(--text-muted)",
+            cursor: "pointer",
+            padding: "4px 6px",
+            lineHeight: 1,
+          }}
+        >
+          ✕
+        </button>
+      </div>
+    );
+  }
+
+  if (permission === "denied") {
+    return (
+      <div
+        className="glass-card no-print animate-fade-in"
+        style={{
+          marginBottom: "14px",
+          padding: "10px 14px",
+          borderLeft: "4px solid var(--text-muted)",
+          backgroundColor: "var(--bg-secondary)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "10px",
+          borderRadius: "10px",
+        }}
+      >
+        <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
+          🔕 Izin notifikasi sedang diblokir browser. Aktifkan izin notifikasi di pengaturan situs browser bila ingin menerima kabar nilai baru.
+        </div>
+        <button
+          type="button"
+          onClick={handleDismiss}
+          aria-label="Tutup info izin notifikasi"
+          style={{
+            background: "none",
+            border: "none",
+            fontSize: "0.95rem",
+            color: "var(--text-muted)",
+            cursor: "pointer",
+            padding: "4px 6px",
+            flexShrink: 0,
+          }}
+        >
+          ✕
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div
       className="glass-card no-print animate-fade-in"
       style={{
-        marginBottom: "20px",
-        padding: "16px 20px",
-        borderLeft: isSubscribed ? "4px solid var(--success)" : "4px solid var(--primary)",
-        backgroundColor: isSubscribed ? "rgba(16, 185, 129, 0.04)" : "rgba(59, 130, 246, 0.04)",
+        marginBottom: "16px",
+        padding: "14px 18px",
+        borderLeft: "4px solid var(--primary)",
+        backgroundColor: "rgba(59, 130, 246, 0.04)",
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: "16px",
+        gap: "12px",
         flexWrap: "wrap",
         borderRadius: "12px",
       }}
     >
-      <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", flex: "1 1 300px" }}>
-        <span style={{ fontSize: "1.6rem", lineHeight: 1 }}>{isSubscribed ? "🔔" : "📲"}</span>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", flex: "1 1 260px" }}>
+        <span style={{ fontSize: "1.45rem", lineHeight: 1 }}>📲</span>
         <div>
-          <div style={{ fontWeight: "700", fontSize: "0.95rem", color: "var(--text-primary)" }}>
-            {isSubscribed
-              ? "Notifikasi Nilai Aktif di Perangkat Ini"
-              : "Dapatkan Notifikasi Nilai Otomatis di HP"}
+          <div style={{ fontWeight: "700", fontSize: "0.92rem", color: "var(--text-primary)" }}>
+            Dapatkan Notifikasi Nilai Otomatis di HP
           </div>
-          <p style={{ margin: "4px 0 0 0", fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
-            {isSubscribed
-              ? `Perangkat ini akan menerima pemberitahuan setiap pagi jika ada nilai baru untuk ${studentName || "Anda"}.`
-              : "Aktifkan agar HP Anda otomatis menerima pemberitahuan setiap pagi jika ada nilai baru yang diinput guru."}
+          <p style={{ margin: "3px 0 0 0", fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
+            Aktifkan agar {studentName ? `${studentName} ` : ""}otomatis mendapat pemberitahuan saat guru selesai menginput nilai baru.
           </p>
           {statusMessage && (
             <div
               style={{
-                marginTop: "8px",
-                fontSize: "0.8rem",
+                marginTop: "6px",
+                fontSize: "0.78rem",
                 fontWeight: "600",
                 color: statusMessage.startsWith("✅") ? "var(--success)" : "var(--danger)",
               }}
@@ -141,57 +231,37 @@ export default function PushNotificationManager({ nisn, studentName = "" }) {
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-        {!isSubscribed ? (
-          <>
-            <button
-              type="button"
-              onClick={() => setDismissed(true)}
-              style={{
-                background: "none",
-                border: "none",
-                fontSize: "0.8rem",
-                color: "var(--text-muted)",
-                cursor: "pointer",
-                padding: "6px 10px",
-              }}
-            >
-              Nanti Saja
-            </button>
-            <button
-              type="button"
-              onClick={handleSubscribe}
-              disabled={loading}
-              className="btn btn-primary"
-              style={{
-                padding: "8px 16px",
-                fontSize: "0.85rem",
-                fontWeight: "700",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                borderRadius: "8px",
-              }}
-            >
-              {loading ? "Mengaktifkan..." : "🔔 Aktifkan Notifikasi"}
-            </button>
-          </>
-        ) : (
-          <span
-            style={{
-              fontSize: "0.8rem",
-              fontWeight: "700",
-              color: "var(--success)",
-              display: "flex",
-              alignItems: "center",
-              gap: "4px",
-              backgroundColor: "rgba(16, 185, 129, 0.12)",
-              padding: "4px 10px",
-              borderRadius: "20px",
-            }}
-          >
-            ✓ Terhubung
-          </span>
-        )}
+        <button
+          type="button"
+          onClick={handleDismiss}
+          style={{
+            background: "none",
+            border: "none",
+            fontSize: "0.8rem",
+            color: "var(--text-muted)",
+            cursor: "pointer",
+            padding: "6px 10px",
+          }}
+        >
+          Nanti Saja
+        </button>
+        <button
+          type="button"
+          onClick={handleSubscribe}
+          disabled={loading}
+          className="btn btn-primary"
+          style={{
+            padding: "8px 16px",
+            fontSize: "0.84rem",
+            fontWeight: "700",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+            borderRadius: "8px",
+          }}
+        >
+          {loading ? "Mengaktifkan..." : "🔔 Aktifkan Notifikasi"}
+        </button>
       </div>
     </div>
   );

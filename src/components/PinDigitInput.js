@@ -77,8 +77,9 @@ export default function PinDigitInput({
             <input
               key={idx}
               ref={(el) => { inputRefs.current[idx] = el; }}
-              type={showDigits ? "text" : "password"}
+              type="tel"
               inputMode="numeric"
+              autoComplete="one-time-code"
               maxLength={6}
               disabled={disabled}
               autoFocus={autoFocus && idx === 0}
@@ -98,6 +99,7 @@ export default function PinDigitInput({
                 textAlign: "center",
                 fontSize: "1.25rem",
                 fontWeight: "800",
+                WebkitTextSecurity: showDigits ? "none" : "disc",
                 borderRadius: "12px",
                 border: isFocused
                   ? "2px solid var(--primary, #3b82f6)"
@@ -118,6 +120,8 @@ export default function PinDigitInput({
         type="button"
         onClick={() => setShowDigits((prev) => !prev)}
         title={showDigits ? "Sembunyikan PIN" : "Tampilkan PIN"}
+        aria-label={showDigits ? "Sembunyikan PIN" : "Tampilkan PIN"}
+        aria-pressed={showDigits}
         style={{
           background: "var(--bg-secondary)",
           border: "1px solid var(--border-color)",

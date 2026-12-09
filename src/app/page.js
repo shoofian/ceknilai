@@ -60,6 +60,7 @@ function StudentPortalContent() {
   const [selectedTingkatan, setSelectedTingkatan] = useState("Semua");
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [isDark, setIsDark] = useState(false);
+  const [hideStudentPrivacy, setHideStudentPrivacy] = useState(false);
 
   // Dynamic filter options derived from search results
   const tahunAjaranOptions = results ? ["Semua", ...Array.from(new Set(results.map(r => r.tahunAjaran).filter(Boolean))).sort()] : [];
@@ -313,7 +314,7 @@ function StudentPortalContent() {
           }
         } catch (_) {}
         setResults(data.hasil);
-        setActiveClassId(null);
+        setActiveClassId(data.hasil.length === 1 ? data.hasil[0].kelasId : null);
         setSimulationScores({});
 
         if (!data.hasPin) {
@@ -337,8 +338,8 @@ function StudentPortalContent() {
         setResults([]);
         setError(
           activeMode === "pin"
-            ? "Data nilai tidak ditemukan. Periksa kembali NISN dan PIN Anda."
-            : "Data nilai tidak ditemukan. Periksa kembali NISN dan Tanggal Lahir Anda."
+            ? "Data kelas tidak ditemukan. Periksa kembali NISN & PIN Anda, atau pastikan guru sudah memasukkan Anda ke kelas."
+            : "Data kelas tidak ditemukan. Periksa kembali NISN & Tanggal Lahir Anda, atau pastikan guru sudah memasukkan Anda ke kelas."
         );
       }
     } catch (err) {
@@ -679,7 +680,7 @@ function StudentPortalContent() {
             <div className="glass-card shadow-lg animate-fade-in" style={{ width: "100%", padding: "24px", border: "1px solid var(--border-color)" }}>
               <div style={{ marginBottom: "14px", textAlign: "center" }}>
                 <h3 style={{ fontSize: "1.4rem", fontWeight: "800", color: "var(--text-primary)", letterSpacing: "-0.02em" }}>Cari Nilai Siswa</h3>
-                <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "4px" }}>Pilih metode masuk untuk mengakses nilai rapot.</p>
+                <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "4px" }}>Pilih metode masuk untuk mengakses nilai rapor.</p>
               </div>
 
               {/* Mode Login Toggle */}
@@ -952,6 +953,22 @@ function StudentPortalContent() {
               <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                 <button
                   type="button"
+                  onClick={() => setHideStudentPrivacy((prev) => !prev)}
+                  className="btn btn-secondary"
+                  aria-pressed={hideStudentPrivacy}
+                  title={hideStudentPrivacy ? "Tampilkan kembali nilai & NISN di layar" : "Samarkan nilai & NISN jika berada di tempat umum"}
+                  style={{
+                    padding: "6px 11px",
+                    fontSize: "0.78rem",
+                    fontWeight: "700",
+                    borderColor: hideStudentPrivacy ? "var(--primary)" : "var(--border-color)",
+                    color: hideStudentPrivacy ? "var(--primary)" : "var(--text-secondary)",
+                  }}
+                >
+                  {hideStudentPrivacy ? "🙈 Nilai Disamarkan" : "👁️ Samarkan Layar"}
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     setSetupError("");
                     setSetupCurrentPin("");
@@ -979,6 +996,7 @@ function StudentPortalContent() {
                   onClick={() => {
                     setResults(null);
                     setActiveClassId(null);
+                    setHideStudentPrivacy(false);
                     setPinRequired(false);
                     setPinInput("");
                     setQuickPin("");
@@ -1179,7 +1197,9 @@ function StudentPortalContent() {
                             <div>
                               <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase" }}>Nilai Akhir</span>
                               {res.isNilaiAkhirGenerated ? (
-                                <p style={{ fontSize: "1.5rem", fontWeight: "800", color: "var(--primary)", margin: 0 }}>{res.nilaiAkhir.toFixed(2)}</p>
+                                <p style={{ fontSize: "1.5rem", fontWeight: "800", color: "var(--primary)", margin: 0 }}>
+                                  {hideStudentPrivacy ? "••" : res.nilaiAkhir.toFixed(2)}
+                                </p>
                               ) : (
                                 <p style={{ fontSize: "1rem", fontWeight: "700", color: "var(--text-muted)", margin: 0 }}>🔒 Menunggu</p>
                               )}
@@ -1329,14 +1349,45 @@ function StudentPortalContent() {
                           marginBottom: "14px",
                         }}
                       >
-                        <button
-                          type="button"
-                          onClick={() => { setActiveClassId(null); setSimulationScores({}); setIsSimulatorOpen(false); }}
-                          className="btn btn-secondary"
-                          style={{ display: "inline-flex", alignItems: "center", gap: "8px", padding: "8px 14px", fontSize: "0.84rem", borderRadius: "var(--radius-sm)" }}
-                        >
-                          ⬅️ Kembali ke Daftar Kelas
-                        </button>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", flex: "1 1 240px" }}>
+                          {results.length > 1 && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => { setActiveClassId(null); setSimulationScores({}); setIsSimulatorOpen(false); }}
+                                className="btn btn-secondary"
+                                style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "8px 12px", fontSize: "0.82rem", borderRadius: "var(--radius-sm)" }}
+                              >
+                                ⬅️ Daftar Kelas
+                              </button>
+                              <select
+                                aria-label="Pindah cepat kelas atau mata pelajaran"
+                                value={activeClassId || ""}
+                                onChange={(e) => {
+                                  setActiveClassId(e.target.value);
+                                  setSimulationScores({});
+                                  setIsSimulatorOpen(false);
+                                }}
+                                className="form-input"
+                                style={{
+                                  width: "auto",
+                                  minWidth: "160px",
+                                  maxWidth: "240px",
+                                  padding: "7px 10px",
+                                  fontSize: "0.82rem",
+                                  fontWeight: "700",
+                                  borderRadius: "var(--radius-sm)",
+                                }}
+                              >
+                                {results.map((item) => (
+                                  <option key={item.kelasId} value={item.kelasId}>
+                                    {item.mataPelajaran || "Mapel"} — {item.namaKelas}
+                                  </option>
+                                ))}
+                              </select>
+                            </>
+                          )}
+                        </div>
 
                         <div className="portal-detail-actions" style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                           {showSimBtn && (
@@ -1410,7 +1461,7 @@ function StudentPortalContent() {
                                 {res.siswa.nama}
                               </span>
                               <span style={{ fontSize: "0.76rem", fontFamily: "monospace", color: "var(--text-secondary)", fontWeight: "600" }}>
-                                NISN: {res.siswa.nisn}
+                                NISN: {hideStudentPrivacy && String(res.siswa.nisn || "").length > 4 ? `${"•".repeat(Math.max(4, String(res.siswa.nisn).length - 4))}${String(res.siswa.nisn).slice(-4)}` : res.siswa.nisn}
                               </span>
                               {!res.isLengkap && (
                                 <span style={{ fontSize: "0.7rem", fontWeight: "700", color: "#d97706", marginTop: "2px" }}>
@@ -1445,7 +1496,7 @@ function StudentPortalContent() {
                                 <>
                                   <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
                                     <span style={{ fontSize: "2rem", fontWeight: "800", color: "var(--text-primary)", lineHeight: 1 }}>
-                                      {res.nilaiAkhir}
+                                      {hideStudentPrivacy ? "••" : res.nilaiAkhir}
                                     </span>
                                     <span style={{
                                       fontSize: "0.72rem",
@@ -1609,29 +1660,67 @@ function StudentPortalContent() {
                           </div>
 
                           {/* ZONA 3: Detailed Grades Table */}
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "10px" }}>
-                            <h5 style={{ fontSize: "1rem", fontWeight: "700", margin: 0, fontFamily: "var(--font-heading)", color: "var(--text-primary)" }}>
-                              Rincian Komponen Nilai
-                            </h5>
-                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                              {notesCount > 0 && (
-                                <span style={{
-                                  fontSize: "0.72rem",
-                                  fontWeight: "700",
-                                  padding: "2px 8px",
-                                  borderRadius: "999px",
-                                  backgroundColor: "rgba(245, 158, 11, 0.12)",
-                                  color: "#b45309",
-                                  border: "1px solid rgba(245, 158, 11, 0.3)",
-                                }}>
-                                  💬 {notesCount} catatan guru
-                                </span>
-                              )}
-                              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: "600" }}>
-                                KKM: {res.kkm}
-                              </span>
-                            </div>
-                          </div>
+                          {(() => {
+                            let tuntasComp = 0;
+                            let belowKkmComp = 0;
+                            let emptyComp = 0;
+                            (res.detailNilai || []).forEach((col) => {
+                              const itemsToCheck = col.isGroup && col.subDetail?.length > 0 ? col.subDetail : [col];
+                              itemsToCheck.forEach((it) => {
+                                const v = it.nilaiAsli;
+                                if (v === null || v === "" || v === "-") emptyComp++;
+                                else if (v === "Tuntas" || (typeof v === "number" && v >= res.kkm)) tuntasComp++;
+                                else if (v === "Belum Tuntas" || (typeof v === "number" && v < res.kkm)) belowKkmComp++;
+                              });
+                            });
+                            return (
+                              <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "12px" }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                                  <h5 style={{ fontSize: "1rem", fontWeight: "700", margin: 0, fontFamily: "var(--font-heading)", color: "var(--text-primary)" }}>
+                                    Rincian Komponen Nilai
+                                  </h5>
+                                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                    {notesCount > 0 && (
+                                      <span style={{
+                                        fontSize: "0.72rem",
+                                        fontWeight: "700",
+                                        padding: "2px 8px",
+                                        borderRadius: "999px",
+                                        backgroundColor: "rgba(245, 158, 11, 0.12)",
+                                        color: "#b45309",
+                                        border: "1px solid rgba(245, 158, 11, 0.3)",
+                                      }}>
+                                        💬 {notesCount} catatan guru
+                                      </span>
+                                    )}
+                                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: "600" }}>
+                                      KKM: {res.kkm}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "6px", fontSize: "0.72rem" }}>
+                                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                                    <span style={{ padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(16, 185, 129, 0.1)", color: "#059669", fontWeight: "700" }}>
+                                      ✅ {tuntasComp} Tuntas
+                                    </span>
+                                    {belowKkmComp > 0 && (
+                                      <span style={{ padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(239, 68, 68, 0.1)", color: "#dc2626", fontWeight: "700" }}>
+                                        ⚠️ {belowKkmComp} &lt; KKM
+                                      </span>
+                                    )}
+                                    {emptyComp > 0 && (
+                                      <span style={{ padding: "2px 8px", borderRadius: "999px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", color: "var(--text-secondary)", fontWeight: "700" }}>
+                                        ⏳ {emptyComp} Belum Diisi
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span style={{ color: "var(--text-muted)" }}>
+                                    Ketuk <strong>ⓘ</strong> untuk rincian bobot &amp; status
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })()}
 
                           <div className="portal-detail-grid">
                             {res.detailNilai.map((col) => {
@@ -1680,15 +1769,29 @@ function StudentPortalContent() {
                                 </button>
                               );
 
-                              const renderScoreReadout = (val, isMayoritas, tone, remObj, isCompact = false) => (
+                              const renderScoreReadout = (val, isMayoritas, tone, remObj, isCompact = false, infoItem = null) => (
                                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px" }}>
                                   <span style={{ fontWeight: isCompact ? "700" : "800", fontSize: isCompact ? "0.9rem" : "1.02rem", color: tone.color, lineHeight: 1.15 }}>
                                     {isMayoritas ? (
-                                      <span title="Mayoritas siswa di kelas sudah memiliki nilai untuk komponen ini" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          if (infoItem) {
+                                            e.stopPropagation();
+                                            setInfoModalItem(infoItem);
+                                          }
+                                        }}
+                                        title="Mayoritas siswa di kelas sudah memiliki nilai — ketuk untuk penjelasan"
+                                        style={{ display: "inline-flex", alignItems: "center", gap: "4px", background: "none", border: "none", padding: 0, color: "inherit", font: "inherit", cursor: infoItem ? "pointer" : "default", textDecoration: infoItem ? "underline dotted" : "none" }}
+                                      >
                                         Kosong ⚠️
-                                      </span>
+                                      </button>
+                                    ) : val === null || val === "" || val === "-" ? (
+                                      "Belum Diisi"
+                                    ) : hideStudentPrivacy ? (
+                                      "••"
                                     ) : (
-                                      val === null || val === "" || val === "-" ? "Belum Diisi" : val
+                                      val
                                     )}
                                   </span>
                                   {tone.label && !remObj && !isMayoritas && typeof val === "number" && (
@@ -1776,7 +1879,7 @@ function StudentPortalContent() {
                                     </div>
 
                                     <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-                                      {renderScoreReadout(col.nilaiAsli, col.isMayoritasSudah, colTone, col.remedial, false)}
+                                      {renderScoreReadout(col.nilaiAsli, col.isMayoritasSudah, colTone, col.remedial, false, col)}
                                       {renderInfoBtn(col, "Info Komponen", "Klik untuk info bobot & penjelasan nilai", 24)}
                                     </div>
                                   </div>
@@ -1873,92 +1976,77 @@ function StudentPortalContent() {
                                         <span style={{ fontSize: "0.58rem", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--primary)" }}>
                                           Nilai Grup
                                         </span>
-                                        {renderScoreReadout(col.nilaiAsli, col.isMayoritasSudah, colTone, col.remedial, false)}
+                                          {renderScoreReadout(col.nilaiAsli, col.isMayoritasSudah, colTone, col.remedial, false, col)}
+                                        </div>
+                                        {renderInfoBtn(col, "Info Komponen Grup", "Klik untuk info bobot & cara hitung nilai grup", 24)}
                                       </div>
-                                      {renderInfoBtn(col, "Info Komponen Grup", "Klik untuk info bobot & cara hitung nilai grup", 24)}
                                     </div>
-                                  </div>
 
-                                  {/* Wadah Terpisah untuk Komponen Pembentuk Nilai Grup */}
-                                  {isExpanded && col.subDetail?.length > 0 && (
-                                    <div style={{
-                                      margin: "10px 10px 10px 14px",
-                                      borderRadius: "8px",
-                                      border: "1px solid var(--border-color)",
-                                      borderLeft: "3px solid rgba(59, 130, 246, 0.45)",
-                                      backgroundColor: "var(--bg-primary)",
-                                      overflow: "hidden",
-                                    }} className="animate-fade-in">
+                                    {/* Sub-komponen diratakan menjadi daftar indent ringan tanpa kotak ganda */}
+                                    {isExpanded && col.subDetail?.length > 0 && (
                                       <div style={{
-                                        padding: "6px 12px",
-                                        backgroundColor: "var(--bg-tertiary)",
-                                        borderBottom: "1px solid var(--border-color)",
-                                        fontSize: "0.66rem",
-                                        fontWeight: "800",
-                                        textTransform: "uppercase",
-                                        letterSpacing: "0.04em",
-                                        color: "var(--text-muted)",
-                                      }}>
-                                        Komponen Pembentuk Nilai {col.namaKolom}
-                                      </div>
-                                      {col.subDetail.map((sub, idx) => {
-                                        const isLast = idx === col.subDetail.length - 1;
-                                        const subTone = getScoreTone(sub.nilaiAsli, sub.isMayoritasSudah);
-                                        return (
-                                          <div
-                                            key={sub.subId}
-                                            style={{
-                                              padding: "9px 12px",
-                                              borderBottom: isLast ? "none" : "1px solid var(--border-color)",
-                                              display: "flex",
-                                              justifyContent: "space-between",
-                                              alignItems: "center",
-                                              gap: "10px",
-                                            }}
-                                          >
-                                            <div style={{ display: "flex", flexDirection: "column", gap: "3px", minWidth: 0, flex: 1 }}>
-                                              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                                                <span style={{ width: "5px", height: "5px", borderRadius: "50%", backgroundColor: "rgba(59, 130, 246, 0.55)", flexShrink: 0 }} />
-                                                <span style={{ fontSize: "0.86rem", fontWeight: "600", color: "var(--text-secondary)" }}>
-                                                  {sub.nama}
-                                                </span>
-                                                {col.hitungMetode === "persentase" && sub.bobot !== null && sub.bobot !== undefined && (
-                                                  <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", fontWeight: "700", backgroundColor: "var(--bg-tertiary)", padding: "1px 5px", borderRadius: "4px", border: "1px solid var(--border-color)" }}>
-                                                    Porsi {sub.bobot}%
+                                        borderTop: "1px dashed rgba(59, 130, 246, 0.22)",
+                                        backgroundColor: "var(--bg-primary)",
+                                        paddingLeft: "10px",
+                                      }} className="animate-fade-in">
+                                        {col.subDetail.map((sub, idx) => {
+                                          const isLast = idx === col.subDetail.length - 1;
+                                          const subTone = getScoreTone(sub.nilaiAsli, sub.isMayoritasSudah);
+                                          const subInfoItem = {
+                                            ...sub,
+                                            namaKolom: sub.nama,
+                                            isSub: true,
+                                            parentName: col.namaKolom,
+                                            parentBobot: col.bobot,
+                                          };
+                                          return (
+                                            <div
+                                              key={sub.subId}
+                                              style={{
+                                                padding: "9px 12px 9px 10px",
+                                                borderLeft: "2px solid rgba(59, 130, 246, 0.35)",
+                                                borderBottom: isLast ? "none" : "1px solid var(--border-color)",
+                                                display: "flex",
+                                                justifyContent: "space-between",
+                                                alignItems: "center",
+                                                gap: "10px",
+                                              }}
+                                            >
+                                              <div style={{ display: "flex", flexDirection: "column", gap: "3px", minWidth: 0, flex: 1 }}>
+                                                <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                                  <span style={{ fontSize: "0.86rem", fontWeight: "600", color: "var(--text-secondary)" }}>
+                                                    {sub.nama}
                                                   </span>
+                                                  {col.hitungMetode === "persentase" && sub.bobot !== null && sub.bobot !== undefined && (
+                                                    <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", fontWeight: "700", backgroundColor: "var(--bg-tertiary)", padding: "1px 5px", borderRadius: "4px", border: "1px solid var(--border-color)" }}>
+                                                      Porsi {sub.bobot}%
+                                                    </span>
+                                                  )}
+                                                </div>
+                                                {sub.catatan && (
+                                                  <div style={{
+                                                    padding: "3px 8px",
+                                                    backgroundColor: "rgba(245, 158, 11, 0.08)",
+                                                    borderLeft: "2.5px solid #d97706",
+                                                    borderRadius: "4px",
+                                                    fontSize: "0.76rem",
+                                                    color: "var(--text-primary)",
+                                                    width: "fit-content",
+                                                  }}>
+                                                    💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {sub.catatan}
+                                                  </div>
                                                 )}
                                               </div>
-                                              {sub.catatan && (
-                                                <div style={{
-                                                  padding: "3px 8px",
-                                                  marginLeft: "11px",
-                                                  backgroundColor: "rgba(245, 158, 11, 0.08)",
-                                                  borderLeft: "2.5px solid #d97706",
-                                                  borderRadius: "4px",
-                                                  fontSize: "0.76rem",
-                                                  color: "var(--text-primary)",
-                                                  width: "fit-content",
-                                                }}>
-                                                  💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {sub.catatan}
-                                                </div>
-                                              )}
-                                            </div>
 
-                                            <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-                                              {renderScoreReadout(sub.nilaiAsli, sub.isMayoritasSudah, subTone, sub.remedial, true)}
-                                              {renderInfoBtn({
-                                                ...sub,
-                                                namaKolom: sub.nama,
-                                                isSub: true,
-                                                parentName: col.namaKolom,
-                                                parentBobot: col.bobot,
-                                              }, "Info Sub-Komponen", `Klik info sub-komponen: ${sub.nama}`, 26)}
+                                              <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+                                                {renderScoreReadout(sub.nilaiAsli, sub.isMayoritasSudah, subTone, sub.remedial, true, subInfoItem)}
+                                                {renderInfoBtn(subInfoItem, "Info Sub-Komponen", `Klik info sub-komponen: ${sub.nama}`, 26)}
+                                              </div>
                                             </div>
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
+                                          );
+                                        })}
+                                      </div>
+                                    )}
                                 </div>
                               );
                             })}
@@ -2016,8 +2104,15 @@ function StudentPortalContent() {
                             {/* KOP SEKOLAH */}
                             <div className="khs-kop">
                               <h2>LAPORAN HASIL BELAJAR SISWA</h2>
-                              <h3>{config.namaSekolah}</h3>
-                              <p>Alamat: {config.alamatSekolah} &bull; Telp: {config.telpSekolah}</p>
+                              {config.namaSekolah && <h3>{config.namaSekolah}</h3>}
+                              {(config.alamatSekolah || config.telpSekolah) && (
+                                <p>
+                                  {[
+                                    config.alamatSekolah ? `Alamat: ${config.alamatSekolah}` : "",
+                                    config.telpSekolah ? `Telp: ${config.telpSekolah}` : "",
+                                  ].filter(Boolean).join(" • ")}
+                                </p>
+                              )}
                             </div>
 
                             <div className="khs-title">KARTU HASIL STUDI (RAPOR BAYANGAN)</div>
@@ -2049,6 +2144,13 @@ function StudentPortalContent() {
                                   <td>:</td>
                                   <td>{res.semester || "Ganjil"}</td>
                                 </tr>
+                                {res.guruNama && (
+                                  <tr>
+                                    <td style={{ fontWeight: "bold" }}>Guru Pengampu</td>
+                                    <td>:</td>
+                                    <td colSpan={4}>{res.guruNama}</td>
+                                  </tr>
+                                )}
                               </tbody>
                             </table>
 
@@ -3095,7 +3197,7 @@ function StudentPortalContent() {
               </div>
 
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Nama Lengkap (Sesuai Rapot)</label>
+                <label className="form-label">Nama Lengkap (Sesuai Rapor)</label>
                 <input
                   type="text"
                   placeholder="Contoh: Aditya Pratama"
