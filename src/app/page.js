@@ -58,6 +58,8 @@ function StudentPortalContent() {
   const [selectedSemester, setSelectedSemester] = useState("Semua");
   const [selectedMataPelajaran, setSelectedMataPelajaran] = useState("Semua");
   const [selectedTingkatan, setSelectedTingkatan] = useState("Semua");
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
+  const [isDark, setIsDark] = useState(false);
 
   // Dynamic filter options derived from search results
   const tahunAjaranOptions = results ? ["Semua", ...Array.from(new Set(results.map(r => r.tahunAjaran).filter(Boolean))).sort()] : [];
@@ -102,16 +104,31 @@ function StudentPortalContent() {
             setNisn(savedNisn);
             setRememberNisn(true);
           }
+          const savedTheme = localStorage.getItem("theme");
+          const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          const dark = savedTheme ? savedTheme === "dark" : prefersDark;
+          setIsDark(dark);
+          document.documentElement.classList.toggle("dark", dark);
         } catch (_) {}
       });
     }
   }, []);
+
+  const togglePortalTheme = () => {
+    const next = !isDark;
+    setIsDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    try {
+      localStorage.setItem("theme", next ? "dark" : "light");
+    } catch (_) {}
+  };
 
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key !== "Escape") return;
       if (pinModalOpen) { setPinModalOpen(false); return; }
       if (pinPromptOpen) { setPinPromptOpen(false); return; }
+      if (generatedImage) { setGeneratedImage(null); return; }
       if (infoModalItem) { setInfoModalItem(null); return; }
       if (joinModalOpen) { setJoinModalOpen(false); return; }
       if (isPresensiOpen) { setIsPresensiOpen(false); return; }
@@ -119,7 +136,7 @@ function StudentPortalContent() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [pinModalOpen, pinPromptOpen, infoModalItem, joinModalOpen, isPresensiOpen, isSimulatorOpen]);
+  }, [pinModalOpen, pinPromptOpen, generatedImage, infoModalItem, joinModalOpen, isPresensiOpen, isSimulatorOpen]);
 
   const handleResetFilters = () => {
     setSearchQuery("");
@@ -507,18 +524,31 @@ function StudentPortalContent() {
             <p style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>Sistem Penilaian Online</p>
           </div>
         </div>
-        <Link href="/login" className="btn btn-secondary" style={{ padding: "8px 16px", fontSize: "0.85rem" }}>
-          🔐 Area Guru
-        </Link>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <button
+            type="button"
+            onClick={togglePortalTheme}
+            className="btn btn-secondary"
+            aria-label={isDark ? "Ubah ke mode terang" : "Ubah ke mode gelap"}
+            title={isDark ? "Ubah ke mode terang" : "Ubah ke mode gelap"}
+            style={{ padding: "8px 11px", fontSize: "0.9rem", minHeight: "38px" }}
+          >
+            {isDark ? "☀️" : "🌙"}
+          </button>
+          <Link href="/login" className="btn btn-secondary" style={{ padding: "8px 16px", fontSize: "0.85rem", minHeight: "38px" }}>
+            🔐 Area Guru
+          </Link>
+        </div>
       </nav>
 
       {/* Main Container */}
-      <main style={{ flex: 1, padding: "24px 16px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+      <main style={{ flex: 1, padding: results && results.length > 0 ? "18px 16px 32px" : "24px 16px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: results && results.length > 0 ? "flex-start" : "center" }}>
         
-        {/* Split Hero Layout */}
+        {/* Split Hero Layout (tersembunyi otomatis ketika nilai sudah dimuat agar fokus ke hasil) */}
+        {!(results && results.length > 0) && (
         <div className="portal-hero-container no-print">
           
-          {/* Left Column: Branding */}
+          {/* Left Column: Branding & Value Props */}
           <div className="portal-info-panel">
             <span style={{ display: "inline-block", width: "max-content", padding: "6px 12px", borderRadius: "99px", background: "var(--success-glow)", border: "1px solid rgba(16, 185, 129, 0.2)", fontSize: "0.78rem", fontWeight: "700", color: "var(--success)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "4px" }}>
               ⚡ Cek Nilai Instan
@@ -526,13 +556,126 @@ function StudentPortalContent() {
             <h2 style={{ fontSize: "clamp(1.75rem, 5vw, 2.8rem)", fontWeight: "800", letterSpacing: "-0.04em", lineHeight: 1.15, background: "linear-gradient(135deg, var(--text-primary) 30%, var(--primary))", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
               Pantau Hasil Belajar Kamu Secara Transparan
             </h2>
+            <div className="portal-steps-list" style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "6px" }}>
+              {[
+                { icon: "📊", title: "Rincian Tugas & Bobot Jelas", desc: "Lihat nilai tiap komponen lengkap dengan catatan guru dan status KKM." },
+                { icon: "✨", title: "Kalkulator Simulasi Target", desc: "Hitung perkiraan nilai akhir jika masih ada tugas yang belum dinilai." },
+                { icon: "🔐", title: "Privasi Terlindungi PIN", desc: "Pasang PIN 6 digit agar catatan belajar hanya bisa diakses olehmu." },
+              ].map((step) => (
+                <div key={step.title} style={{ display: "flex", alignItems: "flex-start", gap: "10px", padding: "10px 12px", borderRadius: "10px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)" }}>
+                  <span style={{ fontSize: "1.15rem", lineHeight: 1.2 }}>{step.icon}</span>
+                  <div>
+                    <div style={{ fontSize: "0.84rem", fontWeight: "800", color: "var(--text-primary)" }}>{step.title}</div>
+                    <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>{step.desc}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
             <div style={{ marginTop: "4px" }}>
               <CraftedCredit size="0.86rem" />
             </div>
           </div>
 
-          {/* Right Column: Search Card Form */}
+          {/* Right Column: Search Card Form / PIN Gate Terpadu */}
           <div className="portal-form-panel">
+            {pinRequired ? (
+              <div id="pin-gate" className="glass-card shadow-lg animate-fade-in" style={{ width: "100%", padding: "24px", border: "1px solid var(--border-color)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                  <button
+                    type="button"
+                    onClick={() => { setPinRequired(false); setPinError(""); setForgotPinMode(false); setPinInput(""); }}
+                    style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "0.8rem", fontWeight: "700", cursor: "pointer", padding: "4px 0" }}
+                  >
+                    ← Ganti NISN / Metode
+                  </button>
+                  <span style={{ fontSize: "0.72rem", fontFamily: "monospace", color: "var(--text-muted)", fontWeight: "700" }}>
+                    NISN: {nisn}
+                  </span>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
+                  <span style={{ fontSize: "1.6rem" }}>{forgotPinMode ? "🔑" : "🔒"}</span>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: "1.12rem", fontWeight: "800" }}>
+                      {forgotPinMode ? "Reset PIN Pengaman" : "Masukkan PIN Pengaman"}
+                    </h3>
+                    <p style={{ margin: "2px 0 0 0", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                      {forgotPinMode
+                        ? "Jawab pertanyaan keamanan yang Anda buat untuk mengatur PIN baru."
+                        : "Akun ini dilindungi PIN pribadi agar nilai tidak dilihat orang lain."}
+                    </p>
+                  </div>
+                </div>
+
+                {pinError && (
+                  <div role="alert" style={{ padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(239, 68, 68, 0.1)", border: "1px solid rgba(239, 68, 68, 0.3)", color: "#ef4444", fontSize: "0.8rem", fontWeight: "600", marginBottom: "12px" }}>
+                    {pinError}
+                  </div>
+                )}
+
+                {!forgotPinMode ? (
+                  <form onSubmit={handleVerifyPin} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                    <div style={{ padding: "8px 0 4px 0" }}>
+                      <PinDigitInput
+                        value={pinInput}
+                        onChange={setPinInput}
+                        autoFocus
+                        disabled={pinVerifying}
+                      />
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                      <button
+                        type="button"
+                        onClick={() => { setForgotPinMode(true); setPinError(""); }}
+                        style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "0.8rem", fontWeight: "700", cursor: "pointer", padding: "6px 0" }}
+                      >
+                        Lupa PIN?
+                      </button>
+                      <button type="submit" disabled={pinVerifying} className="btn btn-primary" style={{ padding: "10px 18px", fontSize: "0.85rem", fontWeight: "700" }}>
+                        {pinVerifying ? "Memeriksa..." : "🔓 Buka Nilai"}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <form onSubmit={handleResetPin} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                    <div style={{ padding: "10px 12px", borderRadius: "8px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", fontSize: "0.82rem" }}>
+                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase", marginBottom: "2px" }}>Pertanyaan Keamanan:</div>
+                      <div style={{ fontWeight: "700", color: "var(--text-primary)" }}>{pinSecurityQuestion || "Pertanyaan Keamanan"}</div>
+                    </div>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="Jawaban Anda..."
+                      value={resetAnswer}
+                      onChange={(e) => setResetAnswer(e.target.value)}
+                      autoFocus
+                    />
+                    <div>
+                      <label style={{ fontSize: "0.75rem", fontWeight: "700", display: "block", marginBottom: "6px", color: "var(--text-secondary)" }}>
+                        PIN Baru (6 digit angka)
+                      </label>
+                      <PinDigitInput
+                        value={resetNewPin}
+                        onChange={setResetNewPin}
+                        disabled={resetLoading}
+                      />
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                      <button
+                        type="button"
+                        onClick={() => { setForgotPinMode(false); setPinError(""); }}
+                        style={{ background: "none", border: "none", color: "var(--text-secondary)", fontSize: "0.8rem", fontWeight: "600", cursor: "pointer", padding: "6px 0" }}
+                      >
+                        ← Kembali ke PIN
+                      </button>
+                      <button type="submit" disabled={resetLoading} className="btn btn-primary" style={{ padding: "10px 16px", fontSize: "0.85rem", fontWeight: "700" }}>
+                        {resetLoading ? "Menyimpan..." : "Reset & Buka Nilai"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            ) : (
             <div className="glass-card shadow-lg animate-fade-in" style={{ width: "100%", padding: "24px", border: "1px solid var(--border-color)" }}>
               <div style={{ marginBottom: "14px", textAlign: "center" }}>
                 <h3 style={{ fontSize: "1.4rem", fontWeight: "800", color: "var(--text-primary)", letterSpacing: "-0.02em" }}>Cari Nilai Siswa</h3>
@@ -788,95 +931,10 @@ function StudentPortalContent() {
                 </a>
               </div>
             </div>
+            )}
           </div>
 
         </div>
-
-        {/* PIN Security Gate */}
-        {pinRequired && (
-          <div id="pin-gate" className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "460px", padding: "24px", marginBottom: "24px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
-              <span style={{ fontSize: "1.6rem" }}>{forgotPinMode ? "🔑" : "🔒"}</span>
-              <div>
-                <h3 style={{ margin: 0, fontSize: "1.1rem", fontWeight: "800" }}>
-                  {forgotPinMode ? "Reset PIN Pengaman" : "Masukkan PIN Pengaman"}
-                </h3>
-                <p style={{ margin: "2px 0 0 0", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-                  {forgotPinMode
-                    ? "Jawab pertanyaan keamanan yang Anda buat untuk mengatur PIN baru."
-                    : "Akun siswa ini dilindungi PIN pribadi agar nilai tidak dilihat orang lain."}
-                </p>
-              </div>
-            </div>
-
-            {pinError && (
-              <div style={{ padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(239, 68, 68, 0.1)", border: "1px solid rgba(239, 68, 68, 0.3)", color: "#ef4444", fontSize: "0.8rem", fontWeight: "600", marginBottom: "12px" }}>
-                {pinError}
-              </div>
-            )}
-
-            {!forgotPinMode ? (
-              <form onSubmit={handleVerifyPin} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                <div style={{ padding: "8px 0 4px 0" }}>
-                  <PinDigitInput
-                    value={pinInput}
-                    onChange={setPinInput}
-                    autoFocus
-                    disabled={pinVerifying}
-                  />
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-                  <button
-                    type="button"
-                    onClick={() => { setForgotPinMode(true); setPinError(""); }}
-                    style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "0.8rem", fontWeight: "700", cursor: "pointer", padding: 0 }}
-                  >
-                    Lupa PIN?
-                  </button>
-                  <button type="submit" disabled={pinVerifying} className="btn btn-primary" style={{ padding: "8px 18px", fontSize: "0.85rem", fontWeight: "700" }}>
-                    {pinVerifying ? "Memeriksa..." : "🔓 Buka Nilai"}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleResetPin} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                <div style={{ padding: "10px 12px", borderRadius: "8px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", fontSize: "0.82rem" }}>
-                  <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase", marginBottom: "2px" }}>Pertanyaan Keamanan:</div>
-                  <div style={{ fontWeight: "700", color: "var(--text-primary)" }}>{pinSecurityQuestion || "Pertanyaan Keamanan"}</div>
-                </div>
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="Jawaban Anda..."
-                  value={resetAnswer}
-                  onChange={(e) => setResetAnswer(e.target.value)}
-                  autoFocus
-                />
-                <div>
-                  <label style={{ fontSize: "0.75rem", fontWeight: "700", display: "block", marginBottom: "6px", color: "var(--text-secondary)" }}>
-                    PIN Baru (6 digit angka)
-                  </label>
-                  <PinDigitInput
-                    value={resetNewPin}
-                    onChange={setResetNewPin}
-                    disabled={resetLoading}
-                  />
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-                  <button
-                    type="button"
-                    onClick={() => { setForgotPinMode(false); setPinError(""); }}
-                    style={{ background: "none", border: "none", color: "var(--text-secondary)", fontSize: "0.8rem", fontWeight: "600", cursor: "pointer", padding: 0 }}
-                  >
-                    ← Kembali ke PIN
-                  </button>
-                  <button type="submit" disabled={resetLoading} className="btn btn-primary" style={{ padding: "8px 16px", fontSize: "0.85rem", fontWeight: "700" }}>
-                    {resetLoading ? "Menyimpan..." : "Reset & Buka Nilai"}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
         )}
 
         {/* Search Results */}
@@ -937,21 +995,30 @@ function StudentPortalContent() {
              {activeClassId === null ? (
               /* CARD GRID VIEW */
               <>
-                {/* Filter Bar */}
-                {results.length > 1 && (
-                  <div className="glass-card" style={{ display: "flex", gap: "16px", flexWrap: "wrap", padding: "16px", alignItems: "center", marginBottom: "16px" }}>
-                    <div style={{ flex: 1, minWidth: "200px", margin: 0 }}>
+                {/* Filter Bar (adaptif: tampil penuh jika kelas > 2, ringkas di ponsel) */}
+                {results.length > 2 && (
+                  <div className="glass-card" style={{ display: "flex", flexDirection: "column", gap: "12px", padding: "14px 16px", marginBottom: "16px" }}>
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                       <input
                         type="text"
                         placeholder="🔍 Cari nama kelas atau mapel..."
                         className="form-input"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        style={{ padding: "8px 12px", fontSize: "0.85rem" }}
+                        style={{ padding: "8px 12px", fontSize: "0.85rem", flex: 1, minWidth: 0 }}
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowMobileFilters((prev) => !prev)}
+                        className="btn btn-secondary portal-filter-toggle-btn"
+                        aria-expanded={showMobileFilters}
+                        style={{ padding: "8px 12px", fontSize: "0.78rem", fontWeight: "700", whiteSpace: "nowrap" }}
+                      >
+                        ⚙️ {showMobileFilters ? "Tutup ▲" : "Filter ▼"}
+                      </button>
                     </div>
                     
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "10px", width: "100%" }}>
+                    <div className={`portal-filter-dropdowns ${showMobileFilters ? "is-open" : ""}`}>
                       <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0 }}>
                         <label style={{ fontSize: "0.72rem", fontWeight: "700", color: "var(--text-secondary)" }}>Tahun Pelajaran</label>
                         <select
@@ -1020,11 +1087,26 @@ function StudentPortalContent() {
                       "linear-gradient(135deg, #ec4899, #be185d)",
                     ];
                     const cardGradient = gradients[index % gradients.length];
+                    const isTopPred =
+                      res.predikat === (res.skema?.statusA || "A") ||
+                      res.predikat === (res.skema?.statusB || "B") ||
+                      res.predikat === "A" ||
+                      res.predikat === "B";
+                    const isMidPred = res.predikat === (res.skema?.statusC || "C") || res.predikat === "C";
                     
                     return (
                       <div
                         key={res.kelasId}
-                        className="glass-card animate-fade-in"
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setActiveClassId(res.kelasId);
+                            setSimulationScores({});
+                          }
+                        }}
+                        className="glass-card animate-fade-in portal-class-card"
                         style={{
                           display: "flex",
                           flexDirection: "column",
@@ -1078,14 +1160,14 @@ function StudentPortalContent() {
                                   width: "42px",
                                   height: "42px",
                                   borderRadius: "50%",
-                                  backgroundColor: res.predikat === "A" || res.predikat === "B" ? "var(--success-glow)" : res.predikat === "C" ? "var(--warning-glow)" : "var(--danger-glow)",
-                                  border: `1.5px solid ${res.predikat === "A" || res.predikat === "B" ? "var(--success)" : res.predikat === "C" ? "var(--warning)" : "var(--danger)"}`,
+                                  backgroundColor: isTopPred ? "var(--success-glow)" : isMidPred ? "var(--warning-glow)" : "var(--danger-glow)",
+                                  border: `1.5px solid ${isTopPred ? "var(--success)" : isMidPred ? "var(--warning)" : "var(--danger)"}`,
                                   display: "flex",
                                   alignItems: "center",
                                   justifyContent: "center",
                                   fontSize: "1.1rem",
                                   fontWeight: "800",
-                                  color: res.predikat === "A" || res.predikat === "B" ? "var(--success)" : res.predikat === "C" ? "var(--warning)" : "var(--danger)"
+                                  color: isTopPred ? "var(--success)" : isMidPred ? "var(--warning)" : "var(--danger)"
                                 }}
                               >
                                 {res.predikat}
@@ -1256,13 +1338,13 @@ function StudentPortalContent() {
                           ⬅️ Kembali ke Daftar Kelas
                         </button>
 
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <div className="portal-detail-actions" style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                           {showSimBtn && (
                             <button
                               type="button"
                               onClick={() => setIsSimulatorOpen(true)}
                               className="compact-action-btn"
-                              style={{ border: "1px solid rgba(59,130,246,0.3)", background: "rgba(59,130,246,0.08)", color: "var(--primary)", flex: "0 1 auto", minWidth: "auto" }}
+                              style={{ border: "1px solid rgba(59,130,246,0.3)", background: "rgba(59,130,246,0.08)", color: "var(--primary)" }}
                             >
                               ✨ Simulasi
                             </button>
@@ -1272,7 +1354,7 @@ function StudentPortalContent() {
                             onClick={() => handleDownloadImage(res.kelasId)}
                             disabled={isGenerating}
                             className="compact-action-btn"
-                            style={{ border: "1px solid rgba(16,185,129,0.3)", background: "rgba(16,185,129,0.08)", color: "#059669", cursor: isGenerating ? "wait" : "pointer", opacity: isGenerating ? 0.6 : 1, flex: "0 1 auto", minWidth: "auto" }}
+                            style={{ border: "1px solid rgba(16,185,129,0.3)", background: "rgba(16,185,129,0.08)", color: "#059669", cursor: isGenerating ? "wait" : "pointer", opacity: isGenerating ? 0.6 : 1 }}
                           >
                             {isGenerating ? "⏳ Menyiapkan..." : "📸 Bagikan"}
                           </button>
@@ -1280,7 +1362,7 @@ function StudentPortalContent() {
                             type="button"
                             onClick={handlePrintKHS}
                             className="compact-action-btn"
-                            style={{ border: "1px solid rgba(245,158,11,0.3)", background: "rgba(245,158,11,0.08)", color: "#d97706", flex: "0 1 auto", minWidth: "auto" }}
+                            style={{ border: "1px solid rgba(245,158,11,0.3)", background: "rgba(245,158,11,0.08)", color: "#d97706" }}
                           >
                             🖨️ Cetak KHS
                           </button>
@@ -1314,7 +1396,7 @@ function StudentPortalContent() {
                               </p>
                             </div>
 
-                            <div style={{
+                            <div className="portal-student-badge-box" style={{
                               display: "flex",
                               flexDirection: "column",
                               alignItems: "flex-end",
@@ -1339,7 +1421,7 @@ function StudentPortalContent() {
                           </div>
 
                           {/* ZONA 2: Unified Academic Summary Grid */}
-                          <div style={{
+                          <div className="portal-kpi-grid" style={{
                             display: "grid",
                             gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
                             gap: "10px",
@@ -1551,7 +1633,7 @@ function StudentPortalContent() {
                             </div>
                           </div>
 
-                          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                          <div className="portal-detail-grid">
                             {res.detailNilai.map((col) => {
                               const isExpanded = expandedGroups[col.kolomId] !== false;
                               const colTone = getScoreTone(col.nilaiAsli, col.isMayoritasSudah);
@@ -1594,7 +1676,7 @@ function StudentPortalContent() {
                                   title={titleText}
                                   aria-label={ariaLabel}
                                 >
-                                  !
+                                  ⓘ
                                 </button>
                               );
 
@@ -1704,6 +1786,7 @@ function StudentPortalContent() {
                               return (
                                 <div
                                   key={col.kolomId}
+                                  className="portal-detail-group-card"
                                   style={{
                                     border: "1px solid rgba(59, 130, 246, 0.28)",
                                     borderRadius: "10px",
@@ -1882,7 +1965,7 @@ function StudentPortalContent() {
                           </div>
 
                           <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "10px", marginBottom: 0, textAlign: "right" }}>
-                            * Klik tombol (!) di sebelah nilai untuk rincian bobot &amp; keterangan. Batas ketuntasan (KKM): {res.kkm}.
+                            * Ketuk ikon (ⓘ) di sebelah nilai untuk rincian bobot &amp; keterangan. Batas ketuntasan (KKM): {res.kkm}.
                           </p>
 
                           {/* Catatan Guru Pengampu (Semi-formal di bawah tabel nilai) */}
@@ -2489,8 +2572,12 @@ function StudentPortalContent() {
 
       {/* Modal Preview Gambar (Global to Portal) */}
       {generatedImage && (
-        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.85)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, backdropFilter: "blur(8px)", padding: "20px" }} className="animate-fade-in">
-          <div style={{ display: "flex", flexDirection: "column", gap: "12px", alignItems: "center", width: "100%", maxWidth: "450px" }}>
+        <div
+          onClick={() => setGeneratedImage(null)}
+          style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.85)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, backdropFilter: "blur(8px)", padding: "16px" }}
+          className="animate-fade-in"
+        >
+          <div onClick={(e) => e.stopPropagation()} style={{ display: "flex", flexDirection: "column", gap: "12px", alignItems: "center", width: "100%", maxWidth: "560px" }}>
             
             <div style={{ position: "relative", width: "100%", maxHeight: "75vh", overflow: "auto", borderRadius: "16px", boxShadow: "0 20px 50px rgba(0,0,0,0.5)", border: "1px solid rgba(255,255,255,0.1)", display: "flex", justifyContent: "center" }}>
               <img src={generatedImage.url} alt="Pratinjau Rapor" style={{ width: "100%", objectFit: "contain" }} />
@@ -2527,18 +2614,68 @@ function StudentPortalContent() {
         
         let displayNilaiAkhir = activeRes.nilaiAkhir;
         let displayPredikat = activeRes.predikat;
+        const simItems = [];
+
+        activeRes.detailNilai.forEach((col) => {
+          if (col.isGroup && col.subDetail?.length > 0) {
+            const hasAnyBlankSub = col.subDetail.some(s => s.nilaiAsli === null || s.nilaiAsli === "-" || s.nilaiAsli === "");
+            if (hasAnyBlankSub) {
+              col.subDetail.forEach((sub) => {
+                if (sub.nilaiAsli === null || sub.nilaiAsli === "-" || sub.nilaiAsli === "") {
+                  simItems.push({
+                    simKey: `${col.kolomId}__${sub.subId}`,
+                    title: `${col.namaKolom} › ${sub.nama}`,
+                    subtitle: col.hitungMetode === "persentase" ? `Porsi ${sub.bobot || 0}% di grup (${col.bobot}% total)` : `Bagian dari ${col.namaKolom} (${col.bobot}% total)`,
+                  });
+                }
+              });
+            }
+          } else if (col.nilaiAsli === null || col.nilaiAsli === "-" || col.nilaiAsli === "") {
+            simItems.push({
+              simKey: col.kolomId,
+              title: col.namaKolom,
+              subtitle: `Bobot: ${col.bobot}%`,
+            });
+          }
+        });
         
         if (isSimulatorOpen) {
           let simTotalNilai = 0;
           let simTotalBobot = 0;
           
           activeRes.detailNilai.forEach((col) => {
-            let scoreVal = col.nilaiAsli;
-            if (scoreVal === null || scoreVal === "-" || scoreVal === "") {
-              if (simulationScores[col.kolomId] !== undefined && simulationScores[col.kolomId] !== "") {
-                scoreVal = Number(simulationScores[col.kolomId]);
-              } else {
-                scoreVal = 0;
+            let scoreVal = null;
+            if (col.isGroup && col.subDetail?.length > 0) {
+              let subSum = 0;
+              let subWeight = 0;
+              let subCount = 0;
+              col.subDetail.forEach((sub) => {
+                const rawSub = sub.nilaiAsli;
+                let sVal = null;
+                if (typeof rawSub === "number" && !isNaN(rawSub)) {
+                  sVal = rawSub;
+                } else {
+                  const simStr = simulationScores[`${col.kolomId}__${sub.subId}`];
+                  sVal = simStr !== undefined && simStr !== "" ? Number(simStr) : 0;
+                }
+                if (col.hitungMetode === "persentase") {
+                  subSum += sVal * (sub.bobot || 0);
+                  subWeight += (sub.bobot || 0);
+                } else {
+                  subSum += sVal;
+                }
+                subCount++;
+              });
+              if (subCount > 0) {
+                scoreVal = col.hitungMetode === "persentase"
+                  ? (subWeight > 0 ? subSum / subWeight : 0)
+                  : (subSum / subCount);
+              }
+            } else {
+              scoreVal = col.nilaiAsli;
+              if (scoreVal === null || scoreVal === "-" || scoreVal === "") {
+                const simStr = simulationScores[col.kolomId];
+                scoreVal = simStr !== undefined && simStr !== "" ? Number(simStr) : 0;
               }
             }
             if (typeof scoreVal === 'number' && !isNaN(scoreVal)) {
@@ -2551,106 +2688,122 @@ function StudentPortalContent() {
             let simFinal = (simTotalNilai / simTotalBobot) * 100;
             displayNilaiAkhir = Number(simFinal.toFixed(2));
             
-            displayPredikat = 'E';
-            if (displayNilaiAkhir >= activeRes.skema.A) displayPredikat = 'A';
-            else if (displayNilaiAkhir >= activeRes.skema.B) displayPredikat = 'B';
-            else if (displayNilaiAkhir >= activeRes.skema.C) displayPredikat = 'C';
-            else if (displayNilaiAkhir >= activeRes.skema.D) displayPredikat = 'D';
+            const skema = activeRes.skema || {};
+            displayPredikat = skema.statusD || 'D';
+            if (displayNilaiAkhir >= skema.A) displayPredikat = skema.statusA || 'A';
+            else if (displayNilaiAkhir >= skema.B) displayPredikat = skema.statusB || 'B';
+            else if (displayNilaiAkhir >= skema.C) displayPredikat = skema.statusC || 'C';
+            else if (displayNilaiAkhir >= skema.D) displayPredikat = skema.statusD || 'D';
           }
         }
 
-        const handleSimulationChange = async (kolomId, val) => {
-          setSimulationScores(prev => ({...prev, [kolomId]: val}));
+        const handleSimulationChange = (simKey, val) => {
+          if (val === "") {
+            setSimulationScores(prev => ({ ...prev, [simKey]: "" }));
+            return;
+          }
+          const clean = val.replace(/[^0-9]/g, "").slice(0, 3);
+          const clamped = clean !== "" && Number(clean) > 100 ? "100" : clean;
+          setSimulationScores(prev => ({ ...prev, [simKey]: clamped }));
         };
 
         return (
           <>
                       {/* Simulator Modal Pop-up */}
                       {isSimulatorOpen && (
-                        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(4px)" }} className="animate-fade-in">
-                          <div className="glass-card" style={{ width: "90%", maxWidth: "500px", padding: "30px", display: "flex", flexDirection: "column", gap: "12px", position: "relative", backgroundColor: "var(--bg-primary)", maxHeight: "90vh", overflowY: "auto" }}>
-                            <button onClick={() => setIsSimulatorOpen(false)} style={{ position: "absolute", top: "15px", right: "15px", background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)" }}>✕</button>
+                        <div
+                          onClick={() => setIsSimulatorOpen(false)}
+                          style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1150, backdropFilter: "blur(4px)", padding: "12px" }}
+                          className="animate-fade-in"
+                        >
+                          <div onClick={(e) => e.stopPropagation()} className="glass-card portal-modal-card" style={{ width: "100%", maxWidth: "500px", display: "flex", flexDirection: "column", gap: "12px", position: "relative", backgroundColor: "var(--bg-primary)", maxHeight: "90dvh", overflow: "hidden" }}>
+                            <button aria-label="Tutup simulasi target" onClick={() => setIsSimulatorOpen(false)} style={{ position: "absolute", top: "12px", right: "12px", background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)", minWidth: "36px", minHeight: "36px" }}>✕</button>
                             
-                            <div style={{ textAlign: "center" }}>
-                              <span style={{ fontSize: "2rem" }}>✨</span>
-                              <h3 style={{ fontSize: "1.3rem", fontWeight: "800", color: "var(--primary)", marginTop: "10px", marginBottom: "4px" }}>Kalkulator Simulasi Target</h3>
-                              <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem", lineHeight: "1.5" }}>Isi target skor Anda pada tugas yang masih kosong untuk melihat proyeksi hasil akhir murni (aktual).</p>
+                            <div style={{ textAlign: "center", flexShrink: 0 }}>
+                              <span style={{ fontSize: "1.8rem" }}>✨</span>
+                              <h3 style={{ fontSize: "1.2rem", fontWeight: "800", color: "var(--primary)", marginTop: "6px", marginBottom: "4px" }}>Kalkulator Simulasi Target</h3>
+                              <p style={{ color: "var(--text-secondary)", fontSize: "0.82rem", lineHeight: "1.45", margin: 0 }}>Isi perkiraan nilai tugas yang masih kosong untuk melihat proyeksi nilai akhir.</p>
                             </div>
                             
-                            <div style={{ background: "var(--primary-glow)", padding: "16px", borderRadius: "var(--radius-sm)", textAlign: "center", border: "1px solid rgba(59, 130, 246, 0.2)" }}>
-                              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: "700" }}>PROYEKSI NILAI AKHIR AKTUAL</span>
-                              <h3 style={{ fontSize: "2.5rem", fontWeight: "800", color: "var(--primary)", margin: "4px 0", lineHeight: 1 }}>{displayNilaiAkhir ?? "-"}</h3>
+                            <div style={{ background: "var(--primary-glow)", padding: "12px", borderRadius: "var(--radius-sm)", textAlign: "center", border: "1px solid rgba(59, 130, 246, 0.2)", flexShrink: 0 }}>
+                              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700" }}>PROYEKSI NILAI AKHIR AKTUAL</span>
+                              <h3 style={{ fontSize: "2.2rem", fontWeight: "800", color: "var(--primary)", margin: "4px 0", lineHeight: 1 }}>{displayNilaiAkhir ?? "-"}</h3>
                               <span className="badge badge-primary" style={{ fontSize: "0.7rem" }}>PREDIKAT: {displayPredikat ?? "-"}</span>
                             </div>
 
-                            <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "40vh", overflowY: "auto", paddingRight: "10px" }}>
-                              {activeRes.detailNilai.map((col) => (col.nilaiAsli === null || col.nilaiAsli === "-" || col.nilaiAsli === "") ? (
-                                <div key={col.kolomId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", background: "var(--bg-secondary)" }}>
-                                  <div>
-                                    <h4 style={{ fontSize: "0.9rem", fontWeight: "700", margin: 0 }}>{col.namaKolom || col.namaKomom}</h4>
-                                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Bobot: {col.bobot}%</span>
+                            <div style={{ display: "flex", flexDirection: "column", gap: "8px", flex: 1, minHeight: 0, overflowY: "auto", paddingRight: "4px" }}>
+                              {simItems.map((item) => (
+                                <div key={item.simKey} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "10px 12px", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", background: "var(--bg-secondary)" }}>
+                                  <div style={{ minWidth: 0, flex: 1 }}>
+                                    <h4 style={{ fontSize: "0.86rem", fontWeight: "700", margin: 0, wordBreak: "break-word" }}>{item.title}</h4>
+                                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{item.subtitle}</span>
                                   </div>
                                   <input 
-                                    type="number" 
-                                    min="0" 
-                                    max="100" 
-                                    placeholder="Skor (0-100)" 
-                                    value={simulationScores[col.kolomId] || ""}
-                                    onChange={(e) => handleSimulationChange(col.kolomId, e.target.value)}
-                                    style={{ padding: "8px 12px", borderRadius: "6px", border: "1px solid var(--primary)", background: "var(--bg-primary)", color: "var(--text-primary)", fontWeight: "700", width: "120px", fontSize: "0.9rem", outline: "none" }}
+                                    type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    maxLength={3}
+                                    placeholder="0–100" 
+                                    value={simulationScores[item.simKey] || ""}
+                                    onChange={(e) => handleSimulationChange(item.simKey, e.target.value)}
+                                    style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid var(--primary)", background: "var(--bg-primary)", color: "var(--text-primary)", fontWeight: "700", width: "92px", textAlign: "center", fontSize: "0.9rem", outline: "none", flexShrink: 0 }}
                                   />
                                 </div>
-                              ) : null)}
+                              ))}
                             </div>
                             
-                            <button onClick={() => setSimulationScores({})} className="btn btn-secondary" style={{ width: "100%", padding: "10px", fontSize: "0.85rem" }}>Reset Simulasi</button>
+                            <button type="button" onClick={() => setSimulationScores({})} className="btn btn-secondary" style={{ width: "100%", padding: "10px", fontSize: "0.85rem", flexShrink: 0 }}>Reset Simulasi</button>
                           </div>
                         </div>
                       )}
 
                       {/* Attendance Recap Modal Pop-up */}
                       {isPresensiOpen && activeRes.rekapPresensi && activeRes.rekapPresensi.totalPertemuan > 0 && (
-                        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(4px)" }} className="animate-fade-in">
-                          <div className="glass-card" style={{ width: "90%", maxWidth: "600px", padding: "30px", display: "flex", flexDirection: "column", gap: "12px", position: "relative", backgroundColor: "var(--bg-primary)", maxHeight: "90vh", overflow: "hidden" }}>
-                            <button onClick={() => setIsPresensiOpen(false)} style={{ position: "absolute", top: "15px", right: "15px", background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)", zIndex: 10 }}>✕</button>
+                        <div
+                          onClick={() => setIsPresensiOpen(false)}
+                          style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1150, backdropFilter: "blur(4px)", padding: "12px" }}
+                          className="animate-fade-in"
+                        >
+                          <div onClick={(e) => e.stopPropagation()} className="glass-card portal-modal-card" style={{ width: "100%", maxWidth: "600px", display: "flex", flexDirection: "column", gap: "12px", position: "relative", backgroundColor: "var(--bg-primary)", maxHeight: "90dvh", overflow: "hidden" }}>
+                            <button aria-label="Tutup rekap presensi" onClick={() => setIsPresensiOpen(false)} style={{ position: "absolute", top: "12px", right: "12px", background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)", zIndex: 10, minWidth: "36px", minHeight: "36px" }}>✕</button>
                             
-                            <div style={{ textAlign: "center" }}>
-                              <span style={{ fontSize: "2rem" }}>📅</span>
-                              <h3 style={{ fontSize: "1.3rem", fontWeight: "800", color: "var(--primary)", marginTop: "10px", marginBottom: "4px" }}>Rekap Presensi Kehadiran</h3>
-                              <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem", lineHeight: "1.5" }}>Detail catatan kehadiran Anda selama semester ini.</p>
+                            <div style={{ textAlign: "center", flexShrink: 0 }}>
+                              <span style={{ fontSize: "1.8rem" }}>📅</span>
+                              <h3 style={{ fontSize: "1.2rem", fontWeight: "800", color: "var(--primary)", marginTop: "6px", marginBottom: "4px" }}>Rekap Presensi Kehadiran</h3>
+                              <p style={{ color: "var(--text-secondary)", fontSize: "0.82rem", lineHeight: "1.45", margin: 0 }}>Detail catatan kehadiran Anda selama semester ini.</p>
                             </div>
                             
                             {/* Attendance Summary Cards */}
-                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(80px, 1fr))", gap: "8px", textAlign: "center" }}>
-                              <div style={{ background: "rgba(16, 185, 129, 0.1)", border: "1px solid rgba(16, 185, 129, 0.2)", padding: "10px 3px", borderRadius: "var(--radius-sm)" }}>
-                                <div style={{ fontSize: "0.65rem", color: "var(--success)", fontWeight: "800" }}>HADIR</div>
-                                <div style={{ fontSize: "1.2rem", fontWeight: "800", color: "var(--success)" }}>{activeRes.rekapPresensi.summary.H}</div>
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(75px, 1fr))", gap: "6px", textAlign: "center", flexShrink: 0 }}>
+                              <div style={{ background: "rgba(16, 185, 129, 0.1)", border: "1px solid rgba(16, 185, 129, 0.2)", padding: "8px 3px", borderRadius: "var(--radius-sm)" }}>
+                                <div style={{ fontSize: "0.62rem", color: "var(--success)", fontWeight: "800" }}>HADIR</div>
+                                <div style={{ fontSize: "1.1rem", fontWeight: "800", color: "var(--success)" }}>{activeRes.rekapPresensi.summary.H}</div>
                               </div>
-                              <div style={{ background: "rgba(245, 158, 11, 0.1)", border: "1px solid rgba(245, 158, 11, 0.2)", padding: "10px 3px", borderRadius: "var(--radius-sm)" }}>
-                                <div style={{ fontSize: "0.65rem", color: "var(--warning)", fontWeight: "800" }}>IZIN</div>
-                                <div style={{ fontSize: "1.2rem", fontWeight: "800", color: "var(--warning)" }}>{activeRes.rekapPresensi.summary.I}</div>
+                              <div style={{ background: "rgba(245, 158, 11, 0.1)", border: "1px solid rgba(245, 158, 11, 0.2)", padding: "8px 3px", borderRadius: "var(--radius-sm)" }}>
+                                <div style={{ fontSize: "0.62rem", color: "var(--warning)", fontWeight: "800" }}>IZIN</div>
+                                <div style={{ fontSize: "1.1rem", fontWeight: "800", color: "var(--warning)" }}>{activeRes.rekapPresensi.summary.I}</div>
                               </div>
-                              <div style={{ background: "rgba(59, 130, 246, 0.1)", border: "1px solid rgba(59, 130, 246, 0.2)", padding: "10px 3px", borderRadius: "var(--radius-sm)" }}>
-                                <div style={{ fontSize: "0.65rem", color: "#3b82f6", fontWeight: "800" }}>SAKIT</div>
-                                <div style={{ fontSize: "1.2rem", fontWeight: "800", color: "#3b82f6" }}>{activeRes.rekapPresensi.summary.S}</div>
+                              <div style={{ background: "rgba(59, 130, 246, 0.1)", border: "1px solid rgba(59, 130, 246, 0.2)", padding: "8px 3px", borderRadius: "var(--radius-sm)" }}>
+                                <div style={{ fontSize: "0.62rem", color: "#3b82f6", fontWeight: "800" }}>SAKIT</div>
+                                <div style={{ fontSize: "1.1rem", fontWeight: "800", color: "#3b82f6" }}>{activeRes.rekapPresensi.summary.S}</div>
                               </div>
-                              <div style={{ background: "rgba(139, 92, 246, 0.1)", border: "1px solid rgba(139, 92, 246, 0.2)", padding: "10px 3px", borderRadius: "var(--radius-sm)" }}>
-                                <div style={{ fontSize: "0.65rem", color: "#8b5cf6", fontWeight: "800" }}>DISPEN</div>
-                                <div style={{ fontSize: "1.2rem", fontWeight: "800", color: "#8b5cf6" }}>{activeRes.rekapPresensi.summary.D || 0}</div>
+                              <div style={{ background: "rgba(139, 92, 246, 0.1)", border: "1px solid rgba(139, 92, 246, 0.2)", padding: "8px 3px", borderRadius: "var(--radius-sm)" }}>
+                                <div style={{ fontSize: "0.62rem", color: "#8b5cf6", fontWeight: "800" }}>DISPEN</div>
+                                <div style={{ fontSize: "1.1rem", fontWeight: "800", color: "#8b5cf6" }}>{activeRes.rekapPresensi.summary.D || 0}</div>
                               </div>
-                              <div style={{ background: "rgba(239, 68, 68, 0.1)", border: "1px solid rgba(239, 68, 68, 0.2)", padding: "10px 3px", borderRadius: "var(--radius-sm)" }}>
-                                <div style={{ fontSize: "0.65rem", color: "var(--danger)", fontWeight: "800" }}>ALPHA</div>
-                                <div style={{ fontSize: "1.2rem", fontWeight: "800", color: "var(--danger)" }}>{activeRes.rekapPresensi.summary.A}</div>
+                              <div style={{ background: "rgba(239, 68, 68, 0.1)", border: "1px solid rgba(239, 68, 68, 0.2)", padding: "8px 3px", borderRadius: "var(--radius-sm)" }}>
+                                <div style={{ fontSize: "0.62rem", color: "var(--danger)", fontWeight: "800" }}>ALPHA</div>
+                                <div style={{ fontSize: "1.1rem", fontWeight: "800", color: "var(--danger)" }}>{activeRes.rekapPresensi.summary.A}</div>
                               </div>
-                              <div style={{ background: "var(--primary-glow)", border: "1px solid rgba(59, 130, 246, 0.2)", padding: "10px 3px", borderRadius: "var(--radius-sm)", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+                              <div style={{ background: "var(--primary-glow)", border: "1px solid rgba(59, 130, 246, 0.2)", padding: "8px 3px", borderRadius: "var(--radius-sm)", display: "flex", flexDirection: "column", justifyContent: "center" }}>
                                 <div style={{ fontSize: "0.6rem", color: "var(--primary)", fontWeight: "800" }}>HADIR %</div>
-                                <div style={{ fontSize: "1.1rem", fontWeight: "800", color: "var(--primary)" }}>{activeRes.rekapPresensi.persentase}%</div>
+                                <div style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--primary)" }}>{activeRes.rekapPresensi.persentase}%</div>
                               </div>
                             </div>
 
                             {/* Meeting list */}
-                            <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "40vh", overflowY: "auto", paddingRight: "10px" }}>
-                              <table className="premium-table" style={{ fontSize: "0.85rem" }}>
+                            <div style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "auto" }}>
+                              <table className="premium-table" style={{ fontSize: "0.84rem", width: "100%" }}>
                                 <thead>
                                   <tr>
                                     <th>Pertemuan</th>
@@ -2663,7 +2816,7 @@ function StudentPortalContent() {
                                   {activeRes.rekapPresensi.detail.map((p, idx) => (
                                     <tr key={p.pertemuanId || idx}>
                                       <td style={{ fontWeight: "700" }}>{p.nama}</td>
-                                      <td>{p.tanggal ? new Date(p.tanggal).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : "-"}</td>
+                                      <td style={{ whiteSpace: "nowrap" }}>{p.tanggal ? new Date(p.tanggal).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : "-"}</td>
                                       <td style={{ color: "var(--text-secondary)" }}>{p.materi || "—"}</td>
                                       <td style={{ textAlign: "center" }}>
                                         <span style={{ 
@@ -2693,7 +2846,7 @@ function StudentPortalContent() {
                               </table>
                             </div>
                             
-                            <button onClick={() => setIsPresensiOpen(false)} className="btn btn-secondary" style={{ width: "100%", padding: "10px", fontSize: "0.85rem" }}>Tutup</button>
+                            <button type="button" onClick={() => setIsPresensiOpen(false)} className="btn btn-secondary" style={{ width: "100%", padding: "10px", fontSize: "0.85rem", flexShrink: 0 }}>Tutup</button>
                           </div>
                         </div>
                       )}
@@ -3321,6 +3474,65 @@ function StudentPortalContent() {
           flex: 1 1 calc(50% - 8px);
           min-width: 120px;
           text-align: center;
+        }
+        .portal-class-card:hover,
+        .portal-class-card:focus-visible {
+          transform: translateY(-2px);
+          border-color: var(--primary) !important;
+          outline: none;
+        }
+        .portal-filter-toggle-btn {
+          display: none;
+        }
+        .portal-filter-dropdowns {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+          gap: 10px;
+          width: 100%;
+        }
+        .portal-detail-grid {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+        .portal-modal-card {
+          padding: 24px;
+        }
+        @media (min-width: 768px) {
+          .portal-detail-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            align-items: start;
+          }
+          .portal-detail-group-card {
+            grid-column: 1 / -1;
+          }
+        }
+        @media (max-width: 600px) {
+          .portal-filter-toggle-btn {
+            display: inline-flex;
+          }
+          .portal-filter-dropdowns {
+            display: none;
+          }
+          .portal-filter-dropdowns.is-open {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .portal-detail-actions {
+            width: 100%;
+          }
+          .portal-student-badge-box {
+            align-items: flex-start !important;
+            width: 100%;
+          }
+          .portal-kpi-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 8px !important;
+          }
+          .portal-modal-card {
+            padding: 18px 16px !important;
+          }
         }
         @media (min-width: 600px) {
           .compact-action-btn {
