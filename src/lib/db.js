@@ -1120,7 +1120,7 @@ export async function resetSiswaPinByGuru(nisn) {
 
 export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, options = {}) {
   if (!supabase) return { requiresPin: false, hasPin: false, securityQuestion: '', hasil: [] };
-  const { loginMode = 'dob' } = options || {};
+  const { loginMode = 'dob', skipCredentialCheck = false, filterKelasId = null } = options || {};
 
   try {
     const resolvedNisn = nisn ? String(nisn).trim() : '';
@@ -1134,10 +1134,10 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
       .eq('nisn', resolvedNisn)
       .is('deleted_at', null);
 
-    if (loginMode !== 'pin') {
+    if (!skipCredentialCheck && loginMode !== 'pin') {
       const cleanDob = tanggalLahir ? String(tanggalLahir).trim() : '';
       if (!cleanDob || cleanDob === '1900-01-01') {
-        return { requiresPin: false, hasPin: false, securityQuestion: '', hasil: [] };
+        return { requiresPin: false, hasPin: false, securityQuestion: '', hasil };
       }
       query = query.eq('tanggal_lahir', cleanDob);
     }
@@ -1150,66 +1150,70 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
       return { requiresPin: false, hasPin: false, securityQuestion: '', hasil };
     }
 
-    let data = rawData;
+    let data = filterKelasId
+      ? rawData.filter((r) => String(r.kelas_id) === String(filterKelasId))
+      : rawData;
 
     const rowWithPin = data.find(r => r.nilai && r.nilai._pin_config && r.nilai._pin_config.pinHash);
     const pinConfig = rowWithPin ? rowWithPin.nilai._pin_config : null;
     const hasStudentPin = !!(pinConfig && pinConfig.pinHash);
 
-    if (loginMode === 'pin') {
-      if (data.length === 0) {
-        return { requiresPin: false, hasPin: false, securityQuestion: '', hasil: [] };
-      }
-      if (!hasStudentPin) {
-        return {
-          requiresBirthDate: true,
-          requiresPin: false,
-          hasPin: false,
-          securityQuestion: '',
-          hasil: []
-        };
-      }
-      if (!pin || String(pin).trim() === '') {
-        return {
-          requiresPin: true,
-          hasPin: true,
-          securityQuestion: pinConfig.question || 'Pertanyaan Keamanan',
-          hasil: []
-        };
-      }
-      const bcrypt = await import('bcryptjs');
-      const isPinValid = bcrypt.compareSync(String(pin).trim(), pinConfig.pinHash);
-      if (!isPinValid) {
-        return {
-          requiresPin: true,
-          hasPin: true,
-          pinInvalid: true,
-          securityQuestion: pinConfig.question || 'Pertanyaan Keamanan',
-          hasil: []
-        };
-      }
-      if (rowWithPin?.tanggal_lahir) {
-        data = data.filter(r => !r.tanggal_lahir || r.tanggal_lahir === rowWithPin.tanggal_lahir);
-      }
-    } else if (hasStudentPin) {
-      if (!pin || String(pin).trim() === '') {
-        return {
-          requiresPin: true,
-          hasPin: true,
-          securityQuestion: pinConfig.question || 'Pertanyaan Keamanan',
-          hasil: []
-        };
-      }
-      const bcrypt = await import('bcryptjs');
-      const isPinValid = bcrypt.compareSync(String(pin).trim(), pinConfig.pinHash);
-      if (!isPinValid) {
-        return {
-          requiresPin: true,
-          hasPin: true,
-          pinInvalid: true,
-          securityQuestion: pinConfig.question || 'Pertanyaan Keamanan',
-          hasil: []
-        };
+    if (!skipCredentialCheck) {
+      if (loginMode === 'pin') {
+        if (data.length === 0) {
+          return { requiresPin: false, hasPin: false, securityQuestion: '', hasil: [] };
+        }
+        if (!hasStudentPin) {
+          return {
+            requiresBirthDate: true,
+            requiresPin: false,
+            hasPin: false,
+            securityQuestion: '',
+            hasil: []
+          };
+        }
+        if (!pin || String(pin).trim() === '') {
+          return {
+            requiresPin: true,
+            hasPin: true,
+            securityQuestion: pinConfig.question || 'Pertanyaan Keamanan',
+            hasil: []
+          };
+        }
+        const bcrypt = await import('bcryptjs');
+        const isPinValid = bcrypt.compareSync(String(pin).trim(), pinConfig.pinHash);
+        if (!isPinValid) {
+          return {
+            requiresPin: true,
+            hasPin: true,
+            pinInvalid: true,
+            securityQuestion: pinConfig.question || 'Pertanyaan Keamanan',
+            hasil: []
+          };
+        }
+        if (rowWithPin?.tanggal_lahir) {
+          data = data.filter(r => !r.tanggal_lahir || r.tanggal_lahir === rowWithPin.tanggal_lahir);
+        }
+      } else if (hasStudentPin) {
+        if (!pin || String(pin).trim() === '') {
+          return {
+            requiresPin: true,
+            hasPin: true,
+            securityQuestion: pinConfig.question || 'Pertanyaan Keamanan',
+            hasil: []
+          };
+        }
+        const bcrypt = await import('bcryptjs');
+        const isPinValid = bcrypt.compareSync(String(pin).trim(), pinConfig.pinHash);
+        if (!isPinValid) {
+          return {
+            requiresPin: true,
+            hasPin: true,
+            pinInvalid: true,
+            securityQuestion: pinConfig.question || 'Pertanyaan Keamanan',
+            hasil: []
+          };
+        }
       }
     }
 
@@ -1249,7 +1253,7 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
       const currentNilai = s.nilai || {};
       const history = Array.isArray(currentNilai._login_history) ? [...currentNilai._login_history] : [];
       const lastLogMs = history.length > 0 ? Date.parse(history[history.length - 1]) : 0;
-      if (!lastLogMs || isNaN(lastLogMs) || (nowMs - lastLogMs) > LOGIN_LOG_THROTTLE_MS) {
+      if (!skipCredentialCheck && (!lastLogMs || isNaN(lastLogMs) || (nowMs - lastLogMs) > LOGIN_LOG_THROTTLE_MS)) {
         history.push(new Date(nowMs).toISOString());
         if (history.length > 15) history.shift();
         const updatedNilai = { ...currentNilai, _login_history: history };
@@ -1653,7 +1657,9 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
           const subs = gc ? (gc.subKolom || []) : [];
           return sum + (isG && subs.length > 0 ? subs.length : 1);
         }, 0),
-        totalBobotTerisi
+        totalBobotTerisi,
+        klarifikasiTiket: Array.isArray(nilaiObj._klarifikasi) ? nilaiObj._klarifikasi : [],
+        parentShareActive: Boolean(nilaiObj._parent_share?.shareId),
       });
     }
 

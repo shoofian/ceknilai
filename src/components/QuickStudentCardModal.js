@@ -55,6 +55,13 @@ export default function QuickStudentCardModal({
   const [loadError, setLoadError] = useState("");
   const [kelas, setKelas] = useState(null);
   const [activeTab, setActiveTab] = useState("nilai");
+  const [parentShareState, setParentShareState] = useState({
+    loading: false,
+    token: "",
+    passcode: "",
+    copied: false,
+    error: "",
+  });
 
   useEffect(() => {
     let active = true;
@@ -87,6 +94,35 @@ export default function QuickStudentCardModal({
     if (!kelas?.siswa) return null;
     return kelas.siswa.find((s) => String(s.nisn) === String(initialNisn)) || null;
   }, [kelas, initialNisn]);
+
+  const handleGenerateParentLink = async () => {
+    if (!student || parentShareState.loading) return;
+    setParentShareState({ loading: true, token: "", passcode: "", copied: false, error: "" });
+    try {
+      const res = await fetch(`/api/kelas/${kelasId}/parent-link`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create", nisn: student.nisn }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal membuat link pantau.");
+      setParentShareState({
+        loading: false,
+        token: data.token,
+        passcode: data.passcode,
+        copied: false,
+        error: "",
+      });
+    } catch (err) {
+      setParentShareState({
+        loading: false,
+        token: "",
+        passcode: "",
+        copied: false,
+        error: err.message || "Gagal membuat link pantau.",
+      });
+    }
+  };
 
   const kelasSiswa = kelas?.siswa;
   const kelasKolom = kelas?.kolomNilai;
@@ -802,6 +838,38 @@ export default function QuickStudentCardModal({
               )}
             </div>
 
+            {/* Parent Watch Link Preview Box (if generated) */}
+            {(parentShareState.token || parentShareState.error) && (
+              <div style={{ padding: "10px 14px", borderTop: "1px solid var(--border-color)", backgroundColor: parentShareState.error ? "rgba(239,68,68,0.08)" : "rgba(16,185,129,0.08)", fontSize: "0.76rem", display: "flex", flexDirection: "column", gap: "6px" }}>
+                {parentShareState.error ? (
+                  <span style={{ color: "#dc2626", fontWeight: "700" }}>{parentShareState.error}</span>
+                ) : (
+                  <>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <span style={{ fontWeight: "800", color: "#059669" }}>
+                        👨‍👩‍👧 Link Pantau Orang Tua Aktif • Kode: <strong style={{ letterSpacing: "1px" }}>{parentShareState.passcode}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const origin = typeof window !== "undefined" ? window.location.origin : "";
+                          const shareUrl = `${origin}/pantau?t=${parentShareState.token}`;
+                          const msg = `Halo Bapak/Ibu wali murid ${student.nama}, berikut tautan untuk memantau perkembangan belajar (${kelas.mataPelajaran} - ${kelas.nama}):\n${shareUrl}\n\nKode Akses 4 Digit: ${parentShareState.passcode}`;
+                          try {
+                            await navigator.clipboard.writeText(msg);
+                            setParentShareState((p) => ({ ...p, copied: true }));
+                          } catch (_) {}
+                        }}
+                        style={{ padding: "4px 10px", borderRadius: "7px", border: "1px solid rgba(16,185,129,0.35)", backgroundColor: "var(--bg-primary)", color: "#059669", fontWeight: "700", fontSize: "0.72rem", cursor: "pointer" }}
+                      >
+                        {parentShareState.copied ? "✅ Tersalin" : "📋 Salin Pesan WA"}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Footer */}
             <div
               style={{
@@ -810,24 +878,44 @@ export default function QuickStudentCardModal({
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                gap: "10px",
+                gap: "8px",
+                flexWrap: "wrap",
               }}
             >
-              <Link
-                href={`/guru/kelas/${kelas.id}`}
-                style={{
-                  padding: "7px 13px",
-                  borderRadius: "9px",
-                  backgroundColor: "rgba(59, 130, 246, 0.1)",
-                  border: "1px solid rgba(59, 130, 246, 0.25)",
-                  color: "var(--primary)",
-                  fontSize: "0.78rem",
-                  fontWeight: "800",
-                  textDecoration: "none",
-                }}
-              >
-                Buka Kelas ↗
-              </Link>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                <Link
+                  href={`/guru/kelas/${kelas.id}`}
+                  style={{
+                    padding: "7px 13px",
+                    borderRadius: "9px",
+                    backgroundColor: "rgba(59, 130, 246, 0.1)",
+                    border: "1px solid rgba(59, 130, 246, 0.25)",
+                    color: "var(--primary)",
+                    fontSize: "0.78rem",
+                    fontWeight: "800",
+                    textDecoration: "none",
+                  }}
+                >
+                  Buka Kelas ↗
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleGenerateParentLink}
+                  disabled={parentShareState.loading}
+                  style={{
+                    padding: "7px 12px",
+                    borderRadius: "9px",
+                    backgroundColor: "rgba(139, 92, 246, 0.1)",
+                    border: "1px solid rgba(139, 92, 246, 0.28)",
+                    color: "#7c3aed",
+                    fontSize: "0.76rem",
+                    fontWeight: "800",
+                    cursor: "pointer",
+                  }}
+                >
+                  {parentShareState.loading ? "Menyiapkan..." : "👨‍👩‍👧 Link Ortu"}
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={onClose}

@@ -38,10 +38,13 @@ import {
   parseBulkStudentNamesText,
 } from '@/lib/studentIdentity';
 import { computePendingAdvancedRecalc } from '@/lib/normalisasi';
+import { generateClassStudentNarrative } from '@/lib/catatanGenerator';
 import { usePrivacyMask } from '@/components/PrivacyMaskContext';
 import { useSemesterPhase } from '@/components/SemesterPhaseSelector';
 import { resolveEffectiveClassPhase } from '@/lib/semesterPhase';
 
+const ClassClarificationModal = dynamic(() => import("@/components/ClassClarificationModal"), { ssr: false });
+const ClassClosingWizardModal = dynamic(() => import("@/components/ClassClosingWizardModal"), { ssr: false });
 const RaporIntegrationModal = dynamic(() => import("@/components/RaporIntegrationModal"), { ssr: false });
 const RemedialModal = dynamic(() => import("@/components/RemedialModal"), { ssr: false });
 const RemedialRulesModal = dynamic(() => import("@/components/RemedialRulesModal"), { ssr: false });
@@ -850,6 +853,16 @@ function DetailKelasContent({ params: paramsPromise }) {
   // States untuk Alat Lanjutan & Normalisasi Nilai
   const [showAdvancedTools, setShowAdvancedTools] = useState(false);
   const [normModalOpen, setNormModalOpen] = useState(false);
+  const [clarificationModalOpen, setClarificationModalOpen] = useState(false);
+  const [closingWizardOpen, setClosingWizardOpen] = useState(false);
+
+  const pendingClarificationCount = useMemo(() => {
+    if (!kelas?.siswa) return 0;
+    return kelas.siswa.reduce((acc, s) => {
+      const tickets = Array.isArray(s.nilai?._klarifikasi) ? s.nilai._klarifikasi : [];
+      return acc + tickets.filter((t) => t.status === "menunggu" || t.status === "diproses").length;
+    }, 0);
+  }, [kelas]);
 
   // State untuk Navigasi Panel Mobile di Modal Atur Komponen
   const [mobileActiveView, setMobileActiveView] = useState("list"); // "list" atau "detail"
@@ -5795,6 +5808,40 @@ function DetailKelasContent({ params: paramsPromise }) {
                 </button>
               </>
             )}
+            <button
+              onClick={() => setClarificationModalOpen(true)}
+              className="btn btn-outline"
+              style={{
+                width: "auto",
+                padding: "6px 10px",
+                fontSize: "0.78rem",
+                fontWeight: "700",
+                borderRadius: "6px",
+                display: "flex",
+                alignItems: "center",
+                gap: "5px",
+                whiteSpace: "nowrap",
+                borderColor: pendingClarificationCount > 0 ? "rgba(245, 158, 11, 0.55)" : undefined,
+                backgroundColor: pendingClarificationCount > 0 ? "rgba(245, 158, 11, 0.1)" : undefined,
+                color: pendingClarificationCount > 0 ? "#b45309" : undefined,
+              }}
+              title="Lihat laporan klarifikasi & pengajuan susulan dari siswa"
+            >
+              📩 <span className="hide-on-mobile">Tiket</span>
+              {pendingClarificationCount > 0 && (
+                <span style={{ fontSize: "0.68rem", fontWeight: "800", padding: "1px 6px", borderRadius: "999px", backgroundColor: "#d97706", color: "#fff" }}>
+                  {pendingClarificationCount}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => setClosingWizardOpen(true)}
+              className="hide-on-mobile btn btn-outline"
+              style={{ width: "auto", padding: "6px 10px", fontSize: "0.78rem", fontWeight: "700", borderRadius: "6px", display: "flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap" }}
+              title="Panduan berurutan 4 langkah penutupan nilai semester"
+            >
+              🧭 Alur Semester
+            </button>
             <button 
               onClick={() => setFocusCardMode(prev => !prev)}
               className="btn btn-secondary" 
@@ -5961,6 +6008,14 @@ function DetailKelasContent({ params: paramsPromise }) {
                       </div>
                     </>
                   )}
+                  <div 
+                    onClick={() => { setSettingsDropdownOpen(false); setClosingWizardOpen(true); }}
+                    style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                    onMouseOver={e => e.currentTarget.style.backgroundColor = "var(--bg-secondary)"}
+                    onMouseOut={e => e.currentTarget.style.backgroundColor = "transparent"}
+                  >
+                    🧭 Alur Akhir Semester
+                  </div>
                   <div 
                     onClick={() => { setSettingsDropdownOpen(false); window.dispatchEvent(new CustomEvent("ceknilai:open-ai-assistant")); }}
                     style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
@@ -6133,6 +6188,12 @@ function DetailKelasContent({ params: paramsPromise }) {
                           </div>
                         </>
                       )}
+                      <div 
+                        onClick={() => { setSettingsDropdownOpen(false); setClosingWizardOpen(true); }}
+                        style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "700", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--primary)" }}
+                      >
+                        🧭 Alur Akhir Semester
+                      </div>
                       <div 
                         onClick={() => { setSettingsDropdownOpen(false); window.dispatchEvent(new CustomEvent("ceknilai:open-ai-assistant")); }}
                         style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
@@ -9487,9 +9548,50 @@ function DetailKelasContent({ params: paramsPromise }) {
             </div>
 
             <div>
-              <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "12px", lineHeight: "1.4" }}>
-                Tulis bimbingan akademik, keterangan ketidakhadiran, atau catatan perkembangan lainnya untuk siswa bernama <strong>{maskName(catatanSiswaTerpilih.nama)}</strong> (NISN: {maskNisn(catatanSiswaTerpilih.nisn)}).
-              </p>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "10px", flexWrap: "wrap", marginBottom: "10px" }}>
+                <p style={{ fontSize: "0.84rem", color: "var(--text-secondary)", margin: 0, lineHeight: "1.4", flex: "1 1 260px" }}>
+                  Tulis bimbingan akademik atau catatan perkembangan untuk <strong>{maskName(catatanSiswaTerpilih.nama)}</strong> (NISN: {maskNisn(catatanSiswaTerpilih.nisn)}).
+                </p>
+                <button
+                  type="button"
+                  disabled={kelas.archived}
+                  onClick={() => {
+                    let totalNilai = 0;
+                    (kelas.kolomNilai || []).forEach((col) => {
+                      const res = getColScore(catatanSiswaTerpilih, col, null);
+                      if (res.isFilled) totalNilai += res.score * ((Number(col.bobot) || 0) / 100);
+                    });
+                    const bonusPts = getStudentBonusFinalPoints(catatanSiswaTerpilih.nilai, kelas.skemaPenilaian);
+                    const maxCap = Number(kelas.skemaPenilaian?.maxCap) || 100;
+                    const finalScore = Math.min(
+                      maxCap,
+                      Math.max(
+                        0,
+                        totalNilai +
+                          (Number(catatanSiswaTerpilih.nilai?._katrol) || 0) +
+                          (Number(catatanSiswaTerpilih.nilai?._norm) || 0) +
+                          bonusPts
+                      )
+                    );
+                    const attRaw = getStudentAttendancePercentage(catatanSiswaTerpilih);
+                    const attPct = attRaw !== null ? Math.round(attRaw) : null;
+                    const starCount = getStudentTotalStars(catatanSiswaTerpilih);
+                    const draft = generateClassStudentNarrative({
+                      student: catatanSiswaTerpilih,
+                      kelas,
+                      finalScore,
+                      attendancePct: attPct,
+                      starCount,
+                      getColScore,
+                    });
+                    setCatatanDraft((prev) => ({ ...prev, [catatanSiswaTerpilih.nisn]: draft }));
+                  }}
+                  className="btn btn-secondary"
+                  style={{ padding: "5px 11px", fontSize: "0.75rem", fontWeight: "700", color: "var(--primary)", borderColor: "rgba(59,130,246,0.35)" }}
+                >
+                  ✨ Buat Draf Otomatis
+                </button>
+              </div>
 
               <textarea
                 className="form-input"
@@ -10577,6 +10679,39 @@ function DetailKelasContent({ params: paramsPromise }) {
           fetchClassDetail={fetchClassDetail}
           onUpdateSkema={handleUpdateAdvancedSkema}
           onClose={() => setNormModalOpen(false)}
+        />
+      )}
+
+      {/* ===== MODAL: Kotak Klarifikasi & Susulan Siswa ===== */}
+      {clarificationModalOpen && (
+        <ClassClarificationModal
+          isOpen={clarificationModalOpen}
+          onClose={() => setClarificationModalOpen(false)}
+          classId={classId}
+          kelas={kelas}
+          isLocked={isLocked}
+          fetchClassDetail={fetchClassDetail}
+        />
+      )}
+
+      {/* ===== MODAL: Wizard Alur Akhir Semester (1-Halaman per Kelas) ===== */}
+      {closingWizardOpen && (
+        <ClassClosingWizardModal
+          isOpen={closingWizardOpen}
+          onClose={() => setClosingWizardOpen(false)}
+          kelas={kelas}
+          totalBobot={totalBobot}
+          getColScore={getColScore}
+          onOpenKolom={handleOpenKolomModal}
+          onOpenClarifications={() => setClarificationModalOpen(true)}
+          onOpenNorm={() => setNormModalOpen(true)}
+          onTogglePublish={(e) => {
+            if (!handleLockedAction()) handleTogglePublish(e);
+          }}
+          onOpenCetakEkspor={() => {
+            setCetakEksporTab("laporan");
+            setCetakEksporModalOpen(true);
+          }}
         />
       )}
 

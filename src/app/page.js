@@ -21,11 +21,23 @@ function StudentPortalContent() {
   const [activeClassId, setActiveClassId] = useState(null);
   const [simulationScores, setSimulationScores] = useState({});
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [simMode, setSimMode] = useState("goal"); // 'goal' | 'manual'
+  const [simTargetScore, setSimTargetScore] = useState(75);
   const [isPresensiOpen, setIsPresensiOpen] = useState(false);
   const [infoModalItem, setInfoModalItem] = useState(null);
   const [generatedImage, setGeneratedImage] = useState(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState({});
+
+  // Tiket Klarifikasi & Tautan Pantau Orang Tua
+  const [klarifikasiModal, setKlarifikasiModal] = useState(null); // { kelasId, kolomId, subId, kolomNama, existingTicket }
+  const [klarifikasiJenis, setKlarifikasiJenis] = useState("sudah_kumpul");
+  const [klarifikasiAlasan, setKlarifikasiAlasan] = useState("");
+  const [klarifikasiSubmitting, setKlarifikasiSubmitting] = useState(false);
+  const [klarifikasiError, setKlarifikasiError] = useState("");
+
+  const [parentShareModal, setParentShareModal] = useState(null); // { kelasId, namaKelas, mapel, active, loading, token, passcode, error }
+  const [parentLinkCopied, setParentLinkCopied] = useState(false);
 
   // Student PIN Security & Flexible Login States
   const [loginMode, setLoginMode] = useState("dob"); // 'dob' | 'pin'
@@ -70,6 +82,133 @@ function StudentPortalContent() {
       .split(/\s+/)
       .map((part) => (part.length <= 1 ? "•" : `${part[0]}${"•".repeat(Math.min(5, part.length - 1))}`))
       .join(" ");
+  };
+
+  const getTicketBadgeMeta = (status) => {
+    if (status === "disetujui") return { label: "✅ Disetujui Guru", bg: "rgba(16,185,129,0.12)", color: "#059669", border: "rgba(16,185,129,0.3)" };
+    if (status === "diproses") return { label: "⏳ Diproses Guru", bg: "rgba(59,130,246,0.12)", color: "#2563eb", border: "rgba(59,130,246,0.3)" };
+    if (status === "ditolak") return { label: "❌ Ditolak Guru", bg: "rgba(239,68,68,0.12)", color: "#dc2626", border: "rgba(239,68,68,0.3)" };
+    return { label: "📩 Menunggu Guru", bg: "rgba(245,158,11,0.12)", color: "#b45309", border: "rgba(245,158,11,0.3)" };
+  };
+
+  const openKlarifikasiForItem = (kelasId, item) => {
+    const classRes = (results || []).find((r) => r.kelasId === kelasId);
+    const tickets = Array.isArray(classRes?.klarifikasiTiket) ? classRes.klarifikasiTiket : [];
+    const targetColId = item.kolomId;
+    const targetSubId = item.subId || null;
+    const existingTicket =
+      tickets.find(
+        (t) => String(t.kolomId) === String(targetColId) && String(t.subId || "") === String(targetSubId || "")
+      ) || null;
+
+    setKlarifikasiJenis(item.isMayoritasSudah ? "sudah_kumpul" : "minta_susulan");
+    setKlarifikasiAlasan("");
+    setKlarifikasiError("");
+    setKlarifikasiModal({
+      kelasId,
+      kolomId: targetColId,
+      subId: targetSubId,
+      kolomNama: item.parentName ? `${item.parentName} › ${item.namaKolom || item.nama}` : (item.namaKolom || item.nama),
+      existingTicket,
+    });
+  };
+
+  const handleSubmitKlarifikasi = async (e) => {
+    e.preventDefault();
+    if (!klarifikasiModal || klarifikasiSubmitting) return;
+    if (klarifikasiAlasan.trim().length < 4) {
+      setKlarifikasiError("Tuliskan keterangan singkat (minimal 4 karakter).");
+      return;
+    }
+    setKlarifikasiSubmitting(true);
+    setKlarifikasiError("");
+    try {
+      const effectivePin = loginMode === "pin" ? quickPin.trim() : pinInput.trim();
+      const res = await fetch("/api/pencarian/klarifikasi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kelasId: klarifikasiModal.kelasId,
+          nisn: nisn.trim(),
+          tanggalLahir: loginMode === "dob" ? tanggalLahir : null,
+          pin: effectivePin || null,
+          loginMode,
+          kolomId: klarifikasiModal.kolomId,
+          subId: klarifikasiModal.subId,
+          kolomNama: klarifikasiModal.kolomNama,
+          jenis: klarifikasiJenis,
+          alasan: klarifikasiAlasan.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal mengirim laporan.");
+
+      setResults((prev) =>
+        (prev || []).map((r) =>
+          r.kelasId === klarifikasiModal.kelasId
+            ? { ...r, klarifikasiTiket: data.klarifikasiTiket }
+            : r
+        )
+      );
+      setKlarifikasiModal((prev) =>
+        prev ? { ...prev, existingTicket: data.ticket } : null
+      );
+      setKlarifikasiAlasan("");
+    } catch (err) {
+      setKlarifikasiError(err.message || "Gagal mengirim laporan.");
+    } finally {
+      setKlarifikasiSubmitting(false);
+    }
+  };
+
+  const handleParentShareAction = async (kelasId, action) => {
+    setParentLinkCopied(false);
+    setParentShareModal((prev) => (prev ? { ...prev, loading: true, error: "" } : null));
+    try {
+      const effectivePin = loginMode === "pin" ? quickPin.trim() : pinInput.trim();
+      const res = await fetch("/api/pencarian/parent-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          nisn: nisn.trim(),
+          tanggalLahir: loginMode === "dob" ? tanggalLahir : null,
+          pin: effectivePin || null,
+          loginMode,
+          kelasId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal memproses tautan orang tua.");
+
+      setResults((prev) =>
+        (prev || []).map((r) =>
+          r.kelasId === kelasId ? { ...r, parentShareActive: Boolean(data.parentShareActive) } : r
+        )
+      );
+
+      if (action === "revoke") {
+        setParentShareModal((prev) =>
+          prev ? { ...prev, loading: false, active: false, token: "", passcode: "" } : null
+        );
+      } else {
+        setParentShareModal((prev) =>
+          prev
+            ? {
+                ...prev,
+                loading: false,
+                active: true,
+                token: data.token,
+                passcode: data.passcode,
+              }
+            : null
+        );
+      }
+    } catch (err) {
+      setParentShareModal((prev) =>
+        prev ? { ...prev, loading: false, error: err.message || "Gagal memproses tautan." } : null
+      );
+    }
   };
 
   // Dynamic filter options derived from search results
@@ -1730,13 +1869,38 @@ function StudentPortalContent() {
                             {showSimBtn && (
                               <button
                                 type="button"
-                                onClick={() => setIsSimulatorOpen(true)}
+                                onClick={() => {
+                                  const defaultTarget = Math.min(100, Math.max(50, Number(res.kkm) || 75));
+                                  setSimTargetScore(defaultTarget);
+                                  setSimMode("goal");
+                                  setIsSimulatorOpen(true);
+                                }}
                                 className="compact-action-btn"
                                 style={{ border: "1px solid rgba(59,130,246,0.3)", background: "rgba(59,130,246,0.08)", color: "var(--primary)" }}
                               >
-                                ✨ Simulasi
+                                🎯 Target &amp; Simulasi
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setParentLinkCopied(false);
+                                setParentShareModal({
+                                  kelasId: res.kelasId,
+                                  namaKelas: res.namaKelas,
+                                  mapel: res.mataPelajaran || "Mata Pelajaran",
+                                  active: Boolean(res.parentShareActive),
+                                  loading: false,
+                                  token: "",
+                                  passcode: "",
+                                  error: "",
+                                });
+                              }}
+                              className="compact-action-btn"
+                              style={{ border: "1px solid rgba(139,92,246,0.3)", background: "rgba(139,92,246,0.08)", color: "#7c3aed" }}
+                            >
+                              👨‍👩‍👧 Pantau Ortu
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleDownloadImage(res.kelasId)}
@@ -1944,6 +2108,11 @@ function StudentPortalContent() {
                               );
 
                               if (!col.isGroup) {
+                                const cellTicket = (res.klarifikasiTiket || []).find(
+                                  (t) => String(t.kolomId) === String(col.kolomId) && !t.subId
+                                );
+                                const ticketMeta = cellTicket ? getTicketBadgeMeta(cellTicket.status) : null;
+                                const canClarify = !col.isPresensi && (col.isMayoritasSudah || (typeof col.nilaiAsli === "number" && col.nilaiAsli < res.kkm) || Boolean(cellTicket));
                                 return (
                                   <div
                                     key={col.kolomId}
@@ -2003,11 +2172,59 @@ function StudentPortalContent() {
                                           💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {hideStudentPrivacy ? "Disamarkan (mode privasi)" : col.catatan}
                                         </div>
                                       )}
+                                      {ticketMeta && !hideStudentPrivacy && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openKlarifikasiForItem(res.kelasId, { ...col, kelasId: res.kelasId })}
+                                          style={{
+                                            width: "fit-content",
+                                            fontSize: "0.69rem",
+                                            fontWeight: "700",
+                                            padding: "2px 8px",
+                                            borderRadius: "999px",
+                                            backgroundColor: ticketMeta.bg,
+                                            color: ticketMeta.color,
+                                            border: `1px solid ${ticketMeta.border}`,
+                                            cursor: "pointer",
+                                          }}
+                                          title="Klik untuk melihat status & balasan guru"
+                                        >
+                                          {ticketMeta.label}
+                                        </button>
+                                      )}
                                     </div>
 
-                                    <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-                                      {renderScoreReadout(col.nilaiAsli, col.isMayoritasSudah, colTone, col.remedial, false, col)}
-                                      {renderInfoBtn(col, "Info Komponen", "Klik untuk info bobot & penjelasan nilai", 24)}
+                                    <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+                                      {renderScoreReadout(col.nilaiAsli, col.isMayoritasSudah, colTone, col.remedial, false, { ...col, kelasId: res.kelasId })}
+                                      {canClarify && !hideStudentPrivacy && !cellTicket && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            openKlarifikasiForItem(res.kelasId, { ...col, kelasId: res.kelasId });
+                                          }}
+                                          title="Konfirmasi nilai atau ajukan susulan ke guru"
+                                          aria-label="Konfirmasi nilai atau ajukan susulan"
+                                          style={{
+                                            width: "26px",
+                                            height: "26px",
+                                            minWidth: "26px",
+                                            borderRadius: "50%",
+                                            border: "1px solid rgba(245, 158, 11, 0.4)",
+                                            backgroundColor: "rgba(245, 158, 11, 0.1)",
+                                            color: "#b45309",
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            fontSize: "0.78rem",
+                                            cursor: "pointer",
+                                            padding: 0,
+                                          }}
+                                        >
+                                          🙋
+                                        </button>
+                                      )}
+                                      {renderInfoBtn({ ...col, kelasId: res.kelasId }, "Info Komponen", "Klik untuk info bobot & penjelasan nilai", 24)}
                                     </div>
                                   </div>
                                 );
@@ -2121,11 +2338,18 @@ function StudentPortalContent() {
                                           const subTone = getScoreTone(sub.nilaiAsli, sub.isMayoritasSudah);
                                           const subInfoItem = {
                                             ...sub,
+                                            kelasId: res.kelasId,
+                                            kolomId: col.kolomId,
                                             namaKolom: sub.nama,
                                             isSub: true,
                                             parentName: col.namaKolom,
                                             parentBobot: col.bobot,
                                           };
+                                          const subTicket = (res.klarifikasiTiket || []).find(
+                                            (t) => String(t.kolomId) === String(col.kolomId) && String(t.subId || "") === String(sub.subId)
+                                          );
+                                          const subTicketMeta = subTicket ? getTicketBadgeMeta(subTicket.status) : null;
+                                          const canClarifySub = sub.isMayoritasSudah || (typeof sub.nilaiAsli === "number" && sub.nilaiAsli < res.kkm) || Boolean(subTicket);
                                           return (
                                             <div
                                               key={sub.subId}
@@ -2163,10 +2387,57 @@ function StudentPortalContent() {
                                                     💬 <strong style={{ color: "#b45309" }}>Catatan:</strong> {hideStudentPrivacy ? "Disamarkan (mode privasi)" : sub.catatan}
                                                   </div>
                                                 )}
+                                                {subTicketMeta && !hideStudentPrivacy && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => openKlarifikasiForItem(res.kelasId, subInfoItem)}
+                                                    style={{
+                                                      width: "fit-content",
+                                                      fontSize: "0.66rem",
+                                                      fontWeight: "700",
+                                                      padding: "1px 7px",
+                                                      borderRadius: "999px",
+                                                      backgroundColor: subTicketMeta.bg,
+                                                      color: subTicketMeta.color,
+                                                      border: `1px solid ${subTicketMeta.border}`,
+                                                      cursor: "pointer",
+                                                    }}
+                                                  >
+                                                    {subTicketMeta.label}
+                                                  </button>
+                                                )}
                                               </div>
 
-                                              <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+                                              <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
                                                 {renderScoreReadout(sub.nilaiAsli, sub.isMayoritasSudah, subTone, sub.remedial, true, subInfoItem)}
+                                                {canClarifySub && !hideStudentPrivacy && !subTicket && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                      e.stopPropagation();
+                                                      openKlarifikasiForItem(res.kelasId, subInfoItem);
+                                                    }}
+                                                    title="Konfirmasi nilai atau ajukan susulan"
+                                                    aria-label="Konfirmasi nilai atau ajukan susulan"
+                                                    style={{
+                                                      width: "24px",
+                                                      height: "24px",
+                                                      minWidth: "24px",
+                                                      borderRadius: "50%",
+                                                      border: "1px solid rgba(245, 158, 11, 0.4)",
+                                                      backgroundColor: "rgba(245, 158, 11, 0.1)",
+                                                      color: "#b45309",
+                                                      display: "inline-flex",
+                                                      alignItems: "center",
+                                                      justifyContent: "center",
+                                                      fontSize: "0.72rem",
+                                                      cursor: "pointer",
+                                                      padding: 0,
+                                                    }}
+                                                  >
+                                                    🙋
+                                                  </button>
+                                                )}
                                                 {renderInfoBtn(subInfoItem, "Info Sub-Komponen", `Klik info sub-komponen: ${sub.nama}`, 26)}
                                               </div>
                                             </div>
@@ -2868,10 +3139,10 @@ function StudentPortalContent() {
           }
         });
         
-        if (isSimulatorOpen) {
+        const evalSimulatedFinal = (candidateScores) => {
           let simTotalNilai = 0;
           let simTotalBobot = 0;
-          
+
           activeRes.detailNilai.forEach((col) => {
             let scoreVal = null;
             if (col.isGroup && col.subDetail?.length > 0) {
@@ -2884,7 +3155,7 @@ function StudentPortalContent() {
                 if (typeof rawSub === "number" && !isNaN(rawSub)) {
                   sVal = rawSub;
                 } else {
-                  const simStr = simulationScores[`${col.kolomId}__${sub.subId}`];
+                  const simStr = candidateScores[`${col.kolomId}__${sub.subId}`];
                   sVal = simStr !== undefined && simStr !== "" ? Number(simStr) : 0;
                 }
                 if (col.hitungMetode === "persentase") {
@@ -2903,7 +3174,7 @@ function StudentPortalContent() {
             } else {
               scoreVal = col.nilaiAsli;
               if (scoreVal === null || scoreVal === "-" || scoreVal === "") {
-                const simStr = simulationScores[col.kolomId];
+                const simStr = candidateScores[col.kolomId];
                 scoreVal = simStr !== undefined && simStr !== "" ? Number(simStr) : 0;
               }
             }
@@ -2912,17 +3183,80 @@ function StudentPortalContent() {
               simTotalBobot += col.bobot;
             }
           });
-          
-          if (simTotalBobot > 0) {
-            let simFinal = (simTotalNilai / simTotalBobot) * 100;
-            displayNilaiAkhir = Number(simFinal.toFixed(2));
-            
+
+          if (simTotalBobot <= 0) return null;
+          return Number(((simTotalNilai / simTotalBobot) * 100).toFixed(2));
+        };
+
+        let goalPlan = null;
+        if (isSimulatorOpen) {
+          const simFinal = evalSimulatedFinal(simulationScores);
+          if (simFinal !== null) {
+            displayNilaiAkhir = simFinal;
             const skema = activeRes.skema || {};
             displayPredikat = skema.statusD || 'D';
             if (displayNilaiAkhir >= skema.A) displayPredikat = skema.statusA || 'A';
             else if (displayNilaiAkhir >= skema.B) displayPredikat = skema.statusB || 'B';
             else if (displayNilaiAkhir >= skema.C) displayPredikat = skema.statusC || 'C';
             else if (displayNilaiAkhir >= skema.D) displayPredikat = skema.statusD || 'D';
+          }
+
+          if (simItems.length > 0) {
+            const targetVal = Number(simTargetScore) || Number(activeRes.kkm) || 75;
+            const all100 = {};
+            simItems.forEach((it) => { all100[it.simKey] = "100"; });
+            const maxPossible = evalSimulatedFinal(all100) ?? 0;
+
+            const findMinInt = (buildMapFn) => {
+              if ((evalSimulatedFinal(buildMapFn(100)) ?? 0) < targetVal) return null;
+              let lo = 0, hi = 100, ans = 100;
+              while (lo <= hi) {
+                const mid = Math.floor((lo + hi) / 2);
+                const val = evalSimulatedFinal(buildMapFn(mid)) ?? 0;
+                if (val >= targetVal) {
+                  ans = mid;
+                  hi = mid - 1;
+                } else {
+                  lo = mid + 1;
+                }
+              }
+              return ans;
+            };
+
+            const uniformMin = findMinInt((x) => {
+              const m = {};
+              simItems.forEach((it) => { m[it.simKey] = String(x); });
+              return m;
+            });
+
+            const singlePaths = simItems
+              .map((it) => {
+                const minNeeded = findMinInt((x) => ({ [it.simKey]: String(x) }));
+                return minNeeded !== null ? { ...it, minNeeded } : null;
+              })
+              .filter(Boolean)
+              .sort((a, b) => a.minNeeded - b.minNeeded);
+
+            const belowKkmItems = [];
+            (activeRes.detailNilai || []).forEach((col) => {
+              if (col.isGroup && col.subDetail?.length > 0) {
+                col.subDetail.forEach((sub) => {
+                  if (typeof sub.nilaiAsli === "number" && sub.nilaiAsli < activeRes.kkm) {
+                    belowKkmItems.push(`${col.namaKolom} › ${sub.nama} (${sub.nilaiAsli})`);
+                  }
+                });
+              } else if (typeof col.nilaiAsli === "number" && col.nilaiAsli < activeRes.kkm) {
+                belowKkmItems.push(`${col.namaKolom} (${col.nilaiAsli})`);
+              }
+            });
+
+            goalPlan = {
+              targetVal,
+              maxPossible,
+              uniformMin,
+              singlePaths,
+              belowKkmItems,
+            };
           }
         }
 
@@ -2945,43 +3279,186 @@ function StudentPortalContent() {
                           style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1150, backdropFilter: "blur(4px)", padding: "12px" }}
                           className="animate-fade-in"
                         >
-                          <div onClick={(e) => e.stopPropagation()} className="glass-card portal-modal-card" style={{ width: "100%", maxWidth: "500px", display: "flex", flexDirection: "column", gap: "12px", position: "relative", backgroundColor: "var(--bg-primary)", maxHeight: "90dvh", overflow: "hidden" }}>
+                          <div onClick={(e) => e.stopPropagation()} className="glass-card portal-modal-card" style={{ width: "100%", maxWidth: "520px", display: "flex", flexDirection: "column", gap: "12px", position: "relative", backgroundColor: "var(--bg-primary)", maxHeight: "90dvh", overflow: "hidden" }}>
                             <button aria-label="Tutup simulasi target" onClick={() => setIsSimulatorOpen(false)} style={{ position: "absolute", top: "12px", right: "12px", background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)", minWidth: "36px", minHeight: "36px" }}>✕</button>
                             
                             <div style={{ textAlign: "center", flexShrink: 0 }}>
-                              <span style={{ fontSize: "1.8rem" }}>✨</span>
-                              <h3 style={{ fontSize: "1.2rem", fontWeight: "800", color: "var(--primary)", marginTop: "6px", marginBottom: "4px" }}>Kalkulator Simulasi Target</h3>
-                              <p style={{ color: "var(--text-secondary)", fontSize: "0.82rem", lineHeight: "1.45", margin: 0 }}>Isi perkiraan nilai tugas yang masih kosong untuk melihat proyeksi nilai akhir.</p>
-                            </div>
-                            
-                            <div style={{ background: "var(--primary-glow)", padding: "12px", borderRadius: "var(--radius-sm)", textAlign: "center", border: "1px solid rgba(59, 130, 246, 0.2)", flexShrink: 0 }}>
-                              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700" }}>PROYEKSI NILAI AKHIR AKTUAL</span>
-                              <h3 style={{ fontSize: "2.2rem", fontWeight: "800", color: "var(--primary)", margin: "4px 0", lineHeight: 1 }}>{displayNilaiAkhir ?? "-"}</h3>
-                              <span className="badge badge-primary" style={{ fontSize: "0.7rem" }}>PREDIKAT: {displayPredikat ?? "-"}</span>
+                              <span style={{ fontSize: "1.7rem" }}>🎯</span>
+                              <h3 style={{ fontSize: "1.18rem", fontWeight: "800", color: "var(--primary)", marginTop: "4px", marginBottom: "4px" }}>Rencana &amp; Simulasi Nilai</h3>
+                              <p style={{ color: "var(--text-secondary)", fontSize: "0.8rem", lineHeight: "1.4", margin: 0 }}>
+                                Hitung nilai minimal yang dibutuhkan untuk mencapai target atau uji angka secara manual.
+                              </p>
                             </div>
 
-                            <div style={{ display: "flex", flexDirection: "column", gap: "8px", flex: 1, minHeight: 0, overflowY: "auto", paddingRight: "4px" }}>
-                              {simItems.map((item) => (
-                                <div key={item.simKey} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "10px 12px", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", background: "var(--bg-secondary)" }}>
-                                  <div style={{ minWidth: 0, flex: 1 }}>
-                                    <h4 style={{ fontSize: "0.86rem", fontWeight: "700", margin: 0, wordBreak: "break-word" }}>{item.title}</h4>
-                                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{item.subtitle}</span>
-                                  </div>
-                                  <input 
-                                    type="text"
-                                    inputMode="numeric"
-                                    pattern="[0-9]*"
-                                    maxLength={3}
-                                    placeholder="0–100" 
-                                    value={simulationScores[item.simKey] || ""}
-                                    onChange={(e) => handleSimulationChange(item.simKey, e.target.value)}
-                                    style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid var(--primary)", background: "var(--bg-primary)", color: "var(--text-primary)", fontWeight: "700", width: "92px", textAlign: "center", fontSize: "0.9rem", outline: "none", flexShrink: 0 }}
-                                  />
-                                </div>
-                              ))}
+                            {/* Mode Switcher */}
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", padding: "4px", borderRadius: "10px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", flexShrink: 0 }}>
+                              <button
+                                type="button"
+                                onClick={() => setSimMode("goal")}
+                                style={{
+                                  padding: "7px 10px",
+                                  borderRadius: "7px",
+                                  border: "none",
+                                  fontSize: "0.78rem",
+                                  fontWeight: "700",
+                                  cursor: "pointer",
+                                  backgroundColor: simMode === "goal" ? "var(--primary)" : "transparent",
+                                  color: simMode === "goal" ? "#ffffff" : "var(--text-secondary)",
+                                }}
+                              >
+                                🎯 Targetkan Nilai
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSimMode("manual")}
+                                style={{
+                                  padding: "7px 10px",
+                                  borderRadius: "7px",
+                                  border: "none",
+                                  fontSize: "0.78rem",
+                                  fontWeight: "700",
+                                  cursor: "pointer",
+                                  backgroundColor: simMode === "manual" ? "var(--primary)" : "transparent",
+                                  color: simMode === "manual" ? "#ffffff" : "var(--text-secondary)",
+                                }}
+                              >
+                                ✏️ Isi Manual
+                              </button>
                             </div>
-                            
-                            <button type="button" onClick={() => setSimulationScores({})} className="btn btn-secondary" style={{ width: "100%", padding: "10px", fontSize: "0.85rem", flexShrink: 0 }}>Reset Simulasi</button>
+
+                            {simMode === "goal" ? (
+                              <div style={{ display: "flex", flexDirection: "column", gap: "12px", flex: 1, minHeight: 0, overflowY: "auto", paddingRight: "2px" }}>
+                                <div style={{ padding: "12px 14px", borderRadius: "10px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", display: "flex", flexDirection: "column", gap: "8px" }}>
+                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                    <span style={{ fontSize: "0.78rem", fontWeight: "700", color: "var(--text-secondary)" }}>Target Nilai Akhir Anda:</span>
+                                    <strong style={{ fontSize: "1.25rem", fontWeight: "800", color: "var(--primary)" }}>{simTargetScore}</strong>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min={50}
+                                    max={100}
+                                    value={simTargetScore}
+                                    onChange={(e) => setSimTargetScore(Number(e.target.value))}
+                                    style={{ width: "100%", accentColor: "var(--primary)" }}
+                                  />
+                                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                                    {Array.from(new Set([Number(activeRes.kkm) || 75, 80, 85, 90])).sort((a, b) => a - b).map((preset) => (
+                                      <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={() => setSimTargetScore(preset)}
+                                        style={{
+                                          padding: "4px 10px",
+                                          fontSize: "0.72rem",
+                                          fontWeight: "700",
+                                          borderRadius: "999px",
+                                          border: simTargetScore === preset ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                                          backgroundColor: simTargetScore === preset ? "var(--primary-glow)" : "var(--bg-primary)",
+                                          color: simTargetScore === preset ? "var(--primary)" : "var(--text-secondary)",
+                                          cursor: "pointer",
+                                        }}
+                                      >
+                                        {preset === Number(activeRes.kkm) ? `KKM (${preset})` : preset}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                {!goalPlan ? (
+                                  <div style={{ padding: "16px", borderRadius: "10px", backgroundColor: "var(--bg-secondary)", fontSize: "0.82rem", color: "var(--text-secondary)", textAlign: "center" }}>
+                                    Seluruh komponen nilai di kelas ini sudah terisi.
+                                  </div>
+                                ) : (
+                                  <>
+                                    {goalPlan.uniformMin !== null ? (
+                                      <div style={{ padding: "12px 14px", borderRadius: "10px", backgroundColor: "rgba(16, 185, 129, 0.08)", border: "1px solid rgba(16, 185, 129, 0.3)", display: "flex", flexDirection: "column", gap: "8px" }}>
+                                        <div style={{ fontSize: "0.82rem", fontWeight: "800", color: "#059669" }}>
+                                          ✅ Target {goalPlan.targetVal} Bisa Dicapai!
+                                        </div>
+                                        <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--text-primary)", lineHeight: 1.5 }}>
+                                          Opsi paling seimbang: cukup raih rata-rata minimal <strong>{goalPlan.uniformMin}</strong> di setiap komponen tersisa ({simItems.length} bagian).
+                                        </p>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const next = {};
+                                            simItems.forEach((it) => { next[it.simKey] = String(goalPlan.uniformMin); });
+                                            setSimulationScores(next);
+                                            setSimMode("manual");
+                                          }}
+                                          className="btn btn-primary"
+                                          style={{ padding: "7px 12px", fontSize: "0.78rem", fontWeight: "700", alignSelf: "flex-start" }}
+                                        >
+                                          ✨ Terapkan ke Simulasi Manual
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <div style={{ padding: "12px 14px", borderRadius: "10px", backgroundColor: "rgba(245, 158, 11, 0.1)", border: "1px solid rgba(245, 158, 11, 0.35)", display: "flex", flexDirection: "column", gap: "6px" }}>
+                                        <div style={{ fontSize: "0.82rem", fontWeight: "800", color: "#b45309" }}>
+                                          ⚠️ Target {goalPlan.targetVal} Belum Tercapai dari Komponen Kosong Saja
+                                        </div>
+                                        <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                                          Jika semua komponen tersisa mendapat nilai sempurna (100), nilai akhir maksimal Anda adalah <strong>{goalPlan.maxPossible}</strong>.
+                                          {goalPlan.belowKkmItems.length > 0 && (
+                                            <> Untuk mengejar lebih tinggi, ajukan perbaikan/remedial pada: <strong>{goalPlan.belowKkmItems.slice(0, 2).join(", ")}</strong>.</>
+                                          )}
+                                        </p>
+                                      </div>
+                                    )}
+
+                                    {goalPlan.singlePaths.length > 0 && (
+                                      <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                                        <div style={{ fontSize: "0.75rem", fontWeight: "800", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                                          💡 Jalur Fokus 1 Komponen:
+                                        </div>
+                                        {goalPlan.singlePaths.map((p) => (
+                                          <div key={p.simKey} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "9px 12px", borderRadius: "8px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)" }}>
+                                            <div style={{ minWidth: 0, flex: 1 }}>
+                                              <div style={{ fontSize: "0.82rem", fontWeight: "700", color: "var(--text-primary)" }}>{p.title}</div>
+                                              <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>{p.subtitle}</div>
+                                            </div>
+                                            <span style={{ fontSize: "0.78rem", fontWeight: "800", padding: "3px 9px", borderRadius: "999px", backgroundColor: "var(--primary-glow)", color: "var(--primary)", whiteSpace: "nowrap" }}>
+                                              Min. {p.minNeeded}
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            ) : (
+                              <>
+                                <div style={{ background: "var(--primary-glow)", padding: "12px", borderRadius: "var(--radius-sm)", textAlign: "center", border: "1px solid rgba(59, 130, 246, 0.2)", flexShrink: 0 }}>
+                                  <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700" }}>PROYEKSI NILAI AKHIR AKTUAL</span>
+                                  <h3 style={{ fontSize: "2.2rem", fontWeight: "800", color: "var(--primary)", margin: "4px 0", lineHeight: 1 }}>{displayNilaiAkhir ?? "-"}</h3>
+                                  <span className="badge badge-primary" style={{ fontSize: "0.7rem" }}>PREDIKAT: {displayPredikat ?? "-"}</span>
+                                </div>
+
+                                <div style={{ display: "flex", flexDirection: "column", gap: "8px", flex: 1, minHeight: 0, overflowY: "auto", paddingRight: "4px" }}>
+                                  {simItems.map((item) => (
+                                    <div key={item.simKey} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "10px 12px", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", background: "var(--bg-secondary)" }}>
+                                      <div style={{ minWidth: 0, flex: 1 }}>
+                                        <h4 style={{ fontSize: "0.86rem", fontWeight: "700", margin: 0, wordBreak: "break-word" }}>{item.title}</h4>
+                                        <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{item.subtitle}</span>
+                                      </div>
+                                      <input 
+                                        type="text"
+                                        inputMode="numeric"
+                                        pattern="[0-9]*"
+                                        maxLength={3}
+                                        placeholder="0–100" 
+                                        value={simulationScores[item.simKey] || ""}
+                                        onChange={(e) => handleSimulationChange(item.simKey, e.target.value)}
+                                        style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid var(--primary)", background: "var(--bg-primary)", color: "var(--text-primary)", fontWeight: "700", width: "92px", textAlign: "center", fontSize: "0.9rem", outline: "none", flexShrink: 0 }}
+                                      />
+                                    </div>
+                                  ))}
+                                </div>
+                                
+                                <button type="button" onClick={() => setSimulationScores({})} className="btn btn-secondary" style={{ width: "100%", padding: "10px", fontSize: "0.85rem", flexShrink: 0 }}>Reset Simulasi</button>
+                              </>
+                            )}
                           </div>
                         </div>
                       )}
@@ -3265,6 +3742,47 @@ function StudentPortalContent() {
               </div>
             )}
 
+            {/* Aksi Klarifikasi Nilai / Ajukan Susulan */}
+            {infoModalItem.kelasId && !infoModalItem.isPresensi && !infoModalItem.isGroup && (
+              <div style={{
+                backgroundColor: "rgba(245, 158, 11, 0.08)",
+                border: "1px solid rgba(245, 158, 11, 0.3)",
+                borderRadius: "8px",
+                padding: "10px 12px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "10px",
+                flexWrap: "wrap",
+              }}>
+                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", lineHeight: 1.4, flex: 1 }}>
+                  <strong style={{ color: "#b45309", display: "block" }}>🙋 Ada Kekeliruan / Ingin Susulan?</strong>
+                  Laporkan langsung ke guru kelas terkait komponen ini tanpa perlu chat manual.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const itemRef = infoModalItem;
+                    setInfoModalItem(null);
+                    openKlarifikasiForItem(itemRef.kelasId, itemRef);
+                  }}
+                  style={{
+                    padding: "6px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid rgba(245, 158, 11, 0.45)",
+                    backgroundColor: "var(--bg-primary)",
+                    color: "#b45309",
+                    fontSize: "0.76rem",
+                    fontWeight: "700",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Ajukan Klarifikasi →
+                </button>
+              </div>
+            )}
+
             {/* Button Tutup */}
             <button
               onClick={() => setInfoModalItem(null)}
@@ -3273,6 +3791,230 @@ function StudentPortalContent() {
             >
               Mengerti
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: TIKET KLARIFIKASI NILAI / PENGAJUAN SUSULAN */}
+      {klarifikasiModal && (
+        <div
+          onClick={() => !klarifikasiSubmitting && setKlarifikasiModal(null)}
+          style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1200, padding: "14px" }}
+          className="animate-fade-in"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="glass-card portal-modal-card" style={{ width: "100%", maxWidth: "480px", backgroundColor: "var(--bg-primary)", display: "flex", flexDirection: "column", gap: "12px", position: "relative" }}>
+            <button
+              type="button"
+              aria-label="Tutup modal klarifikasi"
+              onClick={() => !klarifikasiSubmitting && setKlarifikasiModal(null)}
+              style={{ position: "absolute", top: "12px", right: "12px", background: "none", border: "none", fontSize: "1.15rem", cursor: "pointer", color: "var(--text-muted)", minWidth: "34px", minHeight: "34px" }}
+            >
+              ✕
+            </button>
+
+            <div>
+              <div style={{ fontSize: "0.72rem", fontWeight: "800", color: "#b45309", textTransform: "uppercase" }}>
+                🙋 Konfirmasi &amp; Susulan Resmi
+              </div>
+              <h3 style={{ margin: "2px 0 0 0", fontSize: "1.12rem", fontWeight: "800" }}>
+                {klarifikasiModal.kolomNama}
+              </h3>
+            </div>
+
+            {klarifikasiModal.existingTicket && (
+              <div style={{ padding: "10px 12px", borderRadius: "10px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", display: "flex", flexDirection: "column", gap: "6px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: "0.74rem", fontWeight: "800" }}>Status Laporan Terakhir:</span>
+                  {(() => {
+                    const meta = getTicketBadgeMeta(klarifikasiModal.existingTicket.status);
+                    return (
+                      <span style={{ fontSize: "0.72rem", fontWeight: "800", padding: "2px 9px", borderRadius: "999px", backgroundColor: meta.bg, color: meta.color, border: `1px solid ${meta.border}` }}>
+                        {meta.label}
+                      </span>
+                    );
+                  })()}
+                </div>
+                <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                  &ldquo;{klarifikasiModal.existingTicket.alasan}&rdquo;
+                </p>
+                {klarifikasiModal.existingTicket.balasanGuru && (
+                  <div style={{ padding: "7px 10px", borderRadius: "7px", backgroundColor: "var(--bg-primary)", borderLeft: "3px solid var(--primary)", fontSize: "0.78rem" }}>
+                    <strong style={{ color: "var(--primary)" }}>Tanggapan Guru:</strong> {klarifikasiModal.existingTicket.balasanGuru}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {klarifikasiModal.existingTicket?.status !== "menunggu" ? (
+              <form onSubmit={handleSubmitKlarifikasi} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                {klarifikasiError && (
+                  <div role="alert" style={{ padding: "8px 10px", borderRadius: "8px", backgroundColor: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", color: "#dc2626", fontSize: "0.78rem", fontWeight: "600" }}>
+                    {klarifikasiError}
+                  </div>
+                )}
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                  <label style={{ fontSize: "0.76rem", fontWeight: "700", color: "var(--text-secondary)" }}>Pilih Jenis Laporan:</label>
+                  {[
+                    { id: "sudah_kumpul", label: "📤 Sudah Mengumpulkan / Ikut Ujian", desc: "Saya sudah mengerjakan/mengumpulkan, mohon dicek kembali." },
+                    { id: "minta_susulan", label: "📝 Ajukan Tugas Susulan / Remedial", desc: "Saya berhalangan sebelumnya atau ingin memperbaiki nilai." },
+                    { id: "dugaan_salah_input", label: "🔎 Dugaan Salah Input Nilai", desc: "Nilai yang tampil berbeda dengan hasil kertas/koreksi." },
+                  ].map((opt) => {
+                    const active = klarifikasiJenis === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setKlarifikasiJenis(opt.id)}
+                        style={{
+                          textAlign: "left",
+                          padding: "8px 10px",
+                          borderRadius: "8px",
+                          border: active ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
+                          backgroundColor: active ? "var(--primary-glow)" : "var(--bg-secondary)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.8rem", fontWeight: "700", color: active ? "var(--primary)" : "var(--text-primary)" }}>{opt.label}</div>
+                        <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "2px" }}>{opt.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div>
+                  <label htmlFor="klarifikasi-alasan" style={{ display: "block", fontSize: "0.76rem", fontWeight: "700", color: "var(--text-secondary)", marginBottom: "4px" }}>
+                    Keterangan Singkat untuk Guru (maks. 300 karakter):
+                  </label>
+                  <textarea
+                    id="klarifikasi-alasan"
+                    rows={3}
+                    maxLength={300}
+                    className="form-input"
+                    placeholder="Contoh: Saya mengumpulkan tugas di meja guru hari Selasa jam ke-3, atau izin sakit saat ulangan..."
+                    value={klarifikasiAlasan}
+                    onChange={(e) => setKlarifikasiAlasan(e.target.value)}
+                    style={{ width: "100%", fontSize: "0.82rem", resize: "vertical" }}
+                    required
+                  />
+                </div>
+
+                <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
+                  <button type="button" onClick={() => setKlarifikasiModal(null)} disabled={klarifikasiSubmitting} className="btn btn-secondary" style={{ padding: "8px 14px", fontSize: "0.82rem" }}>
+                    Tutup
+                  </button>
+                  <button type="submit" disabled={klarifikasiSubmitting} className="btn btn-primary" style={{ padding: "8px 16px", fontSize: "0.82rem", fontWeight: "700" }}>
+                    {klarifikasiSubmitting ? "Mengirim..." : "📩 Kirim ke Guru"}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+                  Laporan Anda sudah masuk ke kotak klarifikasi guru kelas ini. Mohon tunggu tanggapan guru.
+                </p>
+                <button type="button" onClick={() => setKlarifikasiModal(null)} className="btn btn-primary" style={{ padding: "9px", fontSize: "0.84rem" }}>
+                  Mengerti
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: BAGIKAN KARTU PANTAU ORANG TUA */}
+      {parentShareModal && (
+        <div
+          onClick={() => !parentShareModal.loading && setParentShareModal(null)}
+          style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1200, padding: "14px" }}
+          className="animate-fade-in"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="glass-card portal-modal-card" style={{ width: "100%", maxWidth: "460px", backgroundColor: "var(--bg-primary)", display: "flex", flexDirection: "column", gap: "12px", position: "relative" }}>
+            <button
+              type="button"
+              aria-label="Tutup bagikan orang tua"
+              onClick={() => !parentShareModal.loading && setParentShareModal(null)}
+              style={{ position: "absolute", top: "12px", right: "12px", background: "none", border: "none", fontSize: "1.15rem", cursor: "pointer", color: "var(--text-muted)", minWidth: "34px", minHeight: "34px" }}
+            >
+              ✕
+            </button>
+
+            <div>
+              <div style={{ fontSize: "0.72rem", fontWeight: "800", color: "#7c3aed", textTransform: "uppercase" }}>
+                👨‍👩‍👧 Kartu Pantau Orang Tua
+              </div>
+              <h3 style={{ margin: "2px 0 0 0", fontSize: "1.12rem", fontWeight: "800" }}>
+                {parentShareModal.mapel} — {parentShareModal.namaKelas}
+              </h3>
+              <p style={{ margin: "4px 0 0 0", fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+                Buat tautan baca-saja ber-PIN agar orang tua/wali bisa memantau kehadiran, tugas yang belum lengkap, dan catatan guru.
+              </p>
+            </div>
+
+            {parentShareModal.error && (
+              <div role="alert" style={{ padding: "8px 10px", borderRadius: "8px", backgroundColor: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", color: "#dc2626", fontSize: "0.78rem", fontWeight: "600" }}>
+                {parentShareModal.error}
+              </div>
+            )}
+
+            {parentShareModal.token ? (
+              <div style={{ padding: "12px 14px", borderRadius: "10px", backgroundColor: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.3)", display: "flex", flexDirection: "column", gap: "8px" }}>
+                <div style={{ fontSize: "0.8rem", fontWeight: "800", color: "#059669" }}>✅ Tautan Pantau Siap Dibagikan</div>
+                <div style={{ fontSize: "0.78rem", color: "var(--text-primary)" }}>
+                  Kode Akses Orang Tua (4 Digit):{" "}
+                  <strong style={{ fontSize: "1rem", letterSpacing: "2px", padding: "2px 8px", borderRadius: "6px", backgroundColor: "var(--bg-primary)", border: "1px solid var(--border-color)" }}>
+                    {parentShareModal.passcode}
+                  </strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const origin = typeof window !== "undefined" ? window.location.origin : "";
+                    const shareUrl = `${origin}/pantau?t=${parentShareModal.token}`;
+                    const msg = `Halo Bapak/Ibu, berikut tautan untuk memantau perkembangan belajar (${parentShareModal.mapel} - ${parentShareModal.namaKelas}):\n${shareUrl}\n\nKode Akses 4 Digit: ${parentShareModal.passcode}`;
+                    try {
+                      await navigator.clipboard.writeText(msg);
+                      setParentLinkCopied(true);
+                    } catch (_) {}
+                  }}
+                  className="btn btn-primary"
+                  style={{ padding: "8px 14px", fontSize: "0.8rem", fontWeight: "700" }}
+                >
+                  {parentLinkCopied ? "✅ Tautan & Kode Tersalin ke Clipboard!" : "📋 Salin Pesan WhatsApp untuk Orang Tua"}
+                </button>
+              </div>
+            ) : (
+              <div style={{ padding: "12px", borderRadius: "10px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+                {parentShareModal.active
+                  ? "Tautan pantau saat ini aktif. Buat tautan baru jika ingin mendapatkan ulang kode akses atau tautan yang baru."
+                  : "Belum ada tautan pantau aktif. Tekan tombol di bawah untuk membuat tautan + kode akses 4 digit."}
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "space-between" }}>
+              {parentShareModal.active && (
+                <button
+                  type="button"
+                  disabled={parentShareModal.loading}
+                  onClick={() => handleParentShareAction(parentShareModal.kelasId, "revoke")}
+                  className="btn btn-secondary"
+                  style={{ padding: "8px 12px", fontSize: "0.78rem", color: "var(--danger)", borderColor: "rgba(239,68,68,0.3)" }}
+                >
+                  🔒 Nonaktifkan Tautan
+                </button>
+              )}
+              <div style={{ display: "flex", gap: "8px", marginLeft: "auto" }}>
+                <button
+                  type="button"
+                  disabled={parentShareModal.loading}
+                  onClick={() => handleParentShareAction(parentShareModal.kelasId, "create")}
+                  className="btn btn-primary"
+                  style={{ padding: "8px 14px", fontSize: "0.8rem", fontWeight: "700" }}
+                >
+                  {parentShareModal.loading ? "Menyiapkan..." : parentShareModal.token ? "🔄 Buat Ulang Kode" : "🔗 Buat Tautan Pantau"}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

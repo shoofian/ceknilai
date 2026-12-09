@@ -9,6 +9,7 @@ import Link from "next/link";
 import InputEkskulPanel from "@/components/InputEkskulPanel";
 import { getStudentBonusFinalPoints } from "@/lib/bonusStars";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
+import { generateWaliKelasNarrative } from "@/lib/catatanGenerator";
 
 export default function WaliKelasDashboard() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
@@ -1778,9 +1779,29 @@ export default function WaliKelasDashboard() {
                   </div>
                   <button aria-label="Tutup modal catatan" onClick={() => setCatatanWalikelasSiswaTerpilih(null)} style={{ background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)", minWidth: "36px", minHeight: "36px" }}>✕</button>
                 </div>
-                <p style={{ margin: "0 0 16px 0", fontSize: "0.9rem", color: "var(--text-secondary)" }}>
-                  Tulis catatan perkembangan, motivasi, atau pesan dari wali kelas untuk <strong>{maskName(catatanWalikelasSiswaTerpilih.nama)}</strong>. Catatan ini akan dicetak pada halaman terakhir rapor.
-                </p>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "10px", flexWrap: "wrap", marginBottom: "10px" }}>
+                  <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--text-secondary)", flex: "1 1 260px" }}>
+                    Tulis catatan perkembangan untuk <strong>{maskName(catatanWalikelasSiswaTerpilih.nama)}</strong> (dicetak pada halaman akhir rapor).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const draft = generateWaliKelasNarrative({
+                        student: catatanWalikelasSiswaTerpilih,
+                        mapelList: mataPelajaranList,
+                        nilaiMapel: catatanWalikelasSiswaTerpilih.nilaiMapel || {},
+                      });
+                      setCatatanWalikelasDraft((prev) => ({
+                        ...prev,
+                        [catatanWalikelasSiswaTerpilih.nisn]: draft,
+                      }));
+                    }}
+                    className="btn btn-secondary"
+                    style={{ padding: "5px 11px", fontSize: "0.76rem", fontWeight: "700", color: "var(--primary)", borderColor: "rgba(59,130,246,0.35)" }}
+                  >
+                    ✨ Buat Draf Otomatis
+                  </button>
+                </div>
                 <textarea
                   className="form-input"
                   rows="6"
