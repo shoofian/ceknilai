@@ -44,6 +44,9 @@ export default function SemesterWizardModal({
   const { alertAsync, showSuccess } = useConfirm();
 
   const [mode, setMode] = useState(initialMode);
+  const [finalizeStep, setFinalizeStep] = useState(1); // 1: Pilih Kelas, 2: Kesiapan & Visibilitas, 3: Amankan & Tutup
+  const [prepareStep, setPrepareStep] = useState(1); // 1: Pilih Kelas Asal, 2: Tujuan & Pengaturan
+
   const [selectedIds, setSelectedIds] = useState(
     () =>
       new Set(
@@ -58,15 +61,16 @@ export default function SemesterWizardModal({
   const [allClassesWithArchive, setAllClassesWithArchive] = useState(null);
   const [loadingArchive, setLoadingArchive] = useState(false);
 
-  // Finalize options
-  const [doBackup, setDoBackup] = useState(true);
+  // Finalize options (focused & safe defaults)
   const [doPublish, setDoPublish] = useState(true);
+  const [finalizePreset, setFinalizePreset] = useState("archive_full"); // 'archive_full' | 'keep_active'
+  const [showCustomFinalize, setShowCustomFinalize] = useState(false);
+  const [doBackup, setDoBackup] = useState(true);
   const [doDownloadBundle, setDoDownloadBundle] = useState(true);
-  const [doArchive, setDoArchive] = useState(false);
-  const [continueToPrepare, setContinueToPrepare] = useState(false);
+  const [doArchive, setDoArchive] = useState(true);
   const [handoffNotice, setHandoffNotice] = useState("");
 
-  // Prepare (New Semester) options
+  // Prepare (New Semester) options — contextual default based on source classes
   const expectedTerm = useMemo(() => getExpectedAcademicTerm(), []);
   const currentYear = new Date().getFullYear();
   const taOptions = useMemo(() => {
@@ -130,6 +134,26 @@ export default function SemesterWizardModal({
     [sourceList, selectedIds]
   );
 
+  // Detect transition context for prepare step 2 (Ganjil->Genap vs Genap->Ganjil)
+  const prepareTransitionHint = useMemo(() => {
+    if (selectedList.length === 0) return null;
+    const ganjilCount = selectedList.filter((c) => String(c.semester || "Ganjil").toLowerCase() === "ganjil").length;
+    const isMostlyFromGanjil = ganjilCount >= selectedList.length / 2;
+    const isTargetGenap = targetSemester === "Genap";
+    if (isMostlyFromGanjil && isTargetGenap) {
+      return {
+        type: "mid_year",
+        title: "Transisi Tengah Tahun (Ganjil → Genap)",
+        desc: "Siswa tetap berada di rombel dan tingkatan yang sama. Anda umumnya tidak perlu mencentang kenaikan tingkatan.",
+      };
+    }
+    return {
+      type: "new_year",
+      title: "Transisi Tahun Ajaran Baru",
+      desc: "Jika rombel tahun baru sudah diatur, pertimbangkan untuk menaikkan tingkatan (+1) atau menarik daftar siswa terbaru dari Bank Data.",
+    };
+  }, [selectedList, targetSemester]);
+
   const toggleOne = (id) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -147,7 +171,14 @@ export default function SemesterWizardModal({
     setSelectedIds(new Set());
   };
 
-  // Pre-flight & exception-based readiness analysis for finalize mode
+  const handleSelectFinalizePreset = (presetId) => {
+    setFinalizePreset(presetId);
+    setDoBackup(true);
+    setDoDownloadBundle(true);
+    setDoArchive(presetId === "archive_full");
+  };
+
+  // Pre-flight & exception-based readiness analysis
   const finalizePreFlight = useMemo(() => {
     let incompleteCount = 0;
     let belowKkmTotal = 0;
@@ -166,9 +197,10 @@ export default function SemesterWizardModal({
         if (Number.isFinite(ms) && ms > latestBackupMs) latestBackupMs = ms;
       }
     });
-    const latestBackupStr = latestBackupMs > 0
-      ? new Date(latestBackupMs).toLocaleDateString("id-ID", { day: "numeric", month: "short" })
-      : null;
+    const latestBackupStr =
+      latestBackupMs > 0
+        ? new Date(latestBackupMs).toLocaleDateString("id-ID", { day: "numeric", month: "short" })
+        : null;
     return {
       totalCount: selectedList.length,
       incompleteCount,
@@ -187,16 +219,10 @@ export default function SemesterWizardModal({
     const n = selectedList.length;
     if (n === 0) return "Pilih Minimal 1 Kelas";
     if (!hasFinalizeAction) return "Pilih Minimal 1 Langkah";
-    if (doArchive && (doBackup || doDownloadBundle || willPublishNow)) {
-      return `🎓 Amankan & Arsipkan (${n} Kelas)`;
-    }
-    if (doArchive) return `📁 Arsipkan ${n} Kelas`;
-    if (willPublishNow && (doBackup || doDownloadBundle)) {
-      return `🌐 Rilis & Amankan (${n} Kelas)`;
-    }
-    if (willPublishNow) return `🌐 Rilis Nilai (${finalizePreFlight.unpublishedCount} Kelas)`;
-    return `🛡️ Amankan Dokumen (${n} Kelas)`;
-  }, [selectedList.length, hasFinalizeAction, doArchive, doBackup, doDownloadBundle, willPublishNow, finalizePreFlight.unpublishedCount]);
+    if (doArchive) return `🎓 Tutup & Arsipkan (${n} Kelas)`;
+    if (willPublishNow) return `🚀 Rilis & Amankan (${n} Kelas)`;
+    return `🛡️ Simpan & Unduh (${n} Kelas)`;
+  }, [selectedList.length, hasFinalizeAction, doArchive, willPublishNow]);
 
   const handleRunFinalize = async () => {
     if (selectedList.length === 0) {
@@ -271,23 +297,12 @@ export default function SemesterWizardModal({
 
       if (onCompleted) await onCompleted();
 
-      if (continueToPrepare) {
-        if (doArchive) {
-          await handleToggleIncludeArchived(true);
-        }
-        setSelectedIds(new Set(ids));
-        setMode("prepare");
-        setResultSummary(null);
-        setHandoffNotice(logs.join(" • "));
-        showSuccess("Penutupan semester selesai! Lanjutkan buat kelas semester baru.");
-      } else {
-        setResultSummary({
-          type: "finalize",
-          logs,
-          clonedIds: ids,
-        });
-        showSuccess("Tutup & arsip semester selesai dijalankan!");
-      }
+      setResultSummary({
+        type: "finalize",
+        logs,
+        clonedIds: ids,
+      });
+      showSuccess("Penutupan semester selesai dijalankan!");
     } catch (err) {
       console.error("Finalize wizard failed:", err);
       await alertAsync(err.message || "Terjadi kesalahan saat memproses penutupan semester.");
@@ -358,6 +373,19 @@ export default function SemesterWizardModal({
 
   if (!isOpen || !mounted) return null;
 
+  const currentStepsMeta =
+    mode === "finalize"
+      ? [
+          { num: 1, label: "Pilih Kelas" },
+          { num: 2, label: "Cek Visibilitas" },
+          { num: 3, label: "Amankan & Tutup" },
+        ]
+      : [
+          { num: 1, label: "Kelas Asal" },
+          { num: 2, label: "Atur Semester Baru" },
+        ];
+  const activeStepNum = mode === "finalize" ? finalizeStep : prepareStep;
+
   const content = (
     <div
       className="modal-backdrop animate-fade-in"
@@ -379,7 +407,7 @@ export default function SemesterWizardModal({
         onClick={(e) => e.stopPropagation()}
         style={{
           width: "100%",
-          maxWidth: "860px",
+          maxWidth: "680px",
           maxHeight: "92dvh",
           display: "flex",
           flexDirection: "column",
@@ -398,26 +426,27 @@ export default function SemesterWizardModal({
             justifyContent: "space-between",
             alignItems: "center",
             gap: "12px",
-            padding: "16px 20px",
+            padding: "14px 20px",
             borderBottom: "1px solid var(--border-color)",
             background: "var(--bg-secondary)",
             flexShrink: 0,
           }}
         >
           <div>
-            <h3 style={{ margin: 0, fontSize: "clamp(1rem, 3vw, 1.2rem)", fontWeight: 800 }}>
-              {mode === "finalize" ? "🎓 Tutup & Arsipkan Semester" : "🌱 Siapkan Kelas Semester Baru"}
+            <h3 style={{ margin: 0, fontSize: "clamp(1rem, 3vw, 1.16rem)", fontWeight: 800 }}>
+              {mode === "finalize" ? "🎓 Tutup Semester" : "🌱 Buka Semester Baru"}
             </h3>
-            <p style={{ margin: "3px 0 0 0", fontSize: "0.78rem", color: "var(--text-muted)" }}>
+            <p style={{ margin: "2px 0 0 0", fontSize: "0.76rem", color: "var(--text-muted)" }}>
               {mode === "finalize"
-                ? "Pastikan nilai siap, amankan bukti leger Excel & cadangan, lalu arsipkan kelas lama sebelum masuk semester baru."
-                : "Gandakan struktur komponen, bobot, & daftar siswa dari kelas sebelumnya agar tidak mengetik ulang dari nol."}
+                ? "Ikuti 3 langkah singkat untuk merilis nilai, menyimpan arsip Excel, & merapikan kelas."
+                : "Gandakan kelas lama beserta komponen & siswanya agar siap digunakan."}
             </p>
           </div>
           <button
             type="button"
             onClick={() => !isRunning && onClose()}
             disabled={isRunning}
+            aria-label="Tutup"
             style={{
               background: "var(--bg-tertiary)",
               border: "1px solid var(--border-color)",
@@ -430,60 +459,122 @@ export default function SemesterWizardModal({
               cursor: isRunning ? "not-allowed" : "pointer",
               color: "var(--text-secondary)",
               fontSize: "1rem",
+              flexShrink: 0,
             }}
           >
             ✕
           </button>
         </div>
 
-        {/* Mode Switcher */}
+        {/* Clean Intent Toggle (No misleading 1/2 step numbers) */}
         <div
           style={{
             padding: "10px 20px",
             borderBottom: "1px solid var(--border-color)",
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr",
-            gap: "8px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "10px",
             backgroundColor: "var(--bg-primary)",
             flexShrink: 0,
           }}
         >
-          <button
-            type="button"
-            disabled={isRunning}
-            onClick={() => {
-              setMode("finalize");
-              setResultSummary(null);
-              setHandoffNotice("");
-            }}
-            className={mode === "finalize" ? "btn btn-primary" : "btn btn-secondary"}
-            style={{ justifyContent: "center", fontSize: "0.8rem", fontWeight: 700, padding: "8px 10px" }}
-          >
-            🎓 1. Tutup Semester Lama
-          </button>
-          <button
-            type="button"
-            disabled={isRunning}
-            onClick={() => {
-              setMode("prepare");
-              setResultSummary(null);
-            }}
-            className={mode === "prepare" ? "btn btn-primary" : "btn btn-secondary"}
-            style={{
-              justifyContent: "center",
-              fontSize: "0.8rem",
-              fontWeight: 700,
-              padding: "8px 10px",
-              backgroundColor: mode === "prepare" ? "#10b981" : undefined,
-              borderColor: mode === "prepare" ? "#10b981" : undefined,
-            }}
-          >
-            🌱 2. Buka Semester Baru
-          </button>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <button
+              type="button"
+              disabled={isRunning}
+              onClick={() => {
+                setMode("finalize");
+                setFinalizeStep(1);
+                setResultSummary(null);
+                setHandoffNotice("");
+              }}
+              className={mode === "finalize" ? "btn btn-primary" : "btn btn-secondary"}
+              style={{ justifyContent: "center", fontSize: "0.8rem", fontWeight: 700, padding: "7px 10px" }}
+            >
+              🎓 Tutup Semester
+            </button>
+            <button
+              type="button"
+              disabled={isRunning}
+              onClick={() => {
+                setMode("prepare");
+                setPrepareStep(1);
+                setResultSummary(null);
+              }}
+              className={mode === "prepare" ? "btn btn-primary" : "btn btn-secondary"}
+              style={{
+                justifyContent: "center",
+                fontSize: "0.8rem",
+                fontWeight: 700,
+                padding: "7px 10px",
+                backgroundColor: mode === "prepare" ? "#10b981" : undefined,
+                borderColor: mode === "prepare" ? "#10b981" : undefined,
+              }}
+            >
+              🌱 Buka Semester Baru
+            </button>
+          </div>
+
+          {/* Stepper Pill Indicator */}
+          {!resultSummary && (
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+              {currentStepsMeta.map((st, idx) => {
+                const isDone = st.num < activeStepNum;
+                const isActive = st.num === activeStepNum;
+                return (
+                  <React.Fragment key={st.num}>
+                    <button
+                      type="button"
+                      disabled={isRunning || st.num > activeStepNum}
+                      onClick={() => {
+                        if (st.num <= activeStepNum) {
+                          if (mode === "finalize") setFinalizeStep(st.num);
+                          else setPrepareStep(st.num);
+                        }
+                      }}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "4px 10px",
+                        borderRadius: "999px",
+                        border: isActive
+                          ? `1px solid ${mode === "prepare" ? "#10b981" : "var(--primary)"}`
+                          : "1px solid var(--border-color)",
+                        backgroundColor: isActive
+                          ? mode === "prepare"
+                            ? "rgba(16,185,129,0.12)"
+                            : "rgba(59,130,246,0.1)"
+                          : isDone
+                          ? "rgba(16,185,129,0.08)"
+                          : "var(--bg-secondary)",
+                        color: isActive
+                          ? mode === "prepare"
+                            ? "#059669"
+                            : "var(--primary)"
+                          : isDone
+                          ? "#059669"
+                          : "var(--text-muted)",
+                        fontSize: "0.73rem",
+                        fontWeight: 700,
+                        cursor: st.num <= activeStepNum ? "pointer" : "default",
+                      }}
+                    >
+                      <span>{isDone ? "✓" : st.num}</span>
+                      <span>{st.label}</span>
+                    </button>
+                    {idx < currentStepsMeta.length - 1 && (
+                      <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>→</span>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {/* Body */}
-        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
+        {/* Body (Focused 1-step-at-a-time) */}
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "14px" }}>
           {handoffNotice && mode === "prepare" && !resultSummary && (
             <div
               className="animate-fade-in"
@@ -492,14 +583,15 @@ export default function SemesterWizardModal({
                 borderRadius: "10px",
                 backgroundColor: "rgba(16, 185, 129, 0.1)",
                 border: "1px solid rgba(16, 185, 129, 0.3)",
-                fontSize: "0.8rem",
+                fontSize: "0.78rem",
                 color: "#059669",
                 fontWeight: 600,
               }}
             >
-              ✅ Penutupan selesai ({handoffNotice}). Sekarang atur kelas untuk semester berikutnya di bawah ini:
+              ✅ Penutupan selesai. Kelas yang baru Anda tutup sudah dipilih otomatis di bawah ini.
             </div>
           )}
+
           {resultSummary ? (
             <div
               className="animate-fade-in"
@@ -514,7 +606,7 @@ export default function SemesterWizardModal({
               }}
             >
               <div style={{ fontSize: "1.05rem", fontWeight: 800, color: "#10b981" }}>
-                ✅ Proses Selesai!
+                ✅ Selesai!
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "0.86rem", color: "var(--text-primary)" }}>
                 {resultSummary.logs.map((line, i) => (
@@ -526,14 +618,17 @@ export default function SemesterWizardModal({
                   <button
                     type="button"
                     onClick={async () => {
-                      await handleToggleIncludeArchived(true);
+                      if (doArchive) await handleToggleIncludeArchived(true);
+                      if (resultSummary.clonedIds) setSelectedIds(new Set(resultSummary.clonedIds));
                       setMode("prepare");
+                      setPrepareStep(2);
                       setResultSummary(null);
+                      setHandoffNotice("done");
                     }}
                     className="btn btn-primary"
                     style={{ backgroundColor: "#10b981", borderColor: "#10b981", fontSize: "0.84rem" }}
                   >
-                    🌱 Lanjut Siapkan Semester Baru dari Kelas Ini →
+                    🌱 Lanjut Buat Kelas Semester Baru →
                   </button>
                 )}
                 <button type="button" onClick={onClose} className="btn btn-secondary" style={{ fontSize: "0.84rem" }}>
@@ -541,505 +636,501 @@ export default function SemesterWizardModal({
                 </button>
               </div>
             </div>
-          ) : (
-            <>
-              {/* Step 1: Select Classes */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-                  <div style={{ fontWeight: 800, fontSize: "0.9rem" }}>
-                    1. Pilih Kelas ({selectedList.length} / {sourceList.length} dipilih)
+          ) : activeStepNum === 1 ? (
+            /* ================= STEP 1: PILIH KELAS ================= */
+            <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
+                    {mode === "finalize" ? "Kelas mana saja yang akan ditutup?" : "Pilih kelas asal untuk diduplikat"}
                   </div>
-                  <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
-                    {mode === "prepare" && (
-                      <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", color: "var(--text-secondary)", cursor: "pointer", marginRight: "6px" }}>
-                        <input
-                          type="checkbox"
-                          checked={includeArchived}
-                          onChange={(e) => handleToggleIncludeArchived(e.target.checked)}
-                          disabled={isRunning || loadingArchive}
-                        />
-                        <span>{loadingArchive ? "Memuat arsip..." : "Sertakan Kelas Arsip"}</span>
-                      </label>
-                    )}
-                    <button type="button" onClick={selectAll} disabled={isRunning} className="btn btn-secondary" style={{ padding: "4px 10px", fontSize: "0.75rem" }}>
-                      Pilih Semua
-                    </button>
-                    <button type="button" onClick={clearAll} disabled={isRunning} className="btn btn-secondary" style={{ padding: "4px 10px", fontSize: "0.75rem" }}>
-                      Kosongkan
-                    </button>
+                  <div style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+                    {selectedList.length} dari {sourceList.length} kelas dipilih
                   </div>
                 </div>
-
-                <div style={{ maxHeight: "220px", overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "10px", backgroundColor: "var(--bg-secondary)" }}>
-                  {sourceList.length === 0 ? (
-                    <div style={{ padding: "24px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.84rem" }}>
-                      Tidak ada kelas yang tersedia.
-                    </div>
-                  ) : (
-                    sourceList.map((cls, idx) => {
-                      const checked = selectedIds.has(cls.id);
-                      const r = readinessByClassId[cls.id];
-                      return (
-                        <label
-                          key={cls.id}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "10px",
-                            padding: "10px 12px",
-                            borderBottom: idx < sourceList.length - 1 ? "1px solid var(--border-color)" : "none",
-                            cursor: isRunning ? "not-allowed" : "pointer",
-                            backgroundColor: checked ? "rgba(59, 130, 246, 0.06)" : "transparent",
-                          }}
-                        >
-                          <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleOne(cls.id)}
-                              disabled={isRunning}
-                            />
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontWeight: 700, fontSize: "0.85rem", color: "var(--text-primary)" }}>
-                                {cls.nama}{" "}
-                                {cls.archived && (
-                                  <span style={{ fontSize: "0.68rem", padding: "1px 6px", borderRadius: "4px", backgroundColor: "var(--bg-tertiary)", color: "var(--text-muted)" }}>
-                                    Arsip
-                                  </span>
-                                )}
-                              </div>
-                              <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                                {cls.mataPelajaran} • {cls.tahunAjaran} ({cls.semester}) • {(cls.siswa || []).length} siswa
-                              </div>
-                            </div>
-                          </div>
-
-                          {mode === "finalize" && r && (
-                            <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", justifyContent: "flex-end", flexShrink: 0 }}>
-                              <span
-                                style={{
-                                  fontSize: "0.68rem",
-                                  fontWeight: 700,
-                                  padding: "2px 6px",
-                                  borderRadius: "5px",
-                                  backgroundColor: r.fillRate === 100 ? "rgba(16,185,129,0.12)" : "rgba(59,130,246,0.12)",
-                                  color: r.fillRate === 100 ? "#10b981" : "#3b82f6",
-                                }}
-                              >
-                                Terisi {r.fillRate}%
-                              </span>
-                              {r.belowKkmCount > 0 && (
-                                <span style={{ fontSize: "0.68rem", fontWeight: 700, padding: "2px 6px", borderRadius: "5px", backgroundColor: "rgba(239,68,68,0.12)", color: "#ef4444" }}>
-                                  {r.belowKkmCount} &lt; KKM
-                                </span>
-                              )}
-                              <span style={{ fontSize: "0.68rem", fontWeight: 700, padding: "2px 6px", borderRadius: "5px", backgroundColor: r.isPublished ? "rgba(16,185,129,0.12)" : "var(--bg-primary)", color: r.isPublished ? "#10b981" : "var(--text-muted)", border: "1px solid var(--border-color)" }}>
-                                {r.isPublished ? "Publik" : "Privat"}
-                              </span>
-                            </div>
-                          )}
-
-                          {mode === "prepare" && (
-                            <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "#10b981", flexShrink: 0, textAlign: "right" }}>
-                              → {previewNextClassName(cls, incrementTingkatan)}
-                            </div>
-                          )}
-                        </label>
-                      );
-                    })
+                <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                  {mode === "prepare" && (
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.76rem", color: "var(--text-secondary)", cursor: "pointer", marginRight: "4px" }}>
+                      <input
+                        type="checkbox"
+                        checked={includeArchived}
+                        onChange={(e) => handleToggleIncludeArchived(e.target.checked)}
+                        disabled={isRunning || loadingArchive}
+                      />
+                      <span>{loadingArchive ? "Memuat arsip..." : "Tampilkan Arsip"}</span>
+                    </label>
                   )}
+                  <button type="button" onClick={selectAll} disabled={isRunning} className="btn btn-secondary" style={{ padding: "4px 10px", fontSize: "0.74rem" }}>
+                    Pilih Semua
+                  </button>
+                  <button type="button" onClick={clearAll} disabled={isRunning} className="btn btn-secondary" style={{ padding: "4px 10px", fontSize: "0.74rem" }}>
+                    Kosongkan
+                  </button>
                 </div>
               </div>
 
-              {/* Step 2: Mode Specific Config */}
-              {mode === "finalize" ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                  {/* 2A. Status Kelayakan & Publikasi (State-Aware) */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    <div style={{ fontWeight: 800, fontSize: "0.88rem" }}>
-                      2. Cek Kesiapan &amp; Visibilitas Nilai
-                    </div>
-
-                    {selectedList.length > 0 && (
-                      finalizePreFlight.unpublishedCount === 0 ? (
-                        <div
-                          style={{
-                            padding: "10px 12px",
-                            borderRadius: "10px",
-                            backgroundColor: "rgba(16, 185, 129, 0.08)",
-                            border: "1px solid rgba(16, 185, 129, 0.25)",
-                            fontSize: "0.8rem",
-                            color: "#059669",
-                            fontWeight: 600,
-                          }}
-                        >
-                          ✅ Semua kelas terpilih ({finalizePreFlight.totalCount}/{finalizePreFlight.totalCount}) sudah berstatus <strong>Publik</strong> — siswa sudah bisa melihat nilainya.
-                        </div>
-                      ) : (
-                        <label
-                          style={{
-                            display: "flex",
-                            gap: "10px",
-                            alignItems: "flex-start",
-                            padding: "10px 12px",
-                            borderRadius: "10px",
-                            backgroundColor: doPublish ? "rgba(59, 130, 246, 0.07)" : "var(--bg-secondary)",
-                            border: doPublish ? "1px solid rgba(59, 130, 246, 0.35)" : "1px solid var(--border-color)",
-                            cursor: isRunning ? "not-allowed" : "pointer",
-                          }}
-                        >
+              <div style={{ maxHeight: "340px", overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "10px", backgroundColor: "var(--bg-secondary)" }}>
+                {sourceList.length === 0 ? (
+                  <div style={{ padding: "28px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.84rem" }}>
+                    Tidak ada kelas yang tersedia.
+                  </div>
+                ) : (
+                  sourceList.map((cls, idx) => {
+                    const checked = selectedIds.has(cls.id);
+                    const r = readinessByClassId[cls.id];
+                    const isReady = r && !r.needsSetup && r.fillRate === 100;
+                    return (
+                      <label
+                        key={cls.id}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "10px",
+                          padding: "10px 14px",
+                          borderBottom: idx < sourceList.length - 1 ? "1px solid var(--border-color)" : "none",
+                          cursor: isRunning ? "not-allowed" : "pointer",
+                          backgroundColor: checked ? "rgba(59, 130, 246, 0.06)" : "transparent",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
                           <input
                             type="checkbox"
-                            checked={doPublish}
-                            onChange={(e) => setDoPublish(e.target.checked)}
+                            checked={checked}
+                            onChange={() => toggleOne(cls.id)}
                             disabled={isRunning}
-                            style={{ marginTop: "3px" }}
                           />
-                          <div>
-                            <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                              🌐 Rilis Nilai Akhir untuk {finalizePreFlight.unpublishedCount} Kelas Privat
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 700, fontSize: "0.88rem", color: "var(--text-primary)" }}>
+                              {cls.nama}{" "}
+                              {cls.archived && (
+                                <span style={{ fontSize: "0.68rem", padding: "1px 6px", borderRadius: "4px", backgroundColor: "var(--bg-tertiary)", color: "var(--text-muted)" }}>
+                                  Arsip
+                                </span>
+                              )}
                             </div>
-                            <div style={{ fontSize: "0.73rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                              {finalizePreFlight.publishedCount > 0
-                                ? `${finalizePreFlight.publishedCount} kelas lainnya sudah publik. Centang agar siswa di kelas privat juga dapat melihat nilainya.`
-                                : "Siswa di kelas terpilih akan langsung dapat melihat Nilai Akhir di portal cek nilai."}
+                            <div style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>
+                              {cls.mataPelajaran} • {cls.tahunAjaran} ({cls.semester}) • {(cls.siswa || []).length} siswa
                             </div>
                           </div>
-                        </label>
-                      )
-                    )}
-
-                    {(finalizePreFlight.belowKkmTotal > 0 || finalizePreFlight.incompleteCount > 0) && selectedList.length > 0 && (
-                      <div
-                        style={{
-                          padding: "10px 12px",
-                          borderRadius: "10px",
-                          backgroundColor: "rgba(245, 158, 11, 0.08)",
-                          border: "1px solid rgba(245, 158, 11, 0.3)",
-                          fontSize: "0.79rem",
-                          color: "var(--text-secondary)",
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          flexWrap: "wrap",
-                          gap: "8px",
-                        }}
-                      >
-                        <div>
-                          <strong style={{ color: "#d97706" }}>⚠️ Catatan Kesiapan:</strong>{" "}
-                          {finalizePreFlight.incompleteCount > 0 && `${finalizePreFlight.incompleteCount} kelas belum terisi 100%`}
-                          {finalizePreFlight.incompleteCount > 0 && finalizePreFlight.belowKkmTotal > 0 && " • "}
-                          {finalizePreFlight.belowKkmTotal > 0 && `${finalizePreFlight.belowKkmTotal} siswa masih < KKM`}
                         </div>
-                        {finalizePreFlight.belowKkmTotal > 0 && (
-                          <Link href="/guru/remedial" onClick={onClose} style={{ fontSize: "0.75rem", fontWeight: 700, color: "#d97706", textDecoration: "underline" }}>
-                            Buka Posko Remedial →
-                          </Link>
+
+                        {mode === "finalize" && r && (
+                          <span
+                            style={{
+                              fontSize: "0.7rem",
+                              fontWeight: 700,
+                              padding: "3px 8px",
+                              borderRadius: "999px",
+                              flexShrink: 0,
+                              backgroundColor: isReady ? "rgba(16,185,129,0.12)" : "rgba(245,158,11,0.12)",
+                              color: isReady ? "#059669" : "#b45309",
+                            }}
+                          >
+                            {isReady ? "✅ Siap" : `Terisi ${r.fillRate}%`}
+                          </span>
                         )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 2B. Pengamanan Administrasi */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    <div style={{ fontWeight: 800, fontSize: "0.88rem" }}>
-                      3. Amankan Bukti &amp; Cadangan Administrasi
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "8px" }}>
-                      <label
-                        style={{
-                          display: "flex",
-                          gap: "10px",
-                          alignItems: "flex-start",
-                          padding: "10px 12px",
-                          borderRadius: "10px",
-                          backgroundColor: doBackup ? "rgba(59, 130, 246, 0.06)" : "var(--bg-secondary)",
-                          border: doBackup ? "1px solid rgba(59, 130, 246, 0.35)" : "1px solid var(--border-color)",
-                          cursor: isRunning ? "not-allowed" : "pointer",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={doBackup}
-                          onChange={(e) => setDoBackup(e.target.checked)}
-                          disabled={isRunning}
-                          style={{ marginTop: "3px" }}
-                        />
-                        <div>
-                          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                            💾 Simpan Cadangan Data di Sistem
-                          </div>
-                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                            {finalizePreFlight.unbackedCount > 0
-                              ? `${finalizePreFlight.unbackedCount} kelas belum pernah dicadangkan.`
-                              : `Cadangan terbaru: ${finalizePreFlight.latestBackupStr || "Tersedia"}. Simpan ulang snapshot terbaru.`}
-                          </div>
-                        </div>
                       </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          ) : mode === "finalize" && finalizeStep === 2 ? (
+            /* ================= FINALIZE STEP 2: KESIAPAN & VISIBILITAS ================= */
+            <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
+                  Apakah nilai {selectedList.length} kelas ini sudah siap dilihat siswa?
+                </div>
+                <p style={{ margin: "3px 0 0 0", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                  Pastikan visibilitas portal siswa sesuai keinginan sebelum langkah pengarsipan.
+                </p>
+              </div>
 
-                      <label
-                        style={{
-                          display: "flex",
-                          gap: "10px",
-                          alignItems: "flex-start",
-                          padding: "10px 12px",
-                          borderRadius: "10px",
-                          backgroundColor: doDownloadBundle ? "rgba(59, 130, 246, 0.06)" : "var(--bg-secondary)",
-                          border: doDownloadBundle ? "1px solid rgba(59, 130, 246, 0.35)" : "1px solid var(--border-color)",
-                          cursor: isRunning ? "not-allowed" : "pointer",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={doDownloadBundle}
-                          onChange={(e) => setDoDownloadBundle(e.target.checked)}
-                          disabled={isRunning}
-                          style={{ marginTop: "3px" }}
-                        />
-                        <div>
-                          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                            📦 Unduh Bundel Leger Excel (.xlsx)
-                          </div>
-                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                            1 file Excel berisi 4 sheet (Ringkasan, Nilai, Remedial, Presensi) untuk arsip/laporan.
-                          </div>
-                        </div>
-                      </label>
+              {(finalizePreFlight.belowKkmTotal > 0 || finalizePreFlight.incompleteCount > 0) && (
+                <div
+                  style={{
+                    padding: "12px 14px",
+                    borderRadius: "10px",
+                    backgroundColor: "rgba(245, 158, 11, 0.08)",
+                    border: "1px solid rgba(245, 158, 11, 0.3)",
+                    fontSize: "0.8rem",
+                    color: "var(--text-secondary)",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "10px",
+                  }}
+                >
+                  <div>
+                    <strong style={{ color: "#b45309" }}>⚠️ Catatan Kesiapan Kelas:</strong>
+                    <div style={{ marginTop: "3px" }}>
+                      {finalizePreFlight.incompleteCount > 0 && `${finalizePreFlight.incompleteCount} kelas belum terisi 100%. `}
+                      {finalizePreFlight.belowKkmTotal > 0 && `Masih ada ${finalizePreFlight.belowKkmTotal} siswa di bawah KKM.`}
                     </div>
                   </div>
-
-                  {/* 2C. Penutupan & Transisi */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    <div style={{ fontWeight: 800, fontSize: "0.88rem" }}>
-                      4. Penutupan &amp; Transisi ke Semester Baru
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "8px" }}>
-                      <label
-                        style={{
-                          display: "flex",
-                          gap: "10px",
-                          alignItems: "flex-start",
-                          padding: "10px 12px",
-                          borderRadius: "10px",
-                          backgroundColor: doArchive ? "rgba(245, 158, 11, 0.08)" : "var(--bg-secondary)",
-                          border: doArchive ? "1px solid rgba(245, 158, 11, 0.4)" : "1px solid var(--border-color)",
-                          cursor: isRunning ? "not-allowed" : "pointer",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={doArchive}
-                          onChange={(e) => setDoArchive(e.target.checked)}
-                          disabled={isRunning}
-                          style={{ marginTop: "3px" }}
-                        />
-                        <div>
-                          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                            📁 Pindahkan ke Arsip Setelah Selesai
-                          </div>
-                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                            Daftar aktif bersih untuk semester baru. Data tetap utuh &amp; dapat dipulihkan kapan saja dari menu Arsip.
-                          </div>
-                        </div>
-                      </label>
-
-                      <label
-                        style={{
-                          display: "flex",
-                          gap: "10px",
-                          alignItems: "flex-start",
-                          padding: "10px 12px",
-                          borderRadius: "10px",
-                          backgroundColor: continueToPrepare ? "rgba(16, 185, 129, 0.08)" : "var(--bg-secondary)",
-                          border: continueToPrepare ? "1px solid rgba(16, 185, 129, 0.4)" : "1px solid var(--border-color)",
-                          cursor: isRunning ? "not-allowed" : "pointer",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={continueToPrepare}
-                          onChange={(e) => setContinueToPrepare(e.target.checked)}
-                          disabled={isRunning}
-                          style={{ marginTop: "3px" }}
-                        />
-                        <div>
-                          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                            🌱 Lanjut Duplikat ke Semester Baru
-                          </div>
-                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                            Otomatis membuka langkah pembuatan kelas semester berikutnya dari kelas terpilih setelah selesai.
-                          </div>
-                        </div>
-                      </label>
-                    </div>
-                  </div>
-
-                  {/* Pre-Execution Impact Summary */}
-                  {selectedList.length > 0 && (
-                    <div
-                      style={{
-                        padding: "10px 14px",
-                        borderRadius: "10px",
-                        backgroundColor: "var(--bg-secondary)",
-                        border: "1px dashed var(--border-color)",
-                        fontSize: "0.77rem",
-                        color: "var(--text-secondary)",
-                        lineHeight: 1.5,
-                      }}
-                    >
-                      <strong style={{ color: "var(--text-primary)" }}>📋 Ringkasan Dampak ({selectedList.length} kelas):</strong>{" "}
-                      {[
-                        willPublishNow
-                          ? `Merilis nilai ${finalizePreFlight.unpublishedCount} kelas privat`
-                          : finalizePreFlight.unpublishedCount === 0
-                            ? "Visibilitas siswa tetap (semua sudah Publik)"
-                            : `${finalizePreFlight.unpublishedCount} kelas tetap Privat`,
-                        doBackup ? "simpan cadangan sistem" : null,
-                        doDownloadBundle ? "unduh 1 file Excel" : null,
-                        doArchive ? "arsipkan ke menu Arsip (bisa dipulihkan)" : "kelas tetap di daftar aktif",
-                        continueToPrepare ? "lanjut buat semester baru" : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" • ")}
-                      .
-                    </div>
+                  {finalizePreFlight.belowKkmTotal > 0 && (
+                    <Link href="/guru/remedial" onClick={onClose} style={{ fontSize: "0.76rem", fontWeight: 700, color: "#b45309", textDecoration: "underline" }}>
+                      Buka Posko Remedial →
+                    </Link>
                   )}
                 </div>
+              )}
+
+              {finalizePreFlight.unpublishedCount === 0 ? (
+                <div
+                  style={{
+                    padding: "14px 16px",
+                    borderRadius: "10px",
+                    backgroundColor: "rgba(16, 185, 129, 0.08)",
+                    border: "1px solid rgba(16, 185, 129, 0.28)",
+                    fontSize: "0.84rem",
+                    color: "#059669",
+                    fontWeight: 600,
+                  }}
+                >
+                  ✅ Semua kelas terpilih ({finalizePreFlight.totalCount}/{finalizePreFlight.totalCount}) sudah berstatus <strong>Publik</strong> — siswa sudah bisa melihat nilainya di portal.
+                </div>
               ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                  <div style={{ fontWeight: 800, fontSize: "0.9rem" }}>
-                    2. Pengaturan Kelas Semester Baru
-                  </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {[
+                    {
+                      val: true,
+                      icon: "🚀",
+                      title: `Rilis Nilai Sekarang untuk ${finalizePreFlight.unpublishedCount} Kelas Privat`,
+                      desc: "Nilai Akhir siswa di portal cek nilai langsung ditampilkan agar siswa dapat melihat hasil semesternya.",
+                    },
+                    {
+                      val: false,
+                      icon: "🔒",
+                      title: "Biarkan Tetap Privat Dulu",
+                      desc: "Siswa belum bisa melihat Nilai Akhir (cocok jika masih menunggu rapat dewan guru).",
+                    },
+                  ].map((opt) => {
+                    const active = doPublish === opt.val;
+                    return (
+                      <button
+                        key={String(opt.val)}
+                        type="button"
+                        onClick={() => setDoPublish(opt.val)}
+                        style={{
+                          textAlign: "left",
+                          padding: "12px 14px",
+                          borderRadius: "10px",
+                          border: active ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
+                          backgroundColor: active ? "rgba(59, 130, 246, 0.08)" : "var(--bg-secondary)",
+                          cursor: "pointer",
+                          display: "flex",
+                          gap: "10px",
+                          alignItems: "flex-start",
+                        }}
+                      >
+                        <span style={{ fontSize: "1.1rem", lineHeight: 1.2 }}>{opt.icon}</span>
+                        <div>
+                          <div style={{ fontSize: "0.85rem", fontWeight: 800, color: active ? "var(--primary)" : "var(--text-primary)" }}>
+                            {opt.title}
+                          </div>
+                          <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginTop: "3px", lineHeight: 1.4 }}>
+                            {opt.desc}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : mode === "finalize" && finalizeStep === 3 ? (
+            /* ================= FINALIZE STEP 3: AMANKAN & TUTUP ================= */
+            <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
+                  Pilih cara menutup {selectedList.length} kelas terpilih:
+                </div>
+                <p style={{ margin: "3px 0 0 0", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                  Semua paket otomatis mengamankan bukti nilai sebelum menutup kelas.
+                </p>
+              </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "10px" }}>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label">Tahun Ajaran Tujuan</label>
-                      <select
-                        className="form-input"
-                        value={targetTahunAjaran}
-                        onChange={(e) => setTargetTahunAjaran(e.target.value)}
-                        disabled={isRunning}
-                      >
-                        {taOptions.map((ta) => (
-                          <option key={ta} value={ta}>{ta}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label">Semester Tujuan</label>
-                      <select
-                        className="form-input"
-                        value={targetSemester}
-                        onChange={(e) => setTargetSemester(e.target.value)}
-                        disabled={isRunning}
-                      >
-                        <option value="Ganjil">Ganjil</option>
-                        <option value="Genap">Genap</option>
-                      </select>
-                    </div>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label">Daftar Siswa</label>
-                      <select
-                        className="form-input"
-                        value={studentMode}
-                        onChange={(e) => setStudentMode(e.target.value)}
-                        disabled={isRunning}
-                      >
-                        <option value="copy">Salin dari kelas asal (tanpa nilai)</option>
-                        <option value="bank">Tarik terbaru dari Bank Data</option>
-                        <option value="empty">Kosongkan siswa (isi nanti)</option>
-                      </select>
-                    </div>
-                  </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                {[
+                  {
+                    id: "archive_full",
+                    icon: "🎓",
+                    badge: "Rekomendasi",
+                    title: "Tutup Penuh & Pindahkan ke Arsip",
+                    desc: "Unduh Leger Excel + simpan cadangan di sistem + pindahkan kelas ke menu Arsip agar beranda bersih (bisa dipulihkan kapan saja).",
+                  },
+                  {
+                    id: "keep_active",
+                    icon: "🛡️",
+                    badge: "Kelas Tetap Aktif",
+                    title: "Amankan Dokumen Saja (Jangan Arsipkan)",
+                    desc: "Unduh Leger Excel + simpan cadangan di sistem, tetapi biarkan kelas tetap berada di beranda aktif.",
+                  },
+                ].map((pkg) => {
+                  const active = finalizePreset === pkg.id;
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      disabled={isRunning}
+                      onClick={() => handleSelectFinalizePreset(pkg.id)}
+                      style={{
+                        textAlign: "left",
+                        padding: "13px 15px",
+                        borderRadius: "10px",
+                        border: active ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
+                        backgroundColor: active ? "rgba(59, 130, 246, 0.08)" : "var(--bg-secondary)",
+                        cursor: "pointer",
+                        display: "flex",
+                        gap: "12px",
+                        alignItems: "flex-start",
+                      }}
+                    >
+                      <span style={{ fontSize: "1.25rem", lineHeight: 1.2 }}>{pkg.icon}</span>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <span style={{ fontSize: "0.86rem", fontWeight: 800, color: active ? "var(--primary)" : "var(--text-primary)" }}>
+                            {pkg.title}
+                          </span>
+                          <span style={{ fontSize: "0.65rem", fontWeight: 700, padding: "1px 7px", borderRadius: "999px", backgroundColor: active ? "var(--primary)" : "var(--bg-tertiary)", color: active ? "#fff" : "var(--text-muted)" }}>
+                            {pkg.badge}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginTop: "4px", lineHeight: 1.45 }}>
+                          {pkg.desc}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "8px" }}>
-                    <label style={{ display: "flex", gap: "8px", alignItems: "center", padding: "9px 12px", borderRadius: "10px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", cursor: "pointer", fontSize: "0.82rem", fontWeight: 600 }}>
-                      <input
-                        type="checkbox"
-                        checked={copyComponents}
-                        onChange={(e) => setCopyComponents(e.target.checked)}
-                        disabled={isRunning}
-                      />
-                      <span>Salin struktur komponen, bobot &amp; KKM</span>
+              {/* Optional Custom Override (Collapsed by default) */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowCustomFinalize((p) => !p)}
+                  style={{ background: "none", border: "none", padding: "4px 0", fontSize: "0.74rem", fontWeight: 700, color: "var(--text-muted)", cursor: "pointer" }}
+                >
+                  ⚙️ {showCustomFinalize ? "Sembunyikan pengaturan rincian ▲" : "Sesuaikan rincian langkah secara manual ▼"}
+                </button>
+                {showCustomFinalize && (
+                  <div style={{ marginTop: "8px", padding: "10px 12px", borderRadius: "8px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)", display: "flex", flexDirection: "column", gap: "8px", fontSize: "0.78rem" }}>
+                    <label style={{ display: "flex", gap: "8px", alignItems: "center", cursor: "pointer" }}>
+                      <input type="checkbox" checked={doBackup} onChange={(e) => setDoBackup(e.target.checked)} disabled={isRunning} />
+                      <span>💾 Simpan cadangan snapshot di sistem ({finalizePreFlight.unbackedCount > 0 ? `${finalizePreFlight.unbackedCount} kelas belum di-backup` : `terbaru ${finalizePreFlight.latestBackupStr || "tersedia"}`})</span>
                     </label>
-                    <label style={{ display: "flex", gap: "8px", alignItems: "center", padding: "9px 12px", borderRadius: "10px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", cursor: "pointer", fontSize: "0.82rem", fontWeight: 600 }}>
-                      <input
-                        type="checkbox"
-                        checked={incrementTingkatan}
-                        onChange={(e) => setIncrementTingkatan(e.target.checked)}
-                        disabled={isRunning}
-                      />
-                      <span>Naik tingkatan otomatis (+1, mis. X → XI)</span>
+                    <label style={{ display: "flex", gap: "8px", alignItems: "center", cursor: "pointer" }}>
+                      <input type="checkbox" checked={doDownloadBundle} onChange={(e) => setDoDownloadBundle(e.target.checked)} disabled={isRunning} />
+                      <span>📦 Unduh bundel Leger Excel (.xlsx)</span>
+                    </label>
+                    <label style={{ display: "flex", gap: "8px", alignItems: "center", cursor: "pointer" }}>
+                      <input type="checkbox" checked={doArchive} onChange={(e) => setDoArchive(e.target.checked)} disabled={isRunning} />
+                      <span>📁 Pindahkan ke menu Arsip setelah selesai</span>
                     </label>
                   </div>
+                )}
+              </div>
+
+              {/* Crisp 1-Line Impact Recap */}
+              <div style={{ padding: "9px 12px", borderRadius: "8px", border: "1px dashed var(--border-color)", backgroundColor: "var(--bg-secondary)", fontSize: "0.76rem", color: "var(--text-secondary)" }}>
+                <strong style={{ color: "var(--text-primary)" }}>Ringkasan Aksi ({selectedList.length} kelas):</strong>{" "}
+                {[
+                  willPublishNow ? `Rilis nilai ${finalizePreFlight.unpublishedCount} kelas` : null,
+                  doBackup ? "simpan cadangan" : null,
+                  doDownloadBundle ? "unduh Leger Excel" : null,
+                  doArchive ? "arsipkan kelas" : "tetap aktif di beranda",
+                ].filter(Boolean).join(" • ")}.
+              </div>
+            </div>
+          ) : (
+            /* ================= PREPARE STEP 2: ATUR SEMESTER BARU ================= */
+            <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
+                  Atur Kelas Baru dari {selectedList.length} Kelas Asal
+                </div>
+              </div>
+
+              {prepareTransitionHint && (
+                <div
+                  style={{
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    backgroundColor: prepareTransitionHint.type === "mid_year" ? "rgba(59,130,246,0.07)" : "rgba(16,185,129,0.08)",
+                    border: `1px solid ${prepareTransitionHint.type === "mid_year" ? "rgba(59,130,246,0.22)" : "rgba(16,185,129,0.28)"}`,
+                    fontSize: "0.76rem",
+                    lineHeight: 1.45,
+                  }}
+                >
+                  <strong style={{ color: prepareTransitionHint.type === "mid_year" ? "var(--primary)" : "#059669" }}>
+                    💡 {prepareTransitionHint.title}:
+                  </strong>{" "}
+                  <span style={{ color: "var(--text-secondary)" }}>{prepareTransitionHint.desc}</span>
                 </div>
               )}
 
-              {isRunning && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "12px", borderRadius: "10px", backgroundColor: "rgba(59, 130, 246, 0.08)", border: "1px solid rgba(59, 130, 246, 0.25)" }}>
-                  <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--primary)", display: "flex", alignItems: "center", gap: "8px" }}>
-                    <span className="btn-spinner" />
-                    <span>{progressMsg || "Sedang memproses..."}</span>
-                  </div>
-                  <div className="progress-bar-indeterminate" style={{ color: "var(--primary)" }} />
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "10px" }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Tahun Ajaran Tujuan</label>
+                  <select className="form-input" value={targetTahunAjaran} onChange={(e) => setTargetTahunAjaran(e.target.value)} disabled={isRunning}>
+                    {taOptions.map((ta) => (
+                      <option key={ta} value={ta}>{ta}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Semester Tujuan</label>
+                  <select className="form-input" value={targetSemester} onChange={(e) => setTargetSemester(e.target.value)} disabled={isRunning}>
+                    <option value="Ganjil">Ganjil</option>
+                    <option value="Genap">Genap</option>
+                  </select>
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Daftar Siswa</label>
+                  <select className="form-input" value={studentMode} onChange={(e) => setStudentMode(e.target.value)} disabled={isRunning}>
+                    <option value="copy">Salin dari kelas asal (tanpa nilai)</option>
+                    <option value="bank">Tarik terbaru dari Bank Data</option>
+                    <option value="empty">Kosongkan siswa (isi nanti)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <label style={{ display: "flex", gap: "8px", alignItems: "center", padding: "9px 12px", borderRadius: "8px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", cursor: "pointer", fontSize: "0.8rem", fontWeight: 600 }}>
+                  <input type="checkbox" checked={copyComponents} onChange={(e) => setCopyComponents(e.target.checked)} disabled={isRunning} />
+                  <span>Salin struktur komponen, bobot &amp; KKM</span>
+                </label>
+                <label style={{ display: "flex", gap: "8px", alignItems: "center", padding: "9px 12px", borderRadius: "8px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", cursor: "pointer", fontSize: "0.8rem", fontWeight: 600 }}>
+                  <input type="checkbox" checked={incrementTingkatan} onChange={(e) => setIncrementTingkatan(e.target.checked)} disabled={isRunning} />
+                  <span>Naik tingkatan otomatis (+1, mis. X → XI, khusus kenaikan kelas)</span>
+                </label>
+              </div>
+
+              {selectedList.length > 0 && (
+                <div style={{ padding: "8px 12px", borderRadius: "8px", border: "1px dashed var(--border-color)", backgroundColor: "var(--bg-secondary)", fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+                  <strong style={{ color: "var(--text-primary)" }}>Contoh hasil nama kelas:</strong>{" "}
+                  {selectedList
+                    .slice(0, 3)
+                    .map((cls) => `${cls.nama} → ${previewNextClassName(cls, incrementTingkatan)}`)
+                    .join(" • ")}
+                  {selectedList.length > 3 ? ` (+${selectedList.length - 3} kelas lainnya)` : ""}
                 </div>
               )}
-            </>
+            </div>
+          )}
+
+          {isRunning && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "12px", borderRadius: "10px", backgroundColor: "rgba(59, 130, 246, 0.08)", border: "1px solid rgba(59, 130, 246, 0.25)" }}>
+              <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--primary)", display: "flex", alignItems: "center", gap: "8px" }}>
+                <span className="btn-spinner" />
+                <span>{progressMsg || "Sedang memproses..."}</span>
+              </div>
+              <div className="progress-bar-indeterminate" style={{ color: "var(--primary)" }} />
+            </div>
           )}
         </div>
 
-        {/* Footer */}
+        {/* Footer Navigation */}
         {!resultSummary && (
           <div
             style={{
               display: "flex",
-              justifyContent: "flex-end",
+              justifyContent: "space-between",
+              alignItems: "center",
               gap: "10px",
-              padding: "14px 20px",
+              padding: "13px 20px",
               borderTop: "1px solid var(--border-color)",
               backgroundColor: "var(--bg-secondary)",
               flexShrink: 0,
+              flexWrap: "wrap",
             }}
           >
-            <button type="button" onClick={onClose} className="btn btn-secondary" disabled={isRunning}>
-              Batal
-            </button>
-            {mode === "finalize" ? (
-              <button
-                type="button"
-                onClick={handleRunFinalize}
-                disabled={isRunning || selectedList.length === 0 || !hasFinalizeAction}
-                className="btn btn-primary"
-                style={{ fontWeight: 700 }}
-              >
-                {isRunning ? (
-                  <>
-                    <span className="btn-spinner" />
-                    <span>Memproses...</span>
-                  </>
+            <div>
+              {activeStepNum > 1 ? (
+                <button
+                  type="button"
+                  disabled={isRunning}
+                  onClick={() => {
+                    if (mode === "finalize") setFinalizeStep((s) => Math.max(1, s - 1));
+                    else setPrepareStep(1);
+                  }}
+                  className="btn btn-secondary"
+                >
+                  ← Kembali
+                </button>
+              ) : (
+                <button type="button" onClick={onClose} className="btn btn-secondary" disabled={isRunning}>
+                  Batal
+                </button>
+              )}
+            </div>
+
+            <div>
+              {mode === "finalize" ? (
+                finalizeStep < 3 ? (
+                  <button
+                    type="button"
+                    disabled={isRunning || selectedList.length === 0}
+                    onClick={() => setFinalizeStep((s) => Math.min(3, s + 1))}
+                    className="btn btn-primary"
+                    style={{ fontWeight: 700 }}
+                  >
+                    {finalizeStep === 1
+                      ? `Lanjut: Cek Kesiapan (${selectedList.length} Kelas) →`
+                      : "Lanjut: Amankan & Tutup →"}
+                  </button>
                 ) : (
-                  finalizeButtonLabel
-                )}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleRunPrepare}
-                disabled={isRunning || selectedList.length === 0}
-                className="btn btn-primary"
-                style={{ backgroundColor: "#10b981", borderColor: "#10b981", fontWeight: 700 }}
-              >
-                {isRunning ? (
-                  <>
-                    <span className="btn-spinner" />
-                    <span>Membuat Kelas...</span>
-                  </>
-                ) : (
-                  `🌱 Buat ${selectedList.length} Kelas Semester Baru`
-                )}
-              </button>
-            )}
+                  <button
+                    type="button"
+                    onClick={handleRunFinalize}
+                    disabled={isRunning || selectedList.length === 0 || !hasFinalizeAction}
+                    className="btn btn-primary"
+                    style={{ fontWeight: 700 }}
+                  >
+                    {isRunning ? (
+                      <>
+                        <span className="btn-spinner" />
+                        <span>Memproses...</span>
+                      </>
+                    ) : (
+                      finalizeButtonLabel
+                    )}
+                  </button>
+                )
+              ) : prepareStep === 1 ? (
+                <button
+                  type="button"
+                  disabled={isRunning || selectedList.length === 0}
+                  onClick={() => setPrepareStep(2)}
+                  className="btn btn-primary"
+                  style={{ backgroundColor: "#10b981", borderColor: "#10b981", fontWeight: 700 }}
+                >
+                  Lanjut: Atur Semester Baru ({selectedList.length} Kelas) →
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleRunPrepare}
+                  disabled={isRunning || selectedList.length === 0}
+                  className="btn btn-primary"
+                  style={{ backgroundColor: "#10b981", borderColor: "#10b981", fontWeight: 700 }}
+                >
+                  {isRunning ? (
+                    <>
+                      <span className="btn-spinner" />
+                      <span>Membuat Kelas...</span>
+                    </>
+                  ) : (
+                    `🌱 Buat ${selectedList.length} Kelas Semester Baru`
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
