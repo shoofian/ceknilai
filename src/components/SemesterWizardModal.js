@@ -217,11 +217,11 @@ export default function SemesterWizardModal({
 
   const finalizeButtonLabel = useMemo(() => {
     const n = selectedList.length;
-    if (n === 0) return "Pilih Minimal 1 Kelas";
-    if (!hasFinalizeAction) return "Pilih Minimal 1 Langkah";
-    if (doArchive) return `🎓 Tutup & Arsipkan (${n} Kelas)`;
-    if (willPublishNow) return `🚀 Rilis & Amankan (${n} Kelas)`;
-    return `🛡️ Simpan & Unduh (${n} Kelas)`;
+    if (n === 0) return "Pilih Kelas";
+    if (!hasFinalizeAction) return "Pilih Aksi";
+    if (doArchive) return `🎓 Tutup & Arsip (${n})`;
+    if (willPublishNow) return `🚀 Rilis & Simpan (${n})`;
+    return `🛡️ Simpan (${n})`;
   }, [selectedList.length, hasFinalizeAction, doArchive, willPublishNow]);
 
   const handleRunFinalize = async () => {
@@ -376,13 +376,13 @@ export default function SemesterWizardModal({
   const currentStepsMeta =
     mode === "finalize"
       ? [
-          { num: 1, label: "Pilih Kelas" },
-          { num: 2, label: "Cek Visibilitas" },
-          { num: 3, label: "Amankan & Tutup" },
+          { num: 1, label: "Kelas" },
+          { num: 2, label: "Visibilitas" },
+          { num: 3, label: "Tutup" },
         ]
       : [
           { num: 1, label: "Kelas Asal" },
-          { num: 2, label: "Atur Semester Baru" },
+          { num: 2, label: "Atur Baru" },
         ];
   const activeStepNum = mode === "finalize" ? finalizeStep : prepareStep;
 
@@ -399,16 +399,16 @@ export default function SemesterWizardModal({
         alignItems: "center",
         justifyContent: "center",
         zIndex: 99990,
-        padding: "clamp(10px, 2vw, 20px)",
+        padding: "clamp(8px, 2vw, 20px)",
       }}
     >
       <div
-        className="glass-card"
+        className="glass-card semester-wizard-dialog"
         onClick={(e) => e.stopPropagation()}
         style={{
           width: "100%",
-          maxWidth: "680px",
-          maxHeight: "92dvh",
+          maxWidth: "760px",
+          maxHeight: "94dvh",
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",
@@ -419,27 +419,27 @@ export default function SemesterWizardModal({
           boxShadow: "0 24px 56px rgba(0,0,0,0.28)",
         }}
       >
-        {/* Header */}
+        {/* Compact Header */}
         <div
           style={{
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
-            gap: "12px",
-            padding: "14px 20px",
+            gap: "10px",
+            padding: "12px 16px",
             borderBottom: "1px solid var(--border-color)",
             background: "var(--bg-secondary)",
             flexShrink: 0,
           }}
         >
-          <div>
-            <h3 style={{ margin: 0, fontSize: "clamp(1rem, 3vw, 1.16rem)", fontWeight: 800 }}>
-              {mode === "finalize" ? "🎓 Tutup Semester" : "🌱 Buka Semester Baru"}
+          <div style={{ minWidth: 0 }}>
+            <h3 style={{ margin: 0, fontSize: "clamp(0.98rem, 3vw, 1.15rem)", fontWeight: 800 }}>
+              🗓️ Pergantian Semester
             </h3>
-            <p style={{ margin: "2px 0 0 0", fontSize: "0.76rem", color: "var(--text-muted)" }}>
+            <p className="semester-wizard-subtitle" style={{ margin: "2px 0 0 0", fontSize: "0.74rem", color: "var(--text-muted)" }}>
               {mode === "finalize"
-                ? "Ikuti 3 langkah singkat untuk merilis nilai, menyimpan arsip Excel, & merapikan kelas."
-                : "Gandakan kelas lama beserta komponen & siswanya agar siap digunakan."}
+                ? "Rilis nilai, amankan arsip Excel, lalu rapikan kelas semester lama."
+                : "Gandakan struktur komponen, bobot, & siswa ke semester baru."}
             </p>
           </div>
           <button
@@ -451,14 +451,14 @@ export default function SemesterWizardModal({
               background: "var(--bg-tertiary)",
               border: "1px solid var(--border-color)",
               borderRadius: "8px",
-              width: "34px",
-              height: "34px",
+              width: "32px",
+              height: "32px",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               cursor: isRunning ? "not-allowed" : "pointer",
               color: "var(--text-secondary)",
-              fontSize: "1rem",
+              fontSize: "0.95rem",
               flexShrink: 0,
             }}
           >
@@ -466,19 +466,29 @@ export default function SemesterWizardModal({
           </button>
         </div>
 
-        {/* Clean Intent Toggle (No misleading 1/2 step numbers) */}
+        {/* Segmented Mode Switcher + Equal-Width 1-Row Stepper */}
         <div
           style={{
-            padding: "10px 20px",
+            padding: "8px 16px",
             borderBottom: "1px solid var(--border-color)",
             display: "flex",
             flexDirection: "column",
-            gap: "10px",
+            gap: "8px",
             backgroundColor: "var(--bg-primary)",
             flexShrink: 0,
           }}
         >
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: "4px",
+              padding: "3px",
+              borderRadius: "10px",
+              backgroundColor: "var(--bg-secondary)",
+              border: "1px solid var(--border-color)",
+            }}
+          >
             <button
               type="button"
               disabled={isRunning}
@@ -488,8 +498,18 @@ export default function SemesterWizardModal({
                 setResultSummary(null);
                 setHandoffNotice("");
               }}
-              className={mode === "finalize" ? "btn btn-primary" : "btn btn-secondary"}
-              style={{ justifyContent: "center", fontSize: "0.8rem", fontWeight: 700, padding: "7px 10px" }}
+              style={{
+                padding: "6px 8px",
+                borderRadius: "7px",
+                border: "none",
+                fontSize: "0.78rem",
+                fontWeight: 700,
+                cursor: isRunning ? "not-allowed" : "pointer",
+                whiteSpace: "nowrap",
+                backgroundColor: mode === "finalize" ? "var(--primary)" : "transparent",
+                color: mode === "finalize" ? "#ffffff" : "var(--text-secondary)",
+                transition: "all 0.15s ease",
+              }}
             >
               🎓 Tutup Semester
             </button>
@@ -501,72 +521,80 @@ export default function SemesterWizardModal({
                 setPrepareStep(1);
                 setResultSummary(null);
               }}
-              className={mode === "prepare" ? "btn btn-primary" : "btn btn-secondary"}
               style={{
-                justifyContent: "center",
-                fontSize: "0.8rem",
+                padding: "6px 8px",
+                borderRadius: "7px",
+                border: "none",
+                fontSize: "0.78rem",
                 fontWeight: 700,
-                padding: "7px 10px",
-                backgroundColor: mode === "prepare" ? "#10b981" : undefined,
-                borderColor: mode === "prepare" ? "#10b981" : undefined,
+                cursor: isRunning ? "not-allowed" : "pointer",
+                whiteSpace: "nowrap",
+                backgroundColor: mode === "prepare" ? "#10b981" : "transparent",
+                color: mode === "prepare" ? "#ffffff" : "var(--text-secondary)",
+                transition: "all 0.15s ease",
               }}
             >
-              🌱 Buka Semester Baru
+              🌱 Semester Baru
             </button>
           </div>
 
-          {/* Stepper Pill Indicator */}
           {!resultSummary && (
-            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-              {currentStepsMeta.map((st, idx) => {
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: `repeat(${currentStepsMeta.length}, minmax(0, 1fr))`,
+                gap: "6px",
+              }}
+            >
+              {currentStepsMeta.map((st) => {
                 const isDone = st.num < activeStepNum;
                 const isActive = st.num === activeStepNum;
                 return (
-                  <React.Fragment key={st.num}>
-                    <button
-                      type="button"
-                      disabled={isRunning || st.num > activeStepNum}
-                      onClick={() => {
-                        if (st.num <= activeStepNum) {
-                          if (mode === "finalize") setFinalizeStep(st.num);
-                          else setPrepareStep(st.num);
-                        }
-                      }}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        padding: "4px 10px",
-                        borderRadius: "999px",
-                        border: isActive
-                          ? `1px solid ${mode === "prepare" ? "#10b981" : "var(--primary)"}`
-                          : "1px solid var(--border-color)",
-                        backgroundColor: isActive
-                          ? mode === "prepare"
-                            ? "rgba(16,185,129,0.12)"
-                            : "rgba(59,130,246,0.1)"
-                          : isDone
-                          ? "rgba(16,185,129,0.08)"
-                          : "var(--bg-secondary)",
-                        color: isActive
-                          ? mode === "prepare"
-                            ? "#059669"
-                            : "var(--primary)"
-                          : isDone
+                  <button
+                    key={st.num}
+                    type="button"
+                    disabled={isRunning || st.num > activeStepNum}
+                    onClick={() => {
+                      if (st.num <= activeStepNum) {
+                        if (mode === "finalize") setFinalizeStep(st.num);
+                        else setPrepareStep(st.num);
+                      }
+                    }}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: "5px",
+                      padding: "5px 6px",
+                      borderRadius: "8px",
+                      border: isActive
+                        ? `1px solid ${mode === "prepare" ? "#10b981" : "var(--primary)"}`
+                        : "1px solid var(--border-color)",
+                      backgroundColor: isActive
+                        ? mode === "prepare"
+                          ? "rgba(16,185,129,0.12)"
+                          : "rgba(59,130,246,0.1)"
+                        : isDone
+                        ? "rgba(16,185,129,0.08)"
+                        : "var(--bg-secondary)",
+                      color: isActive
+                        ? mode === "prepare"
                           ? "#059669"
-                          : "var(--text-muted)",
-                        fontSize: "0.73rem",
-                        fontWeight: 700,
-                        cursor: st.num <= activeStepNum ? "pointer" : "default",
-                      }}
-                    >
-                      <span>{isDone ? "✓" : st.num}</span>
-                      <span>{st.label}</span>
-                    </button>
-                    {idx < currentStepsMeta.length - 1 && (
-                      <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>→</span>
-                    )}
-                  </React.Fragment>
+                          : "var(--primary)"
+                        : isDone
+                        ? "#059669"
+                        : "var(--text-muted)",
+                      fontSize: "0.72rem",
+                      fontWeight: 700,
+                      cursor: st.num <= activeStepNum ? "pointer" : "default",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    <span>{isDone ? "✓" : `${st.num}.`}</span>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{st.label}</span>
+                  </button>
                 );
               })}
             </div>
@@ -669,26 +697,27 @@ export default function SemesterWizardModal({
                 </div>
               </div>
 
-              <div style={{ maxHeight: "340px", overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "10px", backgroundColor: "var(--bg-secondary)" }}>
+              <div className="semester-class-grid" style={{ maxHeight: "340px", overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "10px", backgroundColor: "var(--bg-secondary)" }}>
                 {sourceList.length === 0 ? (
-                  <div style={{ padding: "28px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.84rem" }}>
+                  <div style={{ gridColumn: "1 / -1", padding: "28px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.84rem" }}>
                     Tidak ada kelas yang tersedia.
                   </div>
                 ) : (
-                  sourceList.map((cls, idx) => {
+                  sourceList.map((cls) => {
                     const checked = selectedIds.has(cls.id);
                     const r = readinessByClassId[cls.id];
                     const isReady = r && !r.needsSetup && r.fillRate === 100;
                     return (
                       <label
                         key={cls.id}
+                        className="semester-class-item"
                         style={{
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-between",
                           gap: "10px",
-                          padding: "10px 14px",
-                          borderBottom: idx < sourceList.length - 1 ? "1px solid var(--border-color)" : "none",
+                          padding: "10px 12px",
+                          borderBottom: "1px solid var(--border-color)",
                           cursor: isRunning ? "not-allowed" : "pointer",
                           backgroundColor: checked ? "rgba(59, 130, 246, 0.06)" : "transparent",
                         }}
@@ -737,61 +766,32 @@ export default function SemesterWizardModal({
               </div>
             </div>
           ) : mode === "finalize" && finalizeStep === 2 ? (
-            /* ================= FINALIZE STEP 2: KESIAPAN & VISIBILITAS ================= */
-            <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            /* ================= FINALIZE STEP 2: KESIAPAN & VISIBILITAS (ANSWER FIRST) ================= */
+            <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
               <div>
                 <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
-                  Apakah nilai {selectedList.length} kelas ini sudah siap dilihat siswa?
+                  Apakah nilai {selectedList.length} kelas ini siap dilihat siswa?
                 </div>
-                <p style={{ margin: "3px 0 0 0", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-                  Pastikan visibilitas portal siswa sesuai keinginan sebelum langkah pengarsipan.
+                <p style={{ margin: "2px 0 0 0", fontSize: "0.76rem", color: "var(--text-secondary)" }}>
+                  Pastikan visibilitas portal siswa sebelum menutup semester.
                 </p>
               </div>
 
-              {(finalizePreFlight.belowKkmTotal > 0 || finalizePreFlight.incompleteCount > 0) && (
+              {/* PRIMARY ANSWER FIRST */}
+              {finalizePreFlight.unpublishedCount === 0 ? (
                 <div
                   style={{
                     padding: "12px 14px",
                     borderRadius: "10px",
-                    backgroundColor: "rgba(245, 158, 11, 0.08)",
-                    border: "1px solid rgba(245, 158, 11, 0.3)",
-                    fontSize: "0.8rem",
-                    color: "var(--text-secondary)",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: "10px",
-                  }}
-                >
-                  <div>
-                    <strong style={{ color: "#b45309" }}>⚠️ Catatan Kesiapan Kelas:</strong>
-                    <div style={{ marginTop: "3px" }}>
-                      {finalizePreFlight.incompleteCount > 0 && `${finalizePreFlight.incompleteCount} kelas belum terisi 100%. `}
-                      {finalizePreFlight.belowKkmTotal > 0 && `Masih ada ${finalizePreFlight.belowKkmTotal} siswa di bawah KKM.`}
-                    </div>
-                  </div>
-                  {finalizePreFlight.belowKkmTotal > 0 && (
-                    <Link href="/guru/remedial" onClick={onClose} style={{ fontSize: "0.76rem", fontWeight: 700, color: "#b45309", textDecoration: "underline" }}>
-                      Buka Posko Remedial →
-                    </Link>
-                  )}
-                </div>
-              )}
-
-              {finalizePreFlight.unpublishedCount === 0 ? (
-                <div
-                  style={{
-                    padding: "14px 16px",
-                    borderRadius: "10px",
                     backgroundColor: "rgba(16, 185, 129, 0.08)",
                     border: "1px solid rgba(16, 185, 129, 0.28)",
-                    fontSize: "0.84rem",
+                    fontSize: "0.82rem",
                     color: "#059669",
                     fontWeight: 600,
+                    lineHeight: 1.45,
                   }}
                 >
-                  ✅ Semua kelas terpilih ({finalizePreFlight.totalCount}/{finalizePreFlight.totalCount}) sudah berstatus <strong>Publik</strong> — siswa sudah bisa melihat nilainya di portal.
+                  ✅ Semua kelas terpilih ({finalizePreFlight.totalCount}/{finalizePreFlight.totalCount}) sudah berstatus <strong>Publik</strong> — siswa sudah dapat melihat nilainya di portal.
                 </div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -799,14 +799,14 @@ export default function SemesterWizardModal({
                     {
                       val: true,
                       icon: "🚀",
-                      title: `Rilis Nilai Sekarang untuk ${finalizePreFlight.unpublishedCount} Kelas Privat`,
-                      desc: "Nilai Akhir siswa di portal cek nilai langsung ditampilkan agar siswa dapat melihat hasil semesternya.",
+                      title: `Rilis Nilai untuk ${finalizePreFlight.unpublishedCount} Kelas Privat`,
+                      desc: "Siswa di portal langsung dapat melihat Nilai Akhir semester mereka.",
                     },
                     {
                       val: false,
                       icon: "🔒",
                       title: "Biarkan Tetap Privat Dulu",
-                      desc: "Siswa belum bisa melihat Nilai Akhir (cocok jika masih menunggu rapat dewan guru).",
+                      desc: "Nilai Akhir belum tampil ke siswa (cocok jika masih menunggu rapat guru).",
                     },
                   ].map((opt) => {
                     const active = doPublish === opt.val;
@@ -817,7 +817,7 @@ export default function SemesterWizardModal({
                         onClick={() => setDoPublish(opt.val)}
                         style={{
                           textAlign: "left",
-                          padding: "12px 14px",
+                          padding: "11px 13px",
                           borderRadius: "10px",
                           border: active ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
                           backgroundColor: active ? "rgba(59, 130, 246, 0.08)" : "var(--bg-secondary)",
@@ -827,18 +827,49 @@ export default function SemesterWizardModal({
                           alignItems: "flex-start",
                         }}
                       >
-                        <span style={{ fontSize: "1.1rem", lineHeight: 1.2 }}>{opt.icon}</span>
+                        <span style={{ fontSize: "1.05rem", lineHeight: 1.2 }}>{opt.icon}</span>
                         <div>
-                          <div style={{ fontSize: "0.85rem", fontWeight: 800, color: active ? "var(--primary)" : "var(--text-primary)" }}>
+                          <div style={{ fontSize: "0.84rem", fontWeight: 800, color: active ? "var(--primary)" : "var(--text-primary)" }}>
                             {opt.title}
                           </div>
-                          <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginTop: "3px", lineHeight: 1.4 }}>
+                          <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)", marginTop: "2px", lineHeight: 1.4 }}>
                             {opt.desc}
                           </div>
                         </div>
                       </button>
                     );
                   })}
+                </div>
+              )}
+
+              {/* SECONDARY READINESS NOTE BELOW */}
+              {(finalizePreFlight.belowKkmTotal > 0 || finalizePreFlight.incompleteCount > 0) && (
+                <div
+                  style={{
+                    padding: "10px 13px",
+                    borderRadius: "10px",
+                    backgroundColor: "rgba(245, 158, 11, 0.08)",
+                    border: "1px solid rgba(245, 158, 11, 0.3)",
+                    fontSize: "0.78rem",
+                    color: "var(--text-secondary)",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "8px",
+                  }}
+                >
+                  <div>
+                    <strong style={{ color: "#b45309" }}>⚠️ Catatan Kesiapan:</strong>{" "}
+                    {finalizePreFlight.incompleteCount > 0 && `${finalizePreFlight.incompleteCount} kelas belum 100%`}
+                    {finalizePreFlight.incompleteCount > 0 && finalizePreFlight.belowKkmTotal > 0 && " • "}
+                    {finalizePreFlight.belowKkmTotal > 0 && `${finalizePreFlight.belowKkmTotal} siswa < KKM`}
+                  </div>
+                  {finalizePreFlight.belowKkmTotal > 0 && (
+                    <Link href="/guru/remedial" onClick={onClose} style={{ fontSize: "0.74rem", fontWeight: 700, color: "#b45309", textDecoration: "underline", whiteSpace: "nowrap" }}>
+                      Posko Remedial →
+                    </Link>
+                  )}
                 </div>
               )}
             </div>
@@ -1035,22 +1066,23 @@ export default function SemesterWizardModal({
           )}
         </div>
 
-        {/* Footer Navigation */}
+        {/* Footer Navigation — Compact & Always Single-Row */}
         {!resultSummary && (
           <div
+            className="semester-wizard-footer"
             style={{
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              gap: "10px",
-              padding: "13px 20px",
+              gap: "8px",
+              padding: "11px 16px",
               borderTop: "1px solid var(--border-color)",
               backgroundColor: "var(--bg-secondary)",
               flexShrink: 0,
-              flexWrap: "wrap",
+              flexWrap: "nowrap",
             }}
           >
-            <div>
+            <div style={{ flexShrink: 0 }}>
               {activeStepNum > 1 ? (
                 <button
                   type="button"
@@ -1060,17 +1092,24 @@ export default function SemesterWizardModal({
                     else setPrepareStep(1);
                   }}
                   className="btn btn-secondary"
+                  style={{ padding: "8px 12px", fontSize: "0.8rem", whiteSpace: "nowrap" }}
                 >
                   ← Kembali
                 </button>
               ) : (
-                <button type="button" onClick={onClose} className="btn btn-secondary" disabled={isRunning}>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="btn btn-secondary"
+                  disabled={isRunning}
+                  style={{ padding: "8px 12px", fontSize: "0.8rem", whiteSpace: "nowrap" }}
+                >
                   Batal
                 </button>
               )}
             </div>
 
-            <div>
+            <div style={{ display: "flex", justifyContent: "flex-end", minWidth: 0 }}>
               {mode === "finalize" ? (
                 finalizeStep < 3 ? (
                   <button
@@ -1078,11 +1117,11 @@ export default function SemesterWizardModal({
                     disabled={isRunning || selectedList.length === 0}
                     onClick={() => setFinalizeStep((s) => Math.min(3, s + 1))}
                     className="btn btn-primary"
-                    style={{ fontWeight: 700 }}
+                    style={{ fontWeight: 700, padding: "8px 14px", fontSize: "0.8rem", whiteSpace: "nowrap" }}
                   >
                     {finalizeStep === 1
-                      ? `Lanjut: Cek Kesiapan (${selectedList.length} Kelas) →`
-                      : "Lanjut: Amankan & Tutup →"}
+                      ? `Lanjut (${selectedList.length} Kelas) →`
+                      : "Lanjut →"}
                   </button>
                 ) : (
                   <button
@@ -1090,7 +1129,7 @@ export default function SemesterWizardModal({
                     onClick={handleRunFinalize}
                     disabled={isRunning || selectedList.length === 0 || !hasFinalizeAction}
                     className="btn btn-primary"
-                    style={{ fontWeight: 700 }}
+                    style={{ fontWeight: 700, padding: "8px 14px", fontSize: "0.8rem", whiteSpace: "nowrap" }}
                   >
                     {isRunning ? (
                       <>
@@ -1108,9 +1147,9 @@ export default function SemesterWizardModal({
                   disabled={isRunning || selectedList.length === 0}
                   onClick={() => setPrepareStep(2)}
                   className="btn btn-primary"
-                  style={{ backgroundColor: "#10b981", borderColor: "#10b981", fontWeight: 700 }}
+                  style={{ backgroundColor: "#10b981", borderColor: "#10b981", fontWeight: 700, padding: "8px 14px", fontSize: "0.8rem", whiteSpace: "nowrap" }}
                 >
-                  Lanjut: Atur Semester Baru ({selectedList.length} Kelas) →
+                  Lanjut ({selectedList.length} Kelas) →
                 </button>
               ) : (
                 <button
@@ -1118,15 +1157,15 @@ export default function SemesterWizardModal({
                   onClick={handleRunPrepare}
                   disabled={isRunning || selectedList.length === 0}
                   className="btn btn-primary"
-                  style={{ backgroundColor: "#10b981", borderColor: "#10b981", fontWeight: 700 }}
+                  style={{ backgroundColor: "#10b981", borderColor: "#10b981", fontWeight: 700, padding: "8px 14px", fontSize: "0.8rem", whiteSpace: "nowrap" }}
                 >
                   {isRunning ? (
                     <>
                       <span className="btn-spinner" />
-                      <span>Membuat Kelas...</span>
+                      <span>Membuat...</span>
                     </>
                   ) : (
-                    `🌱 Buat ${selectedList.length} Kelas Semester Baru`
+                    `🌱 Buat ${selectedList.length} Kelas`
                   )}
                 </button>
               )}
@@ -1134,6 +1173,29 @@ export default function SemesterWizardModal({
           </div>
         )}
       </div>
+
+      <style jsx global>{`
+        .semester-class-grid {
+          display: grid;
+          grid-template-columns: 1fr;
+        }
+        @media (min-width: 640px) {
+          .semester-class-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .semester-class-item {
+            border-right: 1px solid var(--border-color);
+          }
+          .semester-class-item:nth-child(2n) {
+            border-right: none;
+          }
+        }
+        @media (max-width: 520px) {
+          .semester-wizard-subtitle {
+            display: none;
+          }
+        }
+      `}</style>
     </div>
   );
 
