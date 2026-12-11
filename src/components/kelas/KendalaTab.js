@@ -3,11 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import html2canvas from "html2canvas";
+import { downloadCanvasAsPdf } from "@/lib/canvasToPdf";
 
 /**
  * Tab Laporan Kendala & Tindak Lanjut Wali Kelas:
  * Dilengkapi actionable quick-jump ke Fokus Siswa / Posko Remedial,
- * feedback loading + try/finally aman saat ekspor gambar, dan penanganan KKM belum diatur.
+ * himbauan privasi siswa, serta ekspor PNG dan PDF dengan feedback loading aman.
  */
 export default function KendalaTab({
   kelas,
@@ -37,9 +38,10 @@ export default function KendalaTab({
   onOpenSkemaSettings,
   alertAsync,
 }) {
-  const [isExportingImage, setIsExportingImage] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState(null);
+  const isExporting = exportingFormat !== null;
 
-  const portalHost = typeof window !== "undefined" ? window.location.host : "ceknilaimu.vercel.app";
+  const portalHost = "ceknilaimu.vercel.app";
   const kkmDisplay = analyticsData?.kkmVal !== null && analyticsData?.kkmVal !== undefined ? analyticsData.kkmVal : "Belum diatur";
   const isKkmConfigured = analyticsData?.kkmVal !== null && analyticsData?.kkmVal !== undefined;
 
@@ -117,7 +119,11 @@ export default function KendalaTab({
             })
             .join("\n\n");
 
-    const introPortalNotice = `💡 _Siswa dapat mengecek rincian nilainya secara mandiri dan privat di ${portalHost}. Mohon bantuan Bapak/Ibu Wali Kelas untuk mendorong siswa berikut mengecek nilainya secara mandiri._\n✅ _Siswa yang namanya tidak tercantum di daftar ini berarti nilai komponen/tugas dan nilai akhirnya sudah memenuhi KKM._\n\n`;
+    const privacyNotice = `🔒 *Catatan Privasi:* _Demi menjaga privasi siswa, laporan ini disarankan untuk tidak disebarkan di grup karena siswa sebenarnya dapat mengecek rincian nilainya secara privat di ${portalHost}._`;
+    const introPortalNotice =
+      visibleProblematicStudents.length > 0
+        ? `${privacyNotice}\n💡 _Mohon bantuan Bapak/Ibu Wali Kelas untuk mendorong siswa berikut mengecek nilainya secara mandiri melalui portal tersebut._\n✅ _Siswa yang namanya tidak tercantum di daftar ini berarti nilai komponen/tugas dan nilai akhirnya sudah memenuhi KKM._\n\n`
+        : `${privacyNotice}\n\n`;
 
     const headerText =
       laporanKendalaMode === "ringkas"
@@ -126,38 +132,97 @@ export default function KendalaTab({
 
     const text = headerText + bodyText + `\n\n_Terima kasih atas perhatian dan kerja sama Bapak/Ibu Wali Kelas._`;
     await navigator.clipboard.writeText(text);
-    await alertAsync("Teks laporan berhasil disalin! Silakan paste di WhatsApp Wali Kelas.");
+    await alertAsync("Teks laporan berhasil disalin! Silakan kirim secara pribadi ke WhatsApp Wali Kelas (disarankan tidak dibagikan di grup).");
   };
 
-  const handleExportImage = async () => {
+  const getSafeFileSlug = () =>
+    (kelas?.nama || "Kelas")
+      .replace(/[^\w\s-]/g, "")
+      .trim()
+      .replace(/\s+/g, "_") || "Kelas";
+
+  const renderReportCanvas = async ({ borderless = false } = {}) => {
     const element = document.getElementById("laporan-wali-kelas-export");
-    if (!element || isExportingImage) return;
+    if (!element) return null;
 
     const originalStyle = element.getAttribute("style");
-    setIsExportingImage(true);
     try {
       element.style.padding = "40px";
       element.style.width = "800px";
+      element.style.maxWidth = "800px";
+      if (borderless) {
+        element.style.border = "none";
+        element.style.boxShadow = "none";
+        element.style.borderRadius = "0px";
+      }
+
+      const rootRect = element.getBoundingClientRect();
+      const domBlocks = Array.from(
+        element.querySelectorAll('[data-pdf-block="true"]')
+      ).map((node) => {
+        const r = node.getBoundingClientRect();
+        return { top: r.top - rootRect.top, bottom: r.bottom - rootRect.top };
+      });
 
       const canvas = await html2canvas(element, {
         scale: 2,
         backgroundColor: isDark ? "#0f172a" : "#ffffff",
       });
 
-      const link = document.createElement("a");
-      link.download = `Laporan_Wali_Kelas_${kelas.nama.replace(/\s+/g, "_")}.png`;
-      link.href = canvas.toDataURL("image/png");
-      link.click();
-    } catch (err) {
-      console.error("Failed to export kendala image:", err);
-      await alertAsync("Gagal memproses gambar laporan. Silakan coba lagi.");
+      const scaleY = rootRect.height > 0 ? canvas.height / rootRect.height : 2;
+      const blocks = domBlocks.map((b) => ({
+        top: b.top * scaleY,
+        bottom: b.bottom * scaleY,
+      }));
+
+      return { canvas, blocks };
     } finally {
       if (originalStyle === null) {
         element.removeAttribute("style");
       } else {
         element.setAttribute("style", originalStyle);
       }
-      setIsExportingImage(false);
+    }
+  };
+
+  const handleExportImage = async () => {
+    if (isExporting) return;
+
+    setExportingFormat("image");
+    try {
+      const result = await renderReportCanvas({ borderless: false });
+      if (!result) return;
+
+      const link = document.createElement("a");
+      link.download = `Laporan_Wali_Kelas_${getSafeFileSlug()}.png`;
+      link.href = result.canvas.toDataURL("image/png");
+      link.click();
+    } catch (err) {
+      console.error("Failed to export kendala image:", err);
+      await alertAsync("Gagal memproses gambar laporan. Silakan coba lagi.");
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (isExporting) return;
+
+    setExportingFormat("pdf");
+    try {
+      const result = await renderReportCanvas({ borderless: true });
+      if (!result) return;
+
+      downloadCanvasAsPdf(result.canvas, `Laporan_Kendala_${getSafeFileSlug()}.pdf`, {
+        backgroundColor: isDark ? "#0f172a" : "#ffffff",
+        marginPt: 24,
+        blocks: result.blocks,
+      });
+    } catch (err) {
+      console.error("Failed to export kendala PDF:", err);
+      await alertAsync("Gagal memproses PDF laporan. Silakan coba lagi.");
+    } finally {
+      setExportingFormat(null);
     }
   };
 
@@ -169,7 +234,8 @@ export default function KendalaTab({
             📢 Laporan Tindak Lanjut &amp; Kendala
           </h4>
           <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginTop: "4px", marginBottom: 0, maxWidth: "600px" }}>
-            Daftar siswa dengan nilai kosong atau di bawah KKM ({kkmDisplay}). Aman dibagikan ke Wali Kelas karena tidak menampilkan rincian angka nilai.
+            Daftar siswa dengan nilai kosong atau di bawah KKM ({kkmDisplay}). Khusus koordinasi pribadi dengan Wali Kelas — disarankan tidak disebarkan di grup karena siswa dapat cek nilai secara privat di{" "}
+            <strong style={{ color: "var(--text-primary)" }}>{portalHost}</strong>.
           </p>
         </div>
 
@@ -415,11 +481,30 @@ export default function KendalaTab({
           <button
             type="button"
             onClick={handleExportImage}
-            disabled={isExportingImage}
+            disabled={isExporting}
             className="btn btn-primary"
-            style={{ fontSize: "0.8rem", padding: "7px 14px", fontWeight: "700", cursor: isExportingImage ? "wait" : "pointer", opacity: isExportingImage ? 0.7 : 1 }}
+            style={{ fontSize: "0.8rem", padding: "7px 14px", fontWeight: "700", cursor: isExporting ? "wait" : "pointer", opacity: isExporting ? 0.7 : 1 }}
+            title="Unduh gambar laporan kendala akademik sebagai file PNG"
           >
-            {isExportingImage ? "⏳ Memproses..." : "📸 Unduh Gambar"}
+            {exportingFormat === "image" ? "⏳ Memproses PNG..." : "📸 Unduh Gambar"}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            disabled={isExporting}
+            className="btn btn-secondary"
+            style={{
+              fontSize: "0.8rem",
+              padding: "7px 14px",
+              fontWeight: "700",
+              border: "1px solid var(--primary)",
+              color: "var(--primary)",
+              cursor: isExporting ? "wait" : "pointer",
+              opacity: isExporting ? 0.7 : 1,
+            }}
+            title="Unduh gambar laporan kendala akademik sebagai file PDF (A4)"
+          >
+            {exportingFormat === "pdf" ? "⏳ Memproses PDF..." : "📄 Unduh PDF"}
           </button>
         </div>
       </div>
@@ -465,7 +550,7 @@ export default function KendalaTab({
           boxShadow: isDark ? "none" : "var(--shadow-md)",
         }}
       >
-        <div style={{ textAlign: "center", marginBottom: "20px", borderBottom: `1px dashed ${colors.borderDash}`, paddingBottom: "14px" }}>
+        <div data-pdf-block="true" style={{ textAlign: "center", marginBottom: "20px", borderBottom: `1px dashed ${colors.borderDash}`, paddingBottom: "14px" }}>
           <h2 style={{ fontSize: "1.45rem", fontWeight: "800", margin: "0 0 6px 0", color: colors.headerTitle }}>Laporan Kendala Akademik</h2>
           <p style={{ margin: 0, fontSize: "0.9rem", color: colors.textSecondary, marginBottom: "4px" }}>
             {kelas.mataPelajaran} • Kelas {kelas.nama}
@@ -481,8 +566,28 @@ export default function KendalaTab({
           )}
         </div>
 
+        <div
+          data-pdf-block="true"
+          style={{
+            marginBottom: "14px",
+            padding: "10px 14px",
+            borderRadius: "8px",
+            backgroundColor: isDark ? "rgba(245, 158, 11, 0.1)" : "rgba(245, 158, 11, 0.08)",
+            border: `1px solid ${isDark ? "rgba(251, 191, 36, 0.35)" : "rgba(217, 119, 6, 0.3)"}`,
+            fontSize: "0.81rem",
+            color: colors.kosongText,
+            lineHeight: 1.5,
+            textAlign: "center",
+          }}
+        >
+          🔒 <strong>Catatan Privasi Siswa:</strong> Demi menjaga privasi siswa, laporan ini disarankan untuk{" "}
+          <strong>tidak disebarkan di grup</strong>. Setiap siswa sebenarnya dapat mengecek rincian nilainya secara mandiri dan privat di{" "}
+          <strong style={{ color: colors.headerTitle }}>{portalHost}</strong>.
+        </div>
+
         {visibleProblematicStudents.length > 0 && (
           <div
+            data-pdf-block="true"
             style={{
               marginBottom: "16px",
               padding: "10px 14px",
@@ -496,8 +601,8 @@ export default function KendalaTab({
             }}
           >
             <div>
-              💡 Siswa dapat mengecek rincian nilainya secara <strong>mandiri &amp; privat</strong> melalui{" "}
-              <strong style={{ color: colors.headerTitle }}>{portalHost}</strong>. Mohon bantuan Bapak/Ibu Wali Kelas mendorong siswa di bawah ini untuk mengecek nilainya secara mandiri.
+              💡 Mohon bantuan Bapak/Ibu Wali Kelas untuk mendorong siswa di bawah ini mengecek rincian nilainya secara mandiri melalui{" "}
+              <strong style={{ color: colors.headerTitle }}>{portalHost}</strong>.
             </div>
             <div style={{ marginTop: "6px", fontSize: "0.78rem", color: colors.tuntasText, fontWeight: "700" }}>
               ✅ Siswa yang namanya tidak tercantum di daftar ini berarti nilai komponen/tugas dan nilai akhirnya sudah memenuhi KKM.
@@ -506,7 +611,7 @@ export default function KendalaTab({
         )}
 
         {visibleProblematicStudents.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "40px 20px" }}>
+          <div data-pdf-block="true" style={{ textAlign: "center", padding: "40px 20px" }}>
             <span style={{ fontSize: "3rem" }}>🎉</span>
             <h3 style={{ fontSize: "1.2rem", fontWeight: "700", marginTop: "16px", color: "#10b981" }}>Luar Biasa! Semua Siswa Tuntas</h3>
             <p style={{ color: colors.textSecondary, fontSize: "0.9rem", marginTop: "8px" }}>Tidak ada siswa dengan kendala pada komponen nilai yang dipilih.</p>
@@ -514,6 +619,7 @@ export default function KendalaTab({
         ) : laporanKendalaMode === "ringkas" ? (
           <div style={{ border: `1px solid ${colors.cardBorder}`, borderRadius: "8px", overflow: "hidden", backgroundColor: colors.cardBg }}>
             <div
+              data-pdf-block="true"
               style={{
                 display: "flex",
                 justifyContent: "space-between",
@@ -536,6 +642,7 @@ export default function KendalaTab({
               return (
                 <div
                   key={s.nisn}
+                  data-pdf-block="true"
                   style={{
                     display: "flex",
                     justifyContent: "space-between",
@@ -600,7 +707,7 @@ export default function KendalaTab({
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             {visibleProblematicStudents.map((s, i) => (
-              <div key={s.nisn} style={{ backgroundColor: colors.cardBg, border: `1px solid ${colors.cardBorder}`, padding: "16px", borderRadius: "8px", borderLeft: "4px solid #ef4444" }}>
+              <div key={s.nisn} data-pdf-block="true" style={{ backgroundColor: colors.cardBg, border: `1px solid ${colors.cardBorder}`, padding: "16px", borderRadius: "8px", borderLeft: "4px solid #ef4444" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "12px" }}>
                   <h4 style={{ fontSize: "1.1rem", fontWeight: "800", margin: 0, color: colors.textPrimary }}>
                     {i + 1}. {maskName(s.nama)}
@@ -720,7 +827,7 @@ export default function KendalaTab({
           </div>
         )}
 
-        <div style={{ marginTop: "24px", paddingTop: "14px", borderTop: `1px dashed ${colors.borderDash}`, textAlign: "center", fontSize: "0.75rem", color: colors.textMuted }}>
+        <div data-pdf-block="true" style={{ marginTop: "24px", paddingTop: "14px", borderTop: `1px dashed ${colors.borderDash}`, textAlign: "center", fontSize: "0.75rem", color: colors.textMuted }}>
           Dihasilkan otomatis oleh CekNilai App • {new Date().toLocaleDateString("id-ID", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}
         </div>
       </div>
