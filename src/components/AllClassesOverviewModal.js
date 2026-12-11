@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { computeAllClassesOverview } from "@/lib/kelasOverview";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
+import { formatScore, roundScore } from "@/lib/gradeFormat";
 
 const emptySubscribe = () => () => {};
 
@@ -49,10 +50,10 @@ function StudentRankList({ title, subtitle, students, variant, maskName, onNavig
         style,
       };
     }
-    const gap = s.belowKkm ? parseFloat((s.kkm - s.finalScore).toFixed(1)) : 0;
+    const gap = s.belowKkm ? Math.max(0, roundScore(s.kkm - s.finalScore) ?? 0) : 0;
     return {
       label: s.belowKkm ? `-${gap}` : "⚠️",
-      title: s.belowKkm ? `${gap} poin di bawah KKM ${s.kkm}` : `Nilai terendah (${s.finalScore})`,
+      title: s.belowKkm ? `${gap} poin di bawah KKM ${s.kkm}` : `Nilai terendah (${formatScore(s.finalScore)})`,
       style: s.belowKkm
         ? { bg: accentBg, color: accentColor, border: accentBorder }
         : { bg: "rgba(245, 158, 11, 0.12)", color: "#d97706", border: "rgba(245, 158, 11, 0.35)" },
@@ -172,7 +173,7 @@ function StudentRankList({ title, subtitle, students, variant, maskName, onNavig
                         lineHeight: 1.1,
                       }}
                     >
-                      {s.finalScore}
+                      {formatScore(s.finalScore)}
                     </div>
                     <div style={{ fontSize: "0.65rem", color: "var(--text-muted)", fontWeight: 600 }}>
                       {s.predikat} • KKM {s.kkm}
@@ -756,10 +757,10 @@ export default function AllClassesOverviewModal({
                     <div className="ov-kpi-card">
                       <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Rata-rata Nilai</span>
                       <span style={{ fontSize: "1.55rem", fontWeight: 900, color: summary.overallAverage !== null ? (summary.overallAverage >= 75 ? "#10b981" : "#f59e0b") : "var(--text-muted)", lineHeight: 1.15 }}>
-                        {summary.overallAverage !== null ? summary.overallAverage : "-"}
+                        {summary.overallAverage !== null ? formatScore(summary.overallAverage) : "-"}
                       </span>
                       <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
-                        Median {summary.medianScore !== null ? summary.medianScore : "-"} • {summary.lowestScore !== null ? `${summary.lowestScore}–${summary.highestScore}` : "Belum ada"}
+                        Median {summary.medianScore !== null ? formatScore(summary.medianScore) : "-"} • {summary.lowestScore !== null ? `${formatScore(summary.lowestScore)}–${formatScore(summary.highestScore)}` : "Belum ada"}
                       </span>
                     </div>
 
@@ -1105,7 +1106,7 @@ export default function AllClassesOverviewModal({
                             </div>
                             <div style={{ textAlign: "right", flexShrink: 0 }}>
                               <div style={{ fontSize: "0.88rem", fontWeight: 800, color: subj.avgScore !== null ? (subj.avgScore >= 75 ? "#10b981" : "#f59e0b") : "var(--text-muted)" }}>
-                                {subj.avgScore !== null ? subj.avgScore : "-"}
+                                {subj.avgScore !== null ? formatScore(subj.avgScore) : "-"}
                               </div>
                               <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
                                 {subj.passRate !== null ? `${subj.passRate}% tuntas` : "Belum dinilai"}
@@ -1229,7 +1230,7 @@ export default function AllClassesOverviewModal({
                               </div>
                             </td>
                             <td style={{ padding: "10px", textAlign: "center", fontWeight: 800, color: c.avgScore !== null ? (c.avgScore >= c.kkm ? "#10b981" : "#f59e0b") : "var(--text-muted)" }}>
-                              {c.avgScore !== null ? c.avgScore : "-"}
+                              {c.avgScore !== null ? formatScore(c.avgScore) : "-"}
                             </td>
                             <td style={{ padding: "10px", textAlign: "center" }}>
                               {c.passRate !== null ? (
@@ -1335,7 +1336,7 @@ export default function AllClassesOverviewModal({
                           <div style={{ padding: "6px", borderRadius: "8px", backgroundColor: "var(--bg-primary)", border: "1px solid var(--border-color)", textAlign: "center" }}>
                             <div style={{ fontSize: "0.62rem", color: "var(--text-muted)", fontWeight: 700 }}>RATA2</div>
                             <div style={{ fontSize: "0.86rem", fontWeight: 800, color: c.avgScore !== null ? (c.avgScore >= c.kkm ? "#10b981" : "#f59e0b") : "var(--text-muted)" }}>
-                              {c.avgScore !== null ? c.avgScore : "-"}
+                              {c.avgScore !== null ? formatScore(c.avgScore) : "-"}
                             </div>
                           </div>
                           <div style={{ padding: "6px", borderRadius: "8px", backgroundColor: "var(--bg-primary)", border: "1px solid var(--border-color)", textAlign: "center" }}>

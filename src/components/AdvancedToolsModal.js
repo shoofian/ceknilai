@@ -9,6 +9,7 @@ import {
   isValidNormConfig,
   formatNormConfigSummary,
   applyAdvancedRulesToTargetClass,
+  normalizeExcludedNisns,
 } from "@/lib/normalisasi";
 
 const emptySubscribe = () => () => {};
@@ -398,6 +399,8 @@ export default function AdvancedToolsModal({
   const savedNormConfig = isValidNormConfig(kelas?.skemaPenilaian?.normConfig)
     ? kelas.skemaPenilaian.normConfig
     : null;
+  const normExcludedSet = new Set(normalizeExcludedNisns(savedNormConfig?.excludedNisns));
+  const normExcludedCount = (kelas?.siswa || []).filter((s) => normExcludedSet.has(String(s.nisn))).length;
   const isNormActive = normalizedCount > 0 || Boolean(savedNormConfig);
 
   const activeFeatureCount = [isRemedialActive, isBonusActive, isNormActive].filter(Boolean).length;
@@ -1186,6 +1189,7 @@ export default function AdvancedToolsModal({
                           {formatNormConfigSummary(savedNormConfig)}
                         </strong>{" "}
                         • <strong style={{ color: "var(--text-primary)" }}>{normalizedCount}</strong>/{totalStudents} siswa
+                        {normExcludedCount > 0 ? ` (${normExcludedCount} dikecualikan)` : ""}
                       </span>
                     ) : (
                       <span>

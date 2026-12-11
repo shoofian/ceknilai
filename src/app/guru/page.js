@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import SemesterPhaseSelector, { useSemesterPhase } from "@/components/SemesterPhaseSelector";
 import { summarizeDashboardSemesterReadiness } from "@/lib/semesterPhase";
+import { formatScore } from "@/lib/gradeFormat";
 
 const GUIDE_STEPS_BY_PHASE = {
   awal: {
@@ -140,7 +141,7 @@ export default function GuruDashboard() {
       });
 
       const average = totalGradedStudents > 0 
-        ? (totalScoreSum / totalGradedStudents).toFixed(2) 
+        ? formatScore(totalScoreSum / totalGradedStudents) 
         : null;
 
       setStats({

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { getStudentBonusFinalPoints } from "@/lib/bonusStars";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
+import { roundScore } from "@/lib/gradeFormat";
 
 export default function CetakLaporan() {
   const { maskName, maskNisn } = usePrivacyMask();
@@ -303,9 +304,9 @@ export default function CetakLaporan() {
       const maxCap = Number(skema.maxCap) || 100;
       total = Math.min(maxCap, Math.max(0, total));
 
-      const finalScoreRounded = Number(total.toFixed(2));
+      const finalScoreRounded = roundScore(total);
       scoresList.push(finalScoreRounded);
-      totalScoreSum += finalScoreRounded;
+      totalScoreSum += total;
 
       // Predikat dinamis sesuai skema penilaian kelas
       let predikat = "E";
@@ -322,7 +323,7 @@ export default function CetakLaporan() {
       const calculatedGrades = {};
       selectedClass.kolomNilai.forEach(col => {
         const { score, isFilled } = getColScore(siswa, col);
-        calculatedGrades[col.id] = isFilled ? Number(score.toFixed(2)) : "-";
+        calculatedGrades[col.id] = isFilled ? roundScore(score) : "-";
       });
 
       studentReports.push({
@@ -338,7 +339,7 @@ export default function CetakLaporan() {
     });
 
     if (stats.totalStudents > 0) {
-      stats.average = Number((totalScoreSum / stats.totalStudents).toFixed(2));
+      stats.average = roundScore(totalScoreSum / stats.totalStudents);
       stats.highest = Math.max(...scoresList);
       stats.lowest = Math.min(...scoresList);
       stats.passRate = Number(((passCount / stats.totalStudents) * 100).toFixed(0));

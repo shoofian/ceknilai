@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { checkAuth } from '@/lib/auth';
 import { getGuru, getLegerData } from '@/lib/db';
+import { roundScore } from '@/lib/gradeFormat';
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -122,7 +123,7 @@ export async function GET(request, { params }) {
         
         return {
           mapel: mapel,
-          nilai: studentLeger.nilaiMapel[mapel],
+          nilai: roundScore(studentLeger.nilaiMapel[mapel]),
           catatan_guru: studentLeger.catatanMapel?.[mapel] || "",
           tertinggi: tertinggiText,
           terendah: terendahText

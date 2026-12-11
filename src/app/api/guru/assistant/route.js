@@ -3,6 +3,7 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { checkAuth } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from '@/lib/bonusStars';
+import { roundScore } from '@/lib/gradeFormat';
 import {
   getGuru,
   getKelas,
@@ -212,7 +213,7 @@ function computeStudentFinalScore(kelas, student) {
     if (isFilled && score !== null) {
       totalNilaiTerisi += score * ((Number(col.bobot) || 0) / 100);
       filledCount++;
-      const entry = { kolom: col.nama, nilai: Number(score.toFixed(2)), bobot: col.bobot };
+      const entry = { kolom: col.nama, nilai: roundScore(score), bobot: col.bobot };
       if (!col.isGroup && !col.isPresensi) {
         const remMeta = getRemedialMeta(col.id, score);
         if (remMeta) entry.remedial = remMeta;
@@ -227,7 +228,7 @@ function computeStudentFinalScore(kelas, student) {
   const bonusPoints = getStudentBonusFinalPoints(student.nilai, skema);
   const maxCap = Number(skema.maxCap) || 100;
   const rawFinal = totalNilaiTerisi + (Number(student.nilai?._katrol) || 0) + (Number(student.nilai?._norm) || 0) + bonusPoints;
-  const finalScore = Number(Math.min(maxCap, Math.max(0, rawFinal)).toFixed(2));
+  const finalScore = roundScore(Math.min(maxCap, Math.max(0, rawFinal)));
 
   return { finalScore, filledCount, totalStars, bonusPoints, totalRemedial, details };
 }
@@ -276,7 +277,7 @@ async function executeTool(name, args, username, actionsOut, pendingActionsOut) 
       };
     });
 
-    const avg = siswaList.length > 0 ? Number((sum / siswaList.length).toFixed(2)) : 0;
+    const avg = siswaList.length > 0 ? roundScore(sum / siswaList.length) : 0;
     return {
       id: kelas.id,
       nama: kelas.nama,

@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { cache } from 'react';
 import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from './bonusStars';
 import { isTemporaryNisn } from './studentIdentity';
+import { roundScore } from './gradeFormat';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -109,13 +110,20 @@ function mapKelasFromDb(k) {
         })) : []
       };
     }),
-    siswa: (k.siswa || []).filter(s => !s.deleted_at).map(s => ({
-      nisn: s.nisn,
-      nama: s.nama,
-      tanggalLahir: s.tanggal_lahir === '1900-01-01' ? '' : s.tanggal_lahir,
-      nilai: s.nilai || {},
-      catatan: s.catatan || ""
-    }))
+    siswa: (k.siswa || [])
+      .filter(s => !s.deleted_at)
+      .map(s => ({
+        nisn: s.nisn,
+        nama: s.nama,
+        tanggalLahir: s.tanggal_lahir === '1900-01-01' ? '' : s.tanggal_lahir,
+        nilai: s.nilai || {},
+        catatan: s.catatan || ""
+      }))
+      .sort((a, b) => {
+        const nameCmp = String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { numeric: true, sensitivity: 'base' });
+        if (nameCmp !== 0) return nameCmp;
+        return String(a.nisn || '').localeCompare(String(b.nisn || ''), 'id', { numeric: true });
+      })
   };
 }
 
@@ -1396,8 +1404,8 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
         }
 
         const isHidden = hiddenAspek.includes(col.id);
-        let displayScore = isFilled ? Number(score.toFixed(2)) : "-";
-        let displayKontribusi = isFilled ? Number(kontribusi.toFixed(2)) : "-";
+        let displayScore = isFilled ? roundScore(score) : "-";
+        let displayKontribusi = isFilled ? roundScore(kontribusi) : "-";
 
         if (isHidden && isFilled) {
           displayScore = score >= (skema.kkm ?? 75) ? "Tuntas" : "Belum Tuntas";
@@ -1435,9 +1443,10 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
           
           let subDisplayVal = null;
           if (isSFilled) {
+            const roundedSub = roundScore(sc);
             subDisplayVal = isHidden
-              ? (Number(sc) >= (skema.kkm ?? 75) ? "Tuntas" : "Belum Tuntas")
-              : Number(sc);
+              ? (roundedSub >= (skema.kkm ?? 75) ? "Tuntas" : "Belum Tuntas")
+              : roundedSub;
           }
 
           return {
@@ -1496,7 +1505,7 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
       const maxCap = Number(skema.maxCap) || 100;
       const rawFinalScore = totalNilaiTerisi + (Number(nilaiObj._katrol) || 0) + (Number(nilaiObj._norm) || 0) + totalPoinBonus;
       const finalScore = Math.min(maxCap, Math.max(0, rawFinalScore));
-      const finalScoreRounded = Number(finalScore.toFixed(2));
+      const finalScoreRounded = roundScore(finalScore);
 
       // Tentukan Predikat berdasarkan Nilai Akhir sesuai Skema Penilaian
       let predikat = 'E';
@@ -1580,7 +1589,7 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
             }
           });
           if (validStudentCount > 0) {
-            rataRataKelas = Number((totalClassScore / validStudentCount).toFixed(2));
+            rataRataKelas = roundScore(totalClassScore / validStudentCount);
           }
         }
       } catch (err) {
@@ -2397,7 +2406,7 @@ export async function getLegerData(sekolahId, walikelasTingkatan, walikelasRombe
         const rawFinalScore = totalNilaiTerisi + totalPresensiScore + (Number(s.nilai?._katrol) || 0) + (Number(s.nilai?._norm) || 0) + totalPoinBonus;
         const finalScore = Math.min(maxCap, Math.max(0, rawFinalScore));
         
-        studentsMap[s.nisn].nilaiMapel[k.mataPelajaran] = Number(finalScore.toFixed(2));
+        studentsMap[s.nisn].nilaiMapel[k.mataPelajaran] = roundScore(finalScore);
         studentsMap[s.nisn].isSelesaiMapel[k.mataPelajaran] = (jumlahAspekTerisi === k.kolomNilai.length);
         studentsMap[s.nisn].catatanMapel[k.mataPelajaran] = s.catatan || "";
       });
@@ -2411,7 +2420,7 @@ export async function getLegerData(sekolahId, walikelasTingkatan, walikelasRombe
       const scores = Object.values(s.nilaiMapel);
       if (scores.length > 0) {
         const sum = scores.reduce((sumVal, val) => sumVal + val, 0);
-        s.rataRata = Number((sum / scores.length).toFixed(2));
+        s.rataRata = roundScore(sum / scores.length);
       } else {
         s.rataRata = 0;
       }

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Printer, AlertTriangle, Loader2 } from 'lucide-react';
 import { use } from 'react';
+import { formatScore } from '@/lib/gradeFormat';
 
 export default function RaporPreview({ params }) {
   const router = useRouter();
@@ -406,7 +407,7 @@ export default function RaporPreview({ params }) {
                 <tr key={index}>
                   <td style={{ textAlign: "center", verticalAlign: "top" }}>{index + 1}</td>
                   <td style={{ fontWeight: "bold", verticalAlign: "top" }}>{item.mapel}</td>
-                  <td style={{ textAlign: "center", fontWeight: "bold", fontSize: "16px", verticalAlign: "top" }}>{item.nilai}</td>
+                  <td style={{ textAlign: "center", fontWeight: "bold", fontSize: "16px", verticalAlign: "top" }}>{formatScore(item.nilai)}</td>
                   <td style={{ verticalAlign: "top", lineHeight: "1.5" }}>
                     {item.tertinggi && (
                       <div style={{ marginBottom: "8px" }}>

@@ -201,25 +201,32 @@ export default function KelolaKelas() {
     const label = targetIds && targetIds.length > 0 ? `${targetIds.length} kelas terpilih` : "seluruh kelas aktif";
     await withLoading(`Menyiapkan paket Excel untuk ${label}...`, async () => {
       try {
-        let sourceData = overviewClasses;
-        if (!sourceData) {
-          const res = await fetch("/api/kelas?archived=false");
-          if (!res.ok) {
-            await alertAsync("Gagal mengambil data lengkap kelas untuk unduhan.");
-            return false;
-          }
-          sourceData = await res.json();
-        }
-        const activeOnly = (sourceData || []).filter((k) => k && !k.archived);
-        const filtered =
+        const idsToExport =
           Array.isArray(targetIds) && targetIds.length > 0
-            ? activeOnly.filter((k) => targetIds.includes(k.id))
-            : activeOnly;
-        if (filtered.length === 0) {
+            ? targetIds
+            : (kelas || []).filter((k) => k && !k.archived).map((k) => k.id);
+        if (idsToExport.length === 0) {
           await alertAsync("Tidak ada data kelas untuk diekspor.");
           return false;
         }
-        exportSemesterExcelBundle(filtered);
+        const fullSelected = [];
+        for (let i = 0; i < idsToExport.length; i += 6) {
+          const chunk = idsToExport.slice(i, i + 6);
+          const chunkResults = await Promise.all(
+            chunk.map(async (clsId) => {
+              const resCls = await fetch(`/api/kelas/${clsId}`);
+              if (!resCls.ok) return null;
+              return resCls.json();
+            })
+          );
+          fullSelected.push(...chunkResults.filter(Boolean));
+        }
+        const activeFiltered = fullSelected.filter((k) => k && !k.archived);
+        if (activeFiltered.length === 0) {
+          await alertAsync("Gagal mengambil data lengkap kelas untuk unduhan.");
+          return false;
+        }
+        exportSemesterExcelBundle(activeFiltered);
         return true;
       } catch (err) {
         console.error("Bundle export failed:", err);

@@ -2,16 +2,24 @@ import { getColPureScore } from "@/lib/normalisasi";
 import { getStudentBonusFinalPoints, getStudentTotalStarsCount } from "@/lib/bonusStars";
 import { isTemporaryNisn, normalizeStudentName } from "@/lib/studentIdentity";
 import { isOlderAcademicTerm } from "@/lib/semesterPhase";
+import { roundScore } from "@/lib/gradeFormat";
 
 /**
  * Compute comprehensive per-class and aggregate statistics, top/bottom students,
  * attendance breakdown, subject breakdown, and actionable insights across classes.
  */
 export function computeAllClassesOverview(allClasses = [], filters = {}) {
-  const { tahunAjaran = "Semua", semester = "Semua", mataPelajaran = "Semua" } = filters;
+  const {
+    tahunAjaran = "Semua",
+    semester = "Semua",
+    mataPelajaran = "Semua",
+    includeArchived = false,
+  } = filters;
 
   const archivedCountAll = (allClasses || []).filter((k) => k?.archived).length;
-  const activeAll = (allClasses || []).filter((k) => k && !k.archived);
+  const activeAll = includeArchived
+    ? (allClasses || []).filter(Boolean)
+    : (allClasses || []).filter((k) => k && !k.archived);
 
   const filterOptions = {
     tahunAjaran: [
@@ -170,7 +178,6 @@ export function computeAllClassesOverview(allClasses = [], filters = {}) {
 
       if (kolomList.length > 0) {
         let weightedScoreSum = 0;
-        let filledWeightSum = 0;
         let allFilledCount = 0;
         let anyFilledCount = 0;
 
@@ -179,7 +186,6 @@ export function computeAllClassesOverview(allClasses = [], filters = {}) {
           if (isFilled && score !== null && !isNaN(score)) {
             const weight = Number(col.bobot) || 0;
             weightedScoreSum += score * (weight / 100);
-            filledWeightSum += weight;
             anyFilledCount++;
             classCellsFilled++;
             if (isAllFilled) allFilledCount++;
@@ -192,15 +198,11 @@ export function computeAllClassesOverview(allClasses = [], filters = {}) {
           globalCompleteStudents++;
         }
 
-        if (anyFilledCount > 0) {
-          const baseScore =
-            filledWeightSum > 0
-              ? weightedScoreSum / (filledWeightSum / 100)
-              : weightedScoreSum;
-
-          const totalBonus = getStudentBonusFinalPoints(student.nilai, skema);
-          const finalScore = parseFloat(
-            Math.min(maxCap, Math.max(0, baseScore + katrolVal + normVal + totalBonus)).toFixed(2)
+        const totalBonus = getStudentBonusFinalPoints(student.nilai, skema);
+        if (anyFilledCount > 0 || katrolVal !== 0 || normVal !== 0 || totalBonus !== 0) {
+          // Gunakan akumulasi terbobot langsung sesuai perhitungan Nilai Akhir di Buku Nilai
+          const finalScore = roundScore(
+            Math.min(maxCap, Math.max(0, weightedScoreSum + katrolVal + normVal + totalBonus))
           );
 
           classScoreSum += finalScore;
@@ -259,7 +261,7 @@ export function computeAllClassesOverview(allClasses = [], filters = {}) {
     globalAttPresent += classAttPresent;
 
     const avgScore =
-      classGradedCount > 0 ? parseFloat((classScoreSum / classGradedCount).toFixed(2)) : null;
+      classGradedCount > 0 ? roundScore(classScoreSum / classGradedCount) : null;
     const passRate =
       classGradedCount > 0 ? Math.round((classPassCount / classGradedCount) * 100) : null;
     const fillRate =
@@ -338,7 +340,7 @@ export function computeAllClassesOverview(allClasses = [], filters = {}) {
     medianScore =
       sortedLowest.length % 2 === 1
         ? sortedLowest[mid].finalScore
-        : parseFloat(((sortedLowest[mid - 1].finalScore + sortedLowest[mid].finalScore) / 2).toFixed(2));
+        : roundScore((sortedLowest[mid - 1].finalScore + sortedLowest[mid].finalScore) / 2);
   }
 
   const subjectBreakdown = Array.from(subjectMap.values())
@@ -347,14 +349,14 @@ export function computeAllClassesOverview(allClasses = [], filters = {}) {
       classCount: s.classCount,
       studentCount: s.studentCount,
       gradedCount: s.gradedCount,
-      avgScore: s.gradedCount > 0 ? parseFloat((s.scoreSum / s.gradedCount).toFixed(2)) : null,
+      avgScore: s.gradedCount > 0 ? roundScore(s.scoreSum / s.gradedCount) : null,
       passRate: s.gradedCount > 0 ? Math.round((s.passCount / s.gradedCount) * 100) : null,
     }))
     .sort((a, b) => (b.avgScore ?? -1) - (a.avgScore ?? -1));
 
   const overallAverage =
     globalGradedStudents > 0
-      ? parseFloat((globalScoreSum / globalGradedStudents).toFixed(2))
+      ? roundScore(globalScoreSum / globalGradedStudents)
       : null;
   const overallPassRate =
     globalKkmEvaluatedCount > 0
@@ -490,7 +492,7 @@ export function computeAllClassesOverview(allClasses = [], filters = {}) {
         severity: "warning",
         icon: "📉",
         title: `Rata-rata Terendah: ${lowestClass.nama}`,
-        description: `Rata-rata ${lowestClass.avgScore} (selisih ${(bestClass.avgScore - lowestClass.avgScore).toFixed(1)} poin dari ${bestClass.nama}), ketuntasan ${lowestClass.passRate ?? 0}%.`,
+        description: `Rata-rata ${lowestClass.avgScore} (selisih ${roundScore(bestClass.avgScore - lowestClass.avgScore)} poin dari ${bestClass.nama}), ketuntasan ${lowestClass.passRate ?? 0}%.`,
         actionLabel: "Tinjau Kelas",
         href: `/guru/kelas/${lowestClass.id}`,
       });
@@ -503,7 +505,7 @@ export function computeAllClassesOverview(allClasses = [], filters = {}) {
       severity: "info",
       icon: "📊",
       title: `Rentang Nilai Cukup Lebar (${lowestScore} – ${highestScore})`,
-      description: `Selisih ${(highestScore - lowestScore).toFixed(1)} poin antara nilai tertinggi dan terendah (median ${medianScore}). Pertimbangkan pengayaan & pendampingan terfokus.`,
+      description: `Selisih ${roundScore(highestScore - lowestScore)} poin antara nilai tertinggi dan terendah (median ${medianScore}). Pertimbangkan pengayaan & pendampingan terfokus.`,
     });
   }
 

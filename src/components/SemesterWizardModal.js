@@ -271,15 +271,23 @@ export default function SemesterWizardModal({
 
       if (doDownloadBundle) {
         setProgressMsg("Menyiapkan bundel Leger Excel (.xlsx)...");
-        const resAll = await fetch("/api/kelas?archived=all");
-        if (resAll.ok) {
-          const allData = await resAll.json();
-          const idSet = new Set(ids);
-          const fullSelected = (allData || []).filter((k) => idSet.has(k.id));
-          if (fullSelected.length > 0) {
-            exportSemesterExcelBundle(fullSelected);
-            logs.push(`📦 Bundel Leger Excel diunduh (${fullSelected.length} kelas, 4 sheet)`);
-          }
+        const fullSelected = [];
+        for (let i = 0; i < ids.length; i += 6) {
+          const chunk = ids.slice(i, i + 6);
+          const chunkResults = await Promise.all(
+            chunk.map(async (clsId) => {
+              const resCls = await fetch(`/api/kelas/${clsId}`);
+              if (!resCls.ok) return null;
+              return resCls.json();
+            })
+          );
+          fullSelected.push(...chunkResults.filter(Boolean));
+        }
+        if (fullSelected.length > 0) {
+          exportSemesterExcelBundle(fullSelected);
+          logs.push(`📦 Bundel Leger Excel diunduh (${fullSelected.length} kelas, 4 sheet)`);
+        } else {
+          throw new Error("Gagal mengambil data lengkap kelas untuk bundel Excel.");
         }
       }
 

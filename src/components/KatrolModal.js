@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
+import { formatScore, formatSignedScore } from "@/lib/gradeFormat";
 
 export default function KatrolModal({
   classId,
@@ -42,17 +43,17 @@ export default function KatrolModal({
             <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>NISN: {maskNisn(katrolSiswa.nisn)}</span>
             <div style={{ borderTop: "1px solid var(--border-color)", marginTop: "8px", paddingTop: "8px", display: "flex", justifyContent: "space-between", fontSize: "0.8rem" }}>
               <span>Nilai Sebelum Katrol:</span>
-              <strong>{((katrolSiswa.finalScore || 0) - (Number(katrolSiswa.nilai?._katrol) || 0)).toFixed(2)}</strong>
+              <strong>{formatScore((katrolSiswa.finalScore || 0) - (Number(katrolSiswa.nilai?._katrol) || 0))}</strong>
             </div>
             {Number(katrolSiswa.nilai?._norm) !== 0 && (
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", color: "#a78bfa", marginTop: "2px" }}>
                 <span>📐 Termasuk Normalisasi Kelas:</span>
-                <strong>{Number(katrolSiswa.nilai._norm) > 0 ? `+${katrolSiswa.nilai._norm}` : katrolSiswa.nilai._norm}</strong>
+                <strong>{formatSignedScore(katrolSiswa.nilai._norm)}</strong>
               </div>
             )}
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8rem", marginTop: "4px" }}>
               <span>Nilai Akhir Saat Ini:</span>
-              <strong style={{ color: "var(--primary)" }}>{katrolSiswa.finalScore?.toFixed(2) ?? "0.00"}</strong>
+              <strong style={{ color: "var(--primary)" }}>{formatScore(katrolSiswa.finalScore ?? 0)}</strong>
             </div>
           </div>
 

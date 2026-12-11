@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { formatScore } from "@/lib/gradeFormat";
 
 function PantauContent() {
   const searchParams = useSearchParams();
@@ -200,7 +201,7 @@ function PantauContent() {
                         <div style={{ padding: "6px 12px", borderRadius: "8px", backgroundColor: Number(cls.nilaiAkhir) >= Number(cls.kkm) ? "rgba(16,185,129,0.1)" : "rgba(239,68,68,0.1)", border: `1px solid ${Number(cls.nilaiAkhir) >= Number(cls.kkm) ? "rgba(16,185,129,0.3)" : "rgba(239,68,68,0.3)"}`, textAlign: "center" }}>
                           <div style={{ fontSize: "0.62rem", fontWeight: "700", color: "var(--text-muted)" }}>NILAI AKHIR</div>
                           <div style={{ fontSize: "1.05rem", fontWeight: "800", color: Number(cls.nilaiAkhir) >= Number(cls.kkm) ? "#059669" : "#dc2626" }}>
-                            {cls.nilaiAkhir} ({cls.predikat})
+                            {formatScore(cls.nilaiAkhir)} ({cls.predikat})
                           </div>
                         </div>
                       )}
@@ -236,7 +237,7 @@ function PantauContent() {
                           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                             {cls.belowKkmList.map((item) => (
                               <span key={item.nama} style={{ fontSize: "0.72rem", fontWeight: "700", padding: "2px 8px", borderRadius: "999px", backgroundColor: "var(--bg-primary)", border: "1px solid rgba(239, 68, 68, 0.3)", color: "#dc2626" }}>
-                                {item.nama}: {item.nilai}
+                                {item.nama}: {typeof item.nilai === "number" ? formatScore(item.nilai) : item.nilai}
                               </span>
                             ))}
                           </div>

@@ -6,6 +6,7 @@ import { getColPureScore, computePendingAdvancedRecalc } from "@/lib/normalisasi
 import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from "@/lib/bonusStars";
 import { getCellOriginalGrade } from "@/lib/remedial";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
+import { roundScore, formatScore, formatSignedScore } from "@/lib/gradeFormat";
 
 const PRESENSI_META = {
   H: { label: "Hadir", short: "H", color: "#10b981", bg: "rgba(16, 185, 129, 0.12)" },
@@ -158,7 +159,8 @@ export default function QuickStudentCardModal({
     const totalBonusPts = getStudentBonusFinalPoints(student.nilai, skema);
     const rawFinal = totalNilaiTerisi + katrol + norm + totalBonusPts;
     const finalScore = Math.min(maxCap, Math.max(0, rawFinal));
-    const predikat = getPredikat(finalScore, skema);
+    const displayFinalScore = roundScore(finalScore) ?? 0;
+    const predikat = getPredikat(displayFinalScore, skema);
 
     const pertemuan = Array.isArray(skema.pertemuan) ? skema.pertemuan : [];
     const counts = { H: 0, I: 0, S: 0, A: 0, D: 0 };
@@ -177,9 +179,9 @@ export default function QuickStudentCardModal({
       skema,
       kkm,
       maxCap,
-      finalScore,
+      finalScore: displayFinalScore,
       predikat,
-      isTuntas: finalScore >= kkm,
+      isTuntas: displayFinalScore >= kkm,
       katrol,
       norm,
       totalStars,
@@ -372,7 +374,7 @@ export default function QuickStudentCardModal({
                         lineHeight: 1.1,
                       }}
                     >
-                      {studentSummary.finalScore.toFixed(1)}
+                      {formatScore(studentSummary.finalScore)}
                     </span>
                     <span
                       style={{
@@ -428,7 +430,7 @@ export default function QuickStudentCardModal({
                       </span>
                       {studentSummary.totalBonusPts > 0 && (
                         <span style={{ fontSize: "0.68rem", fontWeight: "700", color: "#d97706" }}>
-                          (+{studentSummary.totalBonusPts})
+                          (+{formatScore(studentSummary.totalBonusPts)})
                         </span>
                       )}
                     </div>
@@ -522,9 +524,7 @@ export default function QuickStudentCardModal({
                       const colRes = getColPureScore(student, col, studentSummary.skema);
                       const groupScoreDisplay =
                         colRes.isFilled && colRes.score !== null
-                          ? Number.isInteger(colRes.score)
-                            ? colRes.score
-                            : colRes.score.toFixed(1)
+                          ? formatScore(colRes.score)
                           : "—";
 
                       if (col.isGroup && Array.isArray(col.subKolom)) {
@@ -595,7 +595,7 @@ export default function QuickStudentCardModal({
                                       </div>
                                       {activeRemedial && (
                                         <div style={{ fontSize: "0.68rem", color: "#8b5cf6", fontWeight: "700", marginTop: "2px" }}>
-                                          ✨ Remedial: {activeRemedial.nilaiAwal} → {activeRemedial.nilaiAkhir}
+                                          ✨ Remedial: {formatScore(activeRemedial.nilaiAwal)} → {formatScore(activeRemedial.nilaiAkhir)}
                                         </div>
                                       )}
                                       {note && (
@@ -624,7 +624,7 @@ export default function QuickStudentCardModal({
                                           : "#10b981",
                                       }}
                                     >
-                                      {isFilled ? numVal : "—"}
+                                      {isFilled ? formatScore(numVal) : "—"}
                                     </span>
                                   </div>
                                 );
@@ -663,7 +663,7 @@ export default function QuickStudentCardModal({
                             </div>
                             {activeRemedial && (
                               <div style={{ fontSize: "0.68rem", color: "#8b5cf6", fontWeight: "700", marginTop: "2px" }}>
-                                ✨ Remedial: {activeRemedial.nilaiAwal} → {activeRemedial.nilaiAkhir}
+                                ✨ Remedial: {formatScore(activeRemedial.nilaiAwal)} → {formatScore(activeRemedial.nilaiAkhir)}
                               </div>
                             )}
                             {note && (
@@ -718,17 +718,17 @@ export default function QuickStudentCardModal({
                           <span style={{ fontWeight: "700", color: "var(--text-primary)" }}>Penyesuaian:</span>
                           {studentSummary.norm !== 0 && (
                             <span style={{ fontWeight: "700", color: "#3b82f6" }}>
-                              📐 Normalisasi {studentSummary.norm > 0 ? `+${studentSummary.norm}` : studentSummary.norm}
+                              📐 Normalisasi {formatSignedScore(studentSummary.norm)}
                             </span>
                           )}
                           {studentSummary.katrol !== 0 && (
                             <span style={{ fontWeight: "700", color: "#8b5cf6" }}>
-                              🎚️ Katrol {studentSummary.katrol > 0 ? `+${studentSummary.katrol}` : studentSummary.katrol}
+                              🎚️ Katrol {formatSignedScore(studentSummary.katrol)}
                             </span>
                           )}
                           {studentSummary.totalBonusPts > 0 && (
                             <span style={{ fontWeight: "700", color: "#f59e0b" }}>
-                              ⭐ Bonus +{studentSummary.totalBonusPts}
+                              ⭐ Bonus +{formatScore(studentSummary.totalBonusPts)}
                             </span>
                           )}
                         </div>

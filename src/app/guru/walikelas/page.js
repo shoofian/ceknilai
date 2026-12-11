@@ -10,6 +10,7 @@ import InputEkskulPanel from "@/components/InputEkskulPanel";
 import { getStudentBonusFinalPoints } from "@/lib/bonusStars";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 import { generateWaliKelasNarrative } from "@/lib/catatanGenerator";
+import { roundScore, formatScore } from "@/lib/gradeFormat";
 
 export default function WaliKelasDashboard() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
@@ -577,10 +578,11 @@ export default function WaliKelasDashboard() {
 
             const finals = allStudents.map(s => calcFinal(s));
             const avg = finals.length > 0 ? finals.reduce((a, b) => a + b, 0) / finals.length : 0;
-            const passing = finals.filter(f => f >= kkm).length;
+            const passing = finals.filter(f => roundScore(f) >= kkm).length;
             const failing = finals.length - passing;
             const highest = finals.length > 0 ? Math.max(...finals) : 0;
             const lowest = finals.length > 0 ? Math.min(...finals) : 0;
+            const lowestRounded = roundScore(lowest) ?? 0;
 
             return (
               <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, overflowY: "auto" }}>
@@ -589,9 +591,9 @@ export default function WaliKelasDashboard() {
                 <div className="stats-grid stats-grid-container" style={{ padding: "20px 24px", backgroundColor: "var(--bg-secondary)", borderBottom: "1px solid var(--border-color)", flexShrink: 0 }}>
                   {[
                     { label: "Jumlah Siswa", value: allStudents.length, color: "var(--text-primary)", icon: "👥", bg: "rgba(255,255,255,0.03)" },
-                    { label: "Rata-Rata", value: avg.toFixed(1), color: "var(--primary)", icon: "📈", bg: "rgba(59, 130, 246, 0.05)" },
-                    { label: "Tertinggi", value: highest.toFixed(1), color: "var(--success)", icon: "🏆", bg: "rgba(16, 185, 129, 0.05)" },
-                    { label: "Terendah", value: lowest.toFixed(1), color: lowest < kkm ? "var(--danger)" : "var(--text-primary)", icon: "📉", bg: lowest < kkm ? "rgba(239, 68, 68, 0.05)" : "rgba(255,255,255,0.03)" },
+                    { label: "Rata-Rata", value: formatScore(avg), color: "var(--primary)", icon: "📈", bg: "rgba(59, 130, 246, 0.05)" },
+                    { label: "Tertinggi", value: formatScore(highest), color: "var(--success)", icon: "🏆", bg: "rgba(16, 185, 129, 0.05)" },
+                    { label: "Terendah", value: formatScore(lowest), color: lowestRounded < kkm ? "var(--danger)" : "var(--text-primary)", icon: "📉", bg: lowestRounded < kkm ? "rgba(239, 68, 68, 0.05)" : "rgba(255,255,255,0.03)" },
                     { label: "Tuntas", value: `${passing} siswa`, color: "var(--success)", icon: "✅", bg: "rgba(16, 185, 129, 0.05)" },
                     { label: "Belum Tuntas", value: `${failing} siswa`, color: failing > 0 ? "var(--danger)" : "var(--text-muted)", icon: "⚠️", bg: failing > 0 ? "rgba(239, 68, 68, 0.05)" : "rgba(255,255,255,0.03)" },
                   ].map((stat, i) => (
@@ -627,7 +629,7 @@ export default function WaliKelasDashboard() {
                       <tbody>
                         {allStudents.map((s, index) => {
                           const finalScore = finals[index];
-                          const isUnderKkm = finalScore < kkm;
+                          const isUnderKkm = (roundScore(finalScore) ?? 0) < kkm;
 
                           return (
                             <tr key={s.nisn} style={{ backgroundColor: isUnderKkm ? "rgba(239, 68, 68, 0.01)" : "transparent", borderBottom: "1px solid var(--border-color)" }}>
@@ -636,10 +638,10 @@ export default function WaliKelasDashboard() {
                               <td style={{ fontWeight: "700", color: "var(--text-primary)", padding: "12px 16px" }}>{maskName(s.nama)}</td>
                               {columns.map(col => {
                                 const score = getColScore(s, col);
-                                const colUnderKkm = score < kkm;
+                                const colUnderKkm = (roundScore(score) ?? 0) < kkm;
                                 return (
                                   <td key={col.id} style={{ textAlign: "center", fontSize: "0.88rem", padding: "12px 10px", color: colUnderKkm ? "var(--danger)" : "var(--text-primary)", fontWeight: colUnderKkm ? "600" : "normal" }}>
-                                    {score > 0 ? score.toFixed(1) : <span style={{ color: "var(--text-muted)" }}>-</span>}
+                                    {score > 0 ? formatScore(score) : <span style={{ color: "var(--text-muted)" }}>-</span>}
                                   </td>
                                 );
                               })}
@@ -651,7 +653,7 @@ export default function WaliKelasDashboard() {
                                 color: isUnderKkm ? "var(--danger)" : "var(--primary)",
                                 padding: "12px 16px"
                               }}>
-                                {finalScore.toFixed(1)}
+                                {formatScore(finalScore)}
                               </td>
                               <td style={{ textAlign: "center", padding: "12px 16px" }}>
                                 <span style={{ 
@@ -1009,22 +1011,22 @@ export default function WaliKelasDashboard() {
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: "8px", marginBottom: "8px", borderBottom: "1px solid var(--border-color)" }}>
                           <span style={{ color: "var(--text-secondary)", fontWeight: "600" }}>Rata-Rata Kelas</span>
                           <strong style={{ fontSize: "1.05rem", color: "var(--primary)" }}>
-                            {stats.average > 0 ? stats.average.toFixed(1) : "-"}
+                            {stats.average > 0 ? formatScore(stats.average) : "-"}
                           </strong>
                         </div>
                         {/* Stats grid */}
                         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 16px" }}>
                           <div style={{ display: "flex", justifyContent: "space-between" }}>
                             <span style={{ color: "var(--text-muted)" }}>Tertinggi:</span>
-                            <strong style={{ color: "var(--success)" }}>{stats.highest > 0 ? stats.highest.toFixed(1) : "-"}</strong>
+                            <strong style={{ color: "var(--success)" }}>{stats.highest > 0 ? formatScore(stats.highest) : "-"}</strong>
                           </div>
                           <div style={{ display: "flex", justifyContent: "space-between" }}>
                             <span style={{ color: "var(--text-muted)" }}>Terendah:</span>
-                            <strong style={{ color: stats.lowest < mp.kkm ? "var(--danger)" : "var(--text-primary)" }}>{stats.lowest > 0 ? stats.lowest.toFixed(1) : "-"}</strong>
+                            <strong style={{ color: stats.lowest < mp.kkm ? "var(--danger)" : "var(--text-primary)" }}>{stats.lowest > 0 ? formatScore(stats.lowest) : "-"}</strong>
                           </div>
                           <div style={{ display: "flex", justifyContent: "space-between" }}>
                             <span style={{ color: "var(--text-muted)" }}>Median:</span>
-                            <strong>{stats.median > 0 ? stats.median.toFixed(1) : "-"}</strong>
+                            <strong>{stats.median > 0 ? formatScore(stats.median) : "-"}</strong>
                           </div>
                           <div style={{ display: "flex", justifyContent: "space-between" }}>
                             <span style={{ color: "var(--text-muted)" }}>Terdata:</span>
@@ -1158,7 +1160,7 @@ export default function WaliKelasDashboard() {
                           >
                             {score !== undefined && score !== null ? (
                               <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                                <span>{score.toFixed(2)}</span>
+                                <span>{formatScore(score)}</span>
                                 {isUnderKkm && <span style={{ fontSize: "0.65rem", color: "var(--danger)" }} title="Di bawah KKM">⚠️</span>}
                               </div>
                             ) : (
@@ -1167,7 +1169,7 @@ export default function WaliKelasDashboard() {
                           </td>
                         );
                       })}
-                      <td style={{ textAlign: "center", fontWeight: "900", backgroundColor: "rgba(59, 130, 246, 0.02)" }}>{s.rataRata.toFixed(2)}</td>
+                      <td style={{ textAlign: "center", fontWeight: "900", backgroundColor: "rgba(59, 130, 246, 0.02)" }}>{formatScore(s.rataRata)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1714,25 +1716,25 @@ export default function WaliKelasDashboard() {
                           return (
                             <Fragment key={mp.mataPelajaran}>
                               <td style={{ textAlign: "center", fontSize: "0.82rem", color: gjNum && gjNum < mp.kkm ? "var(--danger)" : "var(--text-primary)" }}>
-                                {gjNum !== null ? gjNum.toFixed(1) : <span style={{ color: "var(--text-muted)" }}>-</span>}
+                                {gjNum !== null ? formatScore(gjNum) : <span style={{ color: "var(--text-muted)" }}>-</span>}
                               </td>
                               <td style={{ textAlign: "center", fontSize: "0.82rem", color: gpNum && gpNum < mp.kkm ? "var(--danger)" : "var(--text-primary)" }}>
-                                {gpNum !== null ? gpNum.toFixed(1) : <span style={{ color: "var(--text-muted)" }}>-</span>}
+                                {gpNum !== null ? formatScore(gpNum) : <span style={{ color: "var(--text-muted)" }}>-</span>}
                               </td>
                               <td style={{ textAlign: "center", fontSize: "0.82rem", fontWeight: "700", backgroundColor: "var(--bg-secondary)", color: subjectAvg && subjectAvg < mp.kkm ? "var(--danger)" : "var(--primary)" }}>
-                                {subjectAvg !== null ? subjectAvg.toFixed(1) : <span style={{ color: "var(--text-muted)" }}>-</span>}
+                                {subjectAvg !== null ? formatScore(subjectAvg) : <span style={{ color: "var(--text-muted)" }}>-</span>}
                               </td>
                             </Fragment>
                           );
                         })}
                         <td style={{ textAlign: "center", fontWeight: "700", backgroundColor: "rgba(59, 130, 246, 0.02)" }}>
-                          {ganjilAvg !== null ? ganjilAvg.toFixed(1) : <span style={{ color: "var(--text-muted)" }}>-</span>}
+                          {ganjilAvg !== null ? formatScore(ganjilAvg) : <span style={{ color: "var(--text-muted)" }}>-</span>}
                         </td>
                         <td style={{ textAlign: "center", fontWeight: "700", backgroundColor: "rgba(16, 185, 129, 0.02)" }}>
-                          {genapAvg !== null ? genapAvg.toFixed(1) : <span style={{ color: "var(--text-muted)" }}>-</span>}
+                          {genapAvg !== null ? formatScore(genapAvg) : <span style={{ color: "var(--text-muted)" }}>-</span>}
                         </td>
                         <td style={{ textAlign: "center", fontWeight: "900", color: "var(--primary)", backgroundColor: "rgba(124, 58, 237, 0.04)" }}>
-                          {yearAvg !== null ? yearAvg.toFixed(1) : <span style={{ color: "var(--text-muted)" }}>-</span>}
+                          {yearAvg !== null ? formatScore(yearAvg) : <span style={{ color: "var(--text-muted)" }}>-</span>}
                         </td>
                       </tr>
                     );

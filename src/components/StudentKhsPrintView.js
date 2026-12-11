@@ -3,6 +3,7 @@
 import { Fragment } from "react";
 import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from "@/lib/bonusStars";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
+import { roundScore, formatScore } from "@/lib/gradeFormat";
 
 export default function StudentKhsPrintView({
   student,
@@ -13,7 +14,7 @@ export default function StudentKhsPrintView({
   const { maskName, maskNisn } = usePrivacyMask();
   if (!student || !kelas) return null;
 
-  const finalScore = student.finalScore || 0;
+  const finalScore = roundScore(student.finalScore || 0) ?? 0;
   const skema = kelas.skemaPenilaian || { A: 85, B: 75, C: 65, D: 50, kkm: 75 };
   const totalStars = skema.enableBonusStars ? getStudentTotalStarsCount(student.nilai) : 0;
   const bonusPoints = getStudentBonusFinalPoints(student.nilai, skema);
@@ -91,7 +92,7 @@ export default function StudentKhsPrintView({
             subId: sub.id,
             nama: sub.nama,
             bobot: sub.bobot,
-            nilaiAsli: scNum,
+            nilaiAsli: roundScore(scNum),
             remedial: resolveRemedialMeta(sub.id, scNum),
           });
         } else {
@@ -101,8 +102,8 @@ export default function StudentKhsPrintView({
 
       if (subFilledCount > 0) {
         scoreVal = hitungMetode === "persentase"
-          ? (subFilledWeight > 0 ? Number((subTotal / subFilledWeight).toFixed(2)) : 0)
-          : Number((subTotal / subFilledCount).toFixed(2));
+          ? (subFilledWeight > 0 ? roundScore(subTotal / subFilledWeight) : 0)
+          : roundScore(subTotal / subFilledCount);
       }
     } else if (col.isPresensi) {
       const attPercent = getStudentAttendancePercentage(student);
@@ -110,7 +111,7 @@ export default function StudentKhsPrintView({
     } else {
       const rawVal = student.nilai?.[col.id];
       const isFilled = rawVal !== undefined && rawVal !== null && rawVal !== "";
-      scoreVal = isFilled ? Number(rawVal) : null;
+      scoreVal = isFilled ? roundScore(rawVal) : null;
     }
 
     return {
@@ -189,7 +190,7 @@ export default function StudentKhsPrintView({
                     {col.namaKolom}
                     {col.remedial && (
                       <div style={{ fontSize: "0.72rem", fontStyle: "normal", fontWeight: "600", color: "#374151", marginTop: "2px" }}>
-                        [{col.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Murni {col.remedial.nilaiAwal} → {col.remedial.nilaiAkhir}]
+                        [{col.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Murni {formatScore(col.remedial.nilaiAwal)} → {formatScore(col.remedial.nilaiAkhir)}]
                       </div>
                     )}
                     {skema.tpConfig?.[col.kolomId] && (
@@ -218,7 +219,7 @@ export default function StudentKhsPrintView({
                         ↳ {sub.nama}
                         {sub.remedial && (
                           <div style={{ fontSize: "0.7rem", fontStyle: "normal", fontWeight: "600", color: "#374151", marginTop: "1px", paddingLeft: "12px" }}>
-                            [{sub.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Murni {sub.remedial.nilaiAwal} → {sub.remedial.nilaiAkhir}]
+                            [{sub.remedial.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Murni {formatScore(sub.remedial.nilaiAwal)} → {formatScore(sub.remedial.nilaiAkhir)}]
                           </div>
                         )}
                         {subTp && (
@@ -247,14 +248,14 @@ export default function StudentKhsPrintView({
           </div>
           <div className="khs-summary-item">
             <span>Nilai Akhir Rapor</span>
-            <strong>{kelas.isNilaiAkhirGenerated ? finalScore.toFixed(2) : "🔒 Sedang Diproses"}</strong>
+            <strong>{kelas.isNilaiAkhirGenerated ? formatScore(finalScore) : "🔒 Sedang Diproses"}</strong>
           </div>
           {skema.enableBonusStars && totalStars > 0 && (
             <div className="khs-summary-item">
               <span>Apresiasi Keaktifan (⭐)</span>
               <strong>
                 {skema.bonusStarsAddToFinal !== false
-                  ? `+${bonusPoints} Poin (${totalStars} ⭐)`
+                  ? `+${formatScore(bonusPoints)} Poin (${totalStars} ⭐)`
                   : `${totalStars} Bintang ⭐`}
               </strong>
             </div>

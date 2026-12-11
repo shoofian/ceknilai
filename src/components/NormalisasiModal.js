@@ -8,8 +8,10 @@ import {
   buildNormSnapshotFromPreview,
   formatNormConfigSummary,
   computeNormalizationPreview,
+  normalizeExcludedNisns,
 } from "@/lib/normalisasi";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
+import { formatScore, formatSignedScore } from "@/lib/gradeFormat";
 
 export default function NormalisasiModal({
   classId,
@@ -23,7 +25,7 @@ export default function NormalisasiModal({
   onUpdateSkema,
   onClose,
 }) {
-  const { maskName } = usePrivacyMask();
+  const { maskName, isPrivacyMasked } = usePrivacyMask();
   const savedConfig = isValidNormConfig(kelas?.skemaPenilaian?.normConfig)
     ? kelas.skemaPenilaian.normConfig
     : null;
@@ -48,6 +50,11 @@ export default function NormalisasiModal({
     savedConfig?.method === "rescale" ? String(savedConfig.rescaleMax) : ""
   );
   const [bonusMode, setBonusMode] = useState(savedConfig?.bonusMode || "include");
+  const [excludedNisns, setExcludedNisns] = useState(() =>
+    normalizeExcludedNisns(savedConfig?.excludedNisns)
+  );
+  const [studentSearch, setStudentSearch] = useState("");
+  const [studentFilter, setStudentFilter] = useState("all");
   const [resetExistingKatrol, setResetExistingKatrol] = useState(false);
   const [isSavingNorm, setIsSavingNorm] = useState(false);
   const [isUpdatingMaxCap, setIsUpdatingMaxCap] = useState(false);
@@ -56,6 +63,12 @@ export default function NormalisasiModal({
   const classMaxCap = Number(kelas?.skemaPenilaian?.maxCap) || 100;
 
   const siswaList = kelas?.siswa || [];
+  const validNisnSet = new Set(siswaList.map((s) => String(s.nisn)));
+  const cleanExcludedNisns = excludedNisns.filter((n) => validNisnSet.has(String(n)));
+  const excludedSet = new Set(cleanExcludedNisns);
+  const savedExcludedSet = new Set(normalizeExcludedNisns(savedConfig?.excludedNisns));
+  const savedExcludedCount = siswaList.filter((s) => savedExcludedSet.has(String(s.nisn))).length;
+
   const normalizedCount = siswaList.filter(
     (s) => s.nilai?._norm !== undefined && s.nilai?._norm !== null && Number(s.nilai._norm) !== 0
   ).length;
@@ -76,15 +89,57 @@ export default function NormalisasiModal({
       rescaleMax: normRescaleMax,
       bonusMode,
       resetExistingKatrol,
+      excludedNisns: cleanExcludedNisns,
     },
     getColScore
   );
 
-  const sortedByBase = [...(previewData.computedPreview || [])].sort((a, b) => a.normBase - b.normBase);
-  const lowSample = sortedByBase[0] || null;
-  const midSample = sortedByBase[Math.floor(sortedByBase.length / 2)] || null;
-  const highSample = sortedByBase[sortedByBase.length - 1] || null;
-  const hasMultipleDistinctSamples = sortedByBase.length > 1 && lowSample && highSample && lowSample.normBase !== highSample.normBase;
+  // Gunakan input teks numerik (bukan type="number") agar scroll mouse/trackpad
+  // tidak pernah mengubah angka meskipun input sedang aktif/fokus.
+  const handleNumericChange = (setter, allowNegative = false) => (e) => {
+    const normalized = String(e.target.value ?? "").replace(",", ".");
+    const pattern = allowNegative ? /^-?\d*\.?\d*$/ : /^\d*\.?\d*$/;
+    if (pattern.test(normalized)) {
+      setter(normalized);
+    }
+  };
+
+  const toggleExcludeStudent = (nisn) => {
+    const key = String(nisn);
+    setExcludedNisns((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+    );
+  };
+
+  const addExcludedStudents = (nisnsToAdd) => {
+    const additions = normalizeExcludedNisns(nisnsToAdd).filter((n) => validNisnSet.has(n));
+    if (additions.length === 0) return;
+    setExcludedNisns((prev) => normalizeExcludedNisns([...prev, ...additions]));
+  };
+
+  const clearAllExclusions = () => {
+    setExcludedNisns([]);
+    if (studentFilter === "excluded") setStudentFilter("all");
+  };
+
+  const zeroIncludedNisns = previewData.computedPreview
+    .filter((s) => !s.isExcluded && s.normBase === 0)
+    .map((s) => String(s.nisn));
+  const incompleteIncludedNisns = previewData.computedPreview
+    .filter((s) => !s.isExcluded && !s.isComplete)
+    .map((s) => String(s.nisn));
+  const katrolIncludedNisns = previewData.computedPreview
+    .filter((s) => !s.isExcluded && s.katrolLama !== 0)
+    .map((s) => String(s.nisn));
+
+  const includedSortedByBase = [...(previewData.computedPreview || [])]
+    .filter((s) => !s.isExcluded)
+    .sort((a, b) => a.normBase - b.normBase);
+  const lowSample = includedSortedByBase[0] || null;
+  const midSample = includedSortedByBase[Math.floor(includedSortedByBase.length / 2)] || null;
+  const highSample = includedSortedByBase[includedSortedByBase.length - 1] || null;
+  const hasMultipleDistinctSamples =
+    includedSortedByBase.length > 1 && lowSample && highSample && lowSample.normBase !== highSample.normBase;
 
   const savedDriftDetected = (() => {
     if (!savedConfig || siswaList.length === 0) return false;
@@ -155,6 +210,7 @@ export default function NormalisasiModal({
     rescaleMin: normRescaleMin,
     rescaleMax: normRescaleMax,
     bonusMode,
+    excludedNisns: cleanExcludedNisns,
   });
 
   return (
@@ -197,11 +253,18 @@ export default function NormalisasiModal({
                 flexShrink: 0,
               }}
             >
-              <div style={{ fontSize: "0.78rem", color: "var(--text-primary)", fontWeight: "700", minWidth: 0 }}>
-                📐{" "}
-                {draftNormConfig
-                  ? formatNormConfigSummary(draftNormConfig)
-                  : "Rumus belum lengkap"}
+              <div style={{ fontSize: "0.78rem", color: "var(--text-primary)", fontWeight: "700", minWidth: 0, display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <span>
+                  📐{" "}
+                  {draftNormConfig
+                    ? formatNormConfigSummary(draftNormConfig)
+                    : "Rumus belum lengkap"}
+                </span>
+                {previewData.excludedCount > 0 && (
+                  <span style={{ fontSize: "0.69rem", fontWeight: "700", padding: "1px 8px", borderRadius: "999px", backgroundColor: "rgba(245, 158, 11, 0.14)", color: "#d97706", border: "1px solid rgba(245, 158, 11, 0.3)" }}>
+                    {previewData.excludedCount} dikecualikan
+                  </span>
+                )}
               </div>
               <button
                 type="button"
@@ -242,6 +305,7 @@ export default function NormalisasiModal({
                 </span>
                 <span style={{ fontSize: "0.71rem", fontWeight: "700", padding: "1px 8px", borderRadius: "999px", backgroundColor: "rgba(139, 92, 246, 0.16)", color: "#8b5cf6" }}>
                   {normalizedCount} / {siswaList.length} siswa disesuaikan
+                  {savedExcludedCount > 0 ? ` • ${savedExcludedCount} dikecualikan` : ""}
                 </span>
               </div>
               {savedConfig ? (
@@ -269,39 +333,44 @@ export default function NormalisasiModal({
             </div>
           )}
 
-          {(() => {
-            if (!kelas?.siswa || !kelas?.kolomNilai || kelas.kolomNilai.length === 0) return null;
-            const incompleteStudents = kelas.siswa.filter(student => {
-              let filledCount = 0;
-              kelas.kolomNilai.forEach(col => {
-                const { isAllFilled } = getColScore(student, col, null);
-                if (isAllFilled) filledCount++;
-              });
-              return filledCount < kelas.kolomNilai.length;
-            });
-
-            if (incompleteStudents.length === 0) return null;
-
-            return (
-              <div style={{
-                backgroundColor: "rgba(245, 158, 11, 0.1)",
-                border: "1px solid rgba(245, 158, 11, 0.35)",
-                borderRadius: "8px",
-                padding: "10px 14px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "4px"
-              }}>
+          {incompleteIncludedNisns.length > 0 && (
+            <div style={{
+              backgroundColor: "rgba(245, 158, 11, 0.1)",
+              border: "1px solid rgba(245, 158, 11, 0.35)",
+              borderRadius: "8px",
+              padding: "10px 14px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px"
+            }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#f59e0b", fontWeight: "800", fontSize: "0.82rem" }}>
-                  <span>⚠️</span> Perhatian: Komponen Nilai Belum Lengkap ({incompleteStudents.length} siswa)
+                  <span>⚠️</span> Perhatian: Komponen Nilai Belum Lengkap ({incompleteIncludedNisns.length} siswa)
                 </div>
-                <p style={{ margin: 0, fontSize: "0.74rem", color: "var(--text-secondary)", lineHeight: "1.45" }}>
-                  Ada <strong>{incompleteStudents.length} dari {kelas.siswa.length} siswa</strong> yang belum memiliki nilai di seluruh komponen.
-                  Normalisasi tetap bisa diterapkan sekarang; bila nilai mereka dilengkapi nanti, klik <em>Penyesuaian Ulang</em> di tabel nilai.
-                </p>
+                <button
+                  type="button"
+                  onClick={() => addExcludedStudents(incompleteIncludedNisns)}
+                  style={{
+                    padding: "3px 9px",
+                    fontSize: "0.71rem",
+                    fontWeight: "700",
+                    borderRadius: "6px",
+                    border: "1px solid rgba(245, 158, 11, 0.45)",
+                    backgroundColor: "var(--bg-primary)",
+                    color: "#b45309",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Kecualikan Siswa Ini ({incompleteIncludedNisns.length})
+                </button>
               </div>
-            );
-          })()}
+              <p style={{ margin: 0, fontSize: "0.74rem", color: "var(--text-secondary)", lineHeight: "1.45" }}>
+                Ada <strong>{incompleteIncludedNisns.length} dari {kelas.siswa.length} siswa</strong> peserta normalisasi yang belum memiliki nilai di seluruh komponen.
+                Anda dapat mengecualikan mereka atau tetap menerapkan sekarang lalu klik <em>Penyesuaian Ulang</em> saat nilai dilengkapi nanti.
+              </p>
+            </div>
+          )}
 
           {/* Method Selector */}
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -413,10 +482,12 @@ export default function NormalisasiModal({
                     Poin Tambahan (Bisa positif/negatif):
                   </label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
                     className="form-input"
                     value={normLinearPoin}
-                    onChange={(e) => setNormLinearPoin(e.target.value)}
+                    onChange={handleNumericChange(setNormLinearPoin, true)}
                     placeholder="Contoh: 5 atau -3"
                     style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%", maxWidth: "160px" }}
                   />
@@ -427,11 +498,30 @@ export default function NormalisasiModal({
             {normMethod === "minmax" && (
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", padding: "8px 10px", backgroundColor: "rgba(59,130,246,0.06)", borderRadius: "6px", border: "1px solid rgba(59,130,246,0.15)", lineHeight: "1.45" }}>
-                  <strong>📖 Cara Kerja:</strong> Patokannya adalah <strong>nilai nyata di kelas ini</strong> — siswa terendah (<strong>{previewData.minBase}</strong>) ditarik tepat menjadi <strong>Min</strong> dan tertinggi (<strong>{previewData.maxBase}</strong>) menjadi <strong>Max</strong>. Jika nanti ada nilai baru yang mengubah terendah/tertinggi kelas, klik <em>Penyesuaian Ulang</em>.
+                  <strong>📖 Cara Kerja:</strong> Patokannya adalah <strong>nilai nyata di kelas ini</strong> — siswa terendah (<strong>{formatScore(previewData.minBase)}</strong>) ditarik tepat menjadi <strong>Min</strong> dan tertinggi (<strong>{formatScore(previewData.maxBase)}</strong>) menjadi <strong>Max</strong>. Jika nanti ada nilai baru yang mengubah terendah/tertinggi kelas, klik <em>Penyesuaian Ulang</em>.
                 </div>
-                {previewData.minBase === 0 && siswaList.length > 0 && (
-                  <div style={{ fontSize: "0.72rem", color: "#b45309", backgroundColor: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.3)", borderRadius: "6px", padding: "6px 10px", lineHeight: 1.4 }}>
-                    💡 <strong>Catatan:</strong> Nilai terendah kelas saat ini adalah <strong>0</strong>. Jika angka 0 tersebut berasal dari siswa yang belum ikut ujian/tugas, maka siswa itu akan langsung naik ke target Min dan memengaruhi skala siswa lainnya.
+                {previewData.minBase === 0 && previewData.includedCount > 0 && zeroIncludedNisns.length > 0 && (
+                  <div style={{ fontSize: "0.72rem", color: "#b45309", backgroundColor: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.3)", borderRadius: "6px", padding: "7px 10px", lineHeight: 1.45, display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                    <span>
+                      💡 <strong>Catatan:</strong> Nilai terendah peserta saat ini adalah <strong>0</strong> ({zeroIncludedNisns.length} siswa). Jika angka 0 tersebut berasal dari siswa yang belum ikut ujian/tugas, kecualikan mereka agar tidak memengaruhi skala siswa lain.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => addExcludedStudents(zeroIncludedNisns)}
+                      style={{
+                        padding: "3px 9px",
+                        fontSize: "0.7rem",
+                        fontWeight: "700",
+                        borderRadius: "6px",
+                        border: "1px solid rgba(245, 158, 11, 0.45)",
+                        backgroundColor: "var(--bg-primary)",
+                        color: "#b45309",
+                        cursor: "pointer",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      Kecualikan Nilai 0 ({zeroIncludedNisns.length})
+                    </button>
                   </div>
                 )}
                 <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
@@ -440,10 +530,12 @@ export default function NormalisasiModal({
                       Target Nilai Terendah (Min):
                     </label>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
                       className="form-input"
                       value={normMinTarget}
-                      onChange={(e) => setNormMinTarget(e.target.value)}
+                      onChange={handleNumericChange(setNormMinTarget)}
                       placeholder="Contoh: 65"
                       style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%" }}
                     />
@@ -464,10 +556,12 @@ export default function NormalisasiModal({
                       )}
                     </div>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
                       className="form-input"
                       value={normMaxTarget}
-                      onChange={(e) => setNormMaxTarget(e.target.value)}
+                      onChange={handleNumericChange(setNormMaxTarget)}
                       placeholder={`Contoh: ${classMaxCap}`}
                       style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%" }}
                     />
@@ -479,7 +573,7 @@ export default function NormalisasiModal({
             {normMethod === "scalemax" && (
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", padding: "8px 10px", backgroundColor: "rgba(139,92,246,0.06)", borderRadius: "6px", border: "1px solid rgba(139,92,246,0.18)", lineHeight: "1.45" }}>
-                  <strong>📖 Cara Kerja:</strong> Nilai <strong>0 tetap 0</strong>, sedangkan peraih nilai tertinggi kelas (<strong>{previewData.maxBase}</strong>) dikali rasio agar menjadi <strong>Target Max</strong>. Cocok bila soal terlalu sulit sehingga tidak ada siswa yang mencapai 90–100 (siswa lain ikut naik proporsional).
+                  <strong>📖 Cara Kerja:</strong> Nilai <strong>0 tetap 0</strong>, sedangkan peraih nilai tertinggi kelas (<strong>{formatScore(previewData.maxBase)}</strong>) dikali rasio agar menjadi <strong>Target Max</strong>. Cocok bila soal terlalu sulit sehingga tidak ada siswa yang mencapai 90–100 (siswa lain ikut naik proporsional).
                 </div>
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
@@ -497,10 +591,12 @@ export default function NormalisasiModal({
                     )}
                   </div>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
                     className="form-input"
                     value={normMaxOnlyTarget}
-                    onChange={(e) => setNormMaxOnlyTarget(e.target.value)}
+                    onChange={handleNumericChange(setNormMaxOnlyTarget)}
                     placeholder={`Contoh: ${classMaxCap}`}
                     style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%", maxWidth: "160px" }}
                   />
@@ -511,7 +607,7 @@ export default function NormalisasiModal({
             {normMethod === "rescale" && (
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", padding: "8px 10px", backgroundColor: "rgba(245,158,11,0.06)", borderRadius: "6px", border: "1px solid rgba(245,158,11,0.2)", lineHeight: "1.45" }}>
-                  <strong>📖 Cara Kerja (Rumus Statis):</strong> Tidak bergantung pada nilai teman sekelas — skor mutlak <strong>0</strong> dipetakan ke <strong>Batas Bawah</strong> dan skor mutlak <strong>100</strong> ke <strong>Batas Atas</strong> (dibulatkan ke bilangan bulat). Nilai tertinggi kelas (<strong>{previewData.maxBase}</strong>) tidak otomatis menjadi Batas Atas kecuali memang bernilai 100.<br/>
+                  <strong>📖 Cara Kerja (Rumus Statis):</strong> Tidak bergantung pada nilai teman sekelas — skor mutlak <strong>0</strong> dipetakan ke <strong>Batas Bawah</strong> dan skor mutlak <strong>100</strong> ke <strong>Batas Atas</strong> (dibulatkan ke bilangan bulat). Nilai tertinggi kelas (<strong>{formatScore(previewData.maxBase)}</strong>) tidak otomatis menjadi Batas Atas kecuali memang bernilai 100.<br/>
                   <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
                     Rumus: <code style={{ fontSize: "0.7rem", padding: "1px 4px", borderRadius: "3px", backgroundColor: "var(--bg-tertiary)" }}>Min + (Nilai / 100) × (Max − Min)</code>
                   </span>
@@ -522,10 +618,12 @@ export default function NormalisasiModal({
                       Batas Bawah (Untuk Skor 0):
                     </label>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
                       className="form-input"
                       value={normRescaleMin}
-                      onChange={(e) => setNormRescaleMin(e.target.value)}
+                      onChange={handleNumericChange(setNormRescaleMin)}
                       placeholder="Contoh: 25"
                       style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%" }}
                     />
@@ -546,10 +644,12 @@ export default function NormalisasiModal({
                       )}
                     </div>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
                       className="form-input"
                       value={normRescaleMax}
-                      onChange={(e) => setNormRescaleMax(e.target.value)}
+                      onChange={handleNumericChange(setNormRescaleMax)}
                       placeholder={`Contoh: ${Math.min(95, classMaxCap)}`}
                       style={{ padding: "6px 12px", fontSize: "0.85rem", width: "100%" }}
                     />
@@ -559,7 +659,7 @@ export default function NormalisasiModal({
             )}
 
             {/* Live 3-Point Class Effect Preview */}
-            {siswaList.length > 0 && lowSample && highSample && (
+            {siswaList.length > 0 && (
               <div style={{
                 padding: "8px 11px",
                 borderRadius: "7px",
@@ -573,32 +673,40 @@ export default function NormalisasiModal({
                 gap: "6px 12px",
                 lineHeight: 1.4,
               }}>
-                <strong style={{ color: "var(--text-primary)" }}>
-                  {previewData.isParamReady ? "📌 Efek di Kelas Ini:" : "📌 Patokan Kelas Saat Ini:"}
-                </strong>
-                {previewData.isParamReady ? (
+                {previewData.includedCount === 0 || !lowSample || !highSample ? (
+                  <span style={{ color: "#d97706", fontWeight: "700" }}>
+                    ⚠️ Semua siswa sedang dikecualikan. Sertakan minimal 1 siswa di daftar bawah untuk melihat efek normalisasi.
+                  </span>
+                ) : (
                   <>
-                    <span>
-                      Terendah (<strong>{lowSample.normBase}</strong> → <strong style={{ color: "var(--primary)" }}>{lowSample.normalizedScore}</strong>)
-                    </span>
-                    {hasMultipleDistinctSamples && midSample && (
+                    <strong style={{ color: "var(--text-primary)" }}>
+                      {previewData.isParamReady ? "📌 Efek pada Peserta:" : "📌 Patokan Peserta Saat Ini:"}
+                    </strong>
+                    {previewData.isParamReady ? (
+                      <>
+                        <span>
+                          Terendah (<strong>{formatScore(lowSample.normBase)}</strong> → <strong style={{ color: "var(--primary)" }}>{formatScore(lowSample.normalizedScore)}</strong>)
+                        </span>
+                        {hasMultipleDistinctSamples && midSample && (
+                          <span>
+                            • Tengah (<strong>{formatScore(midSample.normBase)}</strong> → <strong style={{ color: "var(--primary)" }}>{formatScore(midSample.normalizedScore)}</strong>)
+                          </span>
+                        )}
+                        {hasMultipleDistinctSamples && (
+                          <span>
+                            • Tertinggi (<strong>{formatScore(highSample.normBase)}</strong> → <strong style={{ color: "var(--primary)" }}>{formatScore(highSample.normalizedScore)}</strong>)
+                          </span>
+                        )}
+                      </>
+                    ) : (
                       <span>
-                        • Tengah (<strong>{midSample.normBase}</strong> → <strong style={{ color: "var(--primary)" }}>{midSample.normalizedScore}</strong>)
-                      </span>
-                    )}
-                    {hasMultipleDistinctSamples && (
-                      <span>
-                        • Tertinggi (<strong>{highSample.normBase}</strong> → <strong style={{ color: "var(--primary)" }}>{highSample.normalizedScore}</strong>)
+                        Terendah <strong>{formatScore(lowSample.normBase)}</strong>
+                        {hasMultipleDistinctSamples && midSample ? <> • Tengah <strong>{formatScore(midSample.normBase)}</strong></> : null}
+                        {hasMultipleDistinctSamples ? <> • Tertinggi <strong>{formatScore(highSample.normBase)}</strong></> : null}
+                        {" "}— isi parameter di atas untuk membandingkan hasilnya.
                       </span>
                     )}
                   </>
-                ) : (
-                  <span>
-                    Terendah <strong>{lowSample.normBase}</strong>
-                    {hasMultipleDistinctSamples && midSample ? <> • Tengah <strong>{midSample.normBase}</strong></> : null}
-                    {hasMultipleDistinctSamples ? <> • Tertinggi <strong>{highSample.normBase}</strong></> : null}
-                    {" "}— isi parameter di atas untuk membandingkan hasilnya.
-                  </span>
                 )}
               </div>
             )}
@@ -726,6 +834,8 @@ export default function NormalisasiModal({
               maxBase,
               hasAnyBonusStars,
               katrolStudentsCount,
+              includedCount,
+              excludedCount,
               isParamReady,
               avgCurrent,
               avgPredictedFinal,
@@ -740,21 +850,60 @@ export default function NormalisasiModal({
                 clippedCount > 0
             );
 
+            const searchQ = studentSearch.trim().toLowerCase();
+            const filteredPreview = [...computedPreview]
+              .filter((s) => {
+                if (studentFilter === "included" && s.isExcluded) return false;
+                if (studentFilter === "excluded" && !s.isExcluded) return false;
+                if (!searchQ) return true;
+                const rawName = (s.nama || "").toLowerCase();
+                const maskedName = maskName(s.nama || "").toLowerCase();
+                const nisnStr = isPrivacyMasked ? "" : String(s.nisn || "").toLowerCase();
+                return rawName.includes(searchQ) || maskedName.includes(searchQ) || nisnStr.includes(searchQ);
+              })
+              .sort((a, b) => (a.nama || "").localeCompare(b.nama || ""));
+
+            const visibleIncludedCount = filteredPreview.filter((s) => !s.isExcluded).length;
+            const allVisibleIncluded = filteredPreview.length > 0 && visibleIncludedCount === filteredPreview.length;
+            const someVisibleIncluded = visibleIncludedCount > 0 && visibleIncludedCount < filteredPreview.length;
+
+            const handleToggleVisibleAll = () => {
+              if (filteredPreview.length === 0) return;
+              const visibleNisns = filteredPreview.map((s) => String(s.nisn));
+              const visibleSet = new Set(visibleNisns);
+              if (allVisibleIncluded) {
+                setExcludedNisns((prev) => normalizeExcludedNisns([...prev, ...visibleNisns]));
+              } else {
+                setExcludedNisns((prev) => prev.filter((n) => !visibleSet.has(String(n))));
+              }
+            };
+
+            const hasQuickActions =
+              zeroIncludedNisns.length > 0 ||
+              incompleteIncludedNisns.length > 0 ||
+              katrolIncludedNisns.length > 0 ||
+              excludedCount > 0;
+
             return (
               <div style={{ display: "flex", flexDirection: "column", gap: "10px", ...(isPreviewExpanded ? { flex: 1, minHeight: 0 } : {}) }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", fontSize: "0.78rem", backgroundColor: "var(--bg-tertiary)", padding: "8px 12px", borderRadius: "8px", flexShrink: 0 }}>
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 12px" }}>
                     <span>
-                      Rata-rata: <strong>{avgCurrent}</strong>
+                      Rata-rata: <strong>{formatScore(avgCurrent)}</strong>
                       {isParamReady ? (
-                        <> ➔ <strong style={{ color: "var(--primary)" }}>{avgPredictedFinal}</strong></>
+                        <> ➔ <strong style={{ color: "var(--primary)" }}>{formatScore(avgPredictedFinal)}</strong></>
                       ) : (
                         <span style={{ color: "var(--text-muted)", marginLeft: "6px" }}>(Isi parameter untuk simulasi)</span>
                       )}
                     </span>
                     <span style={{ color: "var(--text-secondary)" }}>
-                      {effectiveBonusMode === "include" && hasAnyBonusStars ? "Dasar (Murni+⭐)" : "Murni"}:{" "}
-                      <strong style={{ color: "var(--text-primary)" }}>{minBase}–{maxBase}</strong>
+                      {effectiveBonusMode === "include" && hasAnyBonusStars ? "Dasar Peserta (Murni+⭐)" : "Murni Peserta"}:{" "}
+                      <strong style={{ color: "var(--text-primary)" }}>
+                        {includedCount > 0 ? `${formatScore(minBase)}–${formatScore(maxBase)}` : "-"}
+                      </strong>
+                    </span>
+                    <span style={{ fontSize: "0.71rem", fontWeight: "700", padding: "1px 8px", borderRadius: "999px", backgroundColor: excludedCount > 0 ? "rgba(245, 158, 11, 0.14)" : "rgba(16, 185, 129, 0.12)", color: excludedCount > 0 ? "#d97706" : "#059669" }}>
+                      {includedCount}/{siswaList.length} ikut{excludedCount > 0 ? ` • ${excludedCount} dikecualikan` : ""}
                     </span>
                   </div>
                   <button
@@ -777,8 +926,213 @@ export default function NormalisasiModal({
                   </button>
                 </div>
 
+                {/* IMK Student Exclusion & Filter Toolbar */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "7px",
+                    padding: "8px 10px",
+                    borderRadius: "8px",
+                    backgroundColor: "var(--bg-secondary)",
+                    border: "1px solid var(--border-color)",
+                    flexShrink: 0,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                    <div style={{ position: "relative", flex: "1 1 180px", minWidth: "150px", maxWidth: "280px" }}>
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={studentSearch}
+                        onChange={(e) => setStudentSearch(e.target.value)}
+                        placeholder="Cari nama siswa..."
+                        aria-label="Cari siswa untuk pengecualian normalisasi"
+                        style={{ padding: "5px 26px 5px 10px", fontSize: "0.76rem", width: "100%" }}
+                      />
+                      {studentSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setStudentSearch("")}
+                          aria-label="Bersihkan pencarian siswa"
+                          style={{
+                            position: "absolute",
+                            right: "6px",
+                            top: "50%",
+                            transform: "translateY(-50%)",
+                            background: "none",
+                            border: "none",
+                            color: "var(--text-muted)",
+                            cursor: "pointer",
+                            fontSize: "0.78rem",
+                            padding: "2px 4px",
+                          }}
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+
+                    <div role="tablist" aria-label="Filter keikutsertaan siswa" style={{ display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap" }}>
+                      {[
+                        { id: "all", label: `Semua (${siswaList.length})` },
+                        { id: "included", label: `Ikut (${includedCount})` },
+                        { id: "excluded", label: `Dikecualikan (${excludedCount})` },
+                      ].map((tab) => {
+                        const active = studentFilter === tab.id;
+                        const isExcludedTab = tab.id === "excluded" && excludedCount > 0;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => setStudentFilter(tab.id)}
+                            style={{
+                              padding: "4px 9px",
+                              borderRadius: "999px",
+                              fontSize: "0.71rem",
+                              fontWeight: "700",
+                              cursor: "pointer",
+                              border: active
+                                ? `1px solid ${isExcludedTab ? "#d97706" : "var(--primary)"}`
+                                : "1px solid var(--border-color)",
+                              backgroundColor: active
+                                ? isExcludedTab
+                                  ? "rgba(245, 158, 11, 0.14)"
+                                  : "rgba(59, 130, 246, 0.12)"
+                                : "var(--bg-primary)",
+                              color: active
+                                ? isExcludedTab
+                                  ? "#b45309"
+                                  : "var(--primary)"
+                                : "var(--text-secondary)",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {hasQuickActions && (
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", fontSize: "0.7rem" }}>
+                      <span style={{ color: "var(--text-muted)", fontWeight: "600" }}>Aksi cepat:</span>
+                      {zeroIncludedNisns.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => addExcludedStudents(zeroIncludedNisns)}
+                          style={{
+                            padding: "2px 8px",
+                            borderRadius: "6px",
+                            border: "1px solid rgba(245, 158, 11, 0.35)",
+                            backgroundColor: "rgba(245, 158, 11, 0.08)",
+                            color: "#b45309",
+                            fontSize: "0.7rem",
+                            fontWeight: "700",
+                            cursor: "pointer",
+                          }}
+                          title="Kecualikan siswa yang nilai dasarnya masih 0"
+                        >
+                          + Kecualikan Nilai 0 ({zeroIncludedNisns.length})
+                        </button>
+                      )}
+                      {incompleteIncludedNisns.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => addExcludedStudents(incompleteIncludedNisns)}
+                          style={{
+                            padding: "2px 8px",
+                            borderRadius: "6px",
+                            border: "1px solid rgba(59, 130, 246, 0.3)",
+                            backgroundColor: "rgba(59, 130, 246, 0.07)",
+                            color: "#2563eb",
+                            fontSize: "0.7rem",
+                            fontWeight: "700",
+                            cursor: "pointer",
+                          }}
+                          title="Kecualikan siswa yang komponen nilainya belum terisi semua"
+                        >
+                          + Kecualikan Belum Lengkap ({incompleteIncludedNisns.length})
+                        </button>
+                      )}
+                      {katrolIncludedNisns.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => addExcludedStudents(katrolIncludedNisns)}
+                          style={{
+                            padding: "2px 8px",
+                            borderRadius: "6px",
+                            border: "1px solid rgba(16, 185, 129, 0.3)",
+                            backgroundColor: "rgba(16, 185, 129, 0.07)",
+                            color: "#059669",
+                            fontSize: "0.7rem",
+                            fontWeight: "700",
+                            cursor: "pointer",
+                          }}
+                          title="Kecualikan siswa yang sudah memiliki Katrol Rahasia"
+                        >
+                          + Kecualikan Ber-Katrol 🔒 ({katrolIncludedNisns.length})
+                        </button>
+                      )}
+                      {excludedCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={clearAllExclusions}
+                          style={{
+                            padding: "2px 8px",
+                            borderRadius: "6px",
+                            border: "1px solid var(--border-color)",
+                            backgroundColor: "var(--bg-primary)",
+                            color: "var(--text-primary)",
+                            fontSize: "0.7rem",
+                            fontWeight: "700",
+                            cursor: "pointer",
+                            marginLeft: "auto",
+                          }}
+                          title="Batalkan semua pengecualian dan sertakan seluruh siswa"
+                        >
+                          ↺ Sertakan Semua ({excludedCount})
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {excludedCount > 0 && (
+                    <div style={{ fontSize: "0.7rem", color: "var(--text-secondary)", lineHeight: 1.35 }}>
+                      ℹ️ Centang pada kolom <strong>Siswa</strong> menentukan keikutsertaan. Siswa yang <strong>dikecualikan</strong> tetap memakai nilai aslinya dan tidak memengaruhi batas terendah/tertinggi kelas.
+                    </div>
+                  )}
+                </div>
+
+                {includedCount === 0 && (
+                  <div style={{ fontSize: "0.74rem", color: "#b45309", backgroundColor: "rgba(245, 158, 11, 0.12)", border: "1px solid rgba(245, 158, 11, 0.35)", borderRadius: "7px", padding: "8px 11px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap", flexShrink: 0 }}>
+                    <span>
+                      ⚠️ <strong>Semua siswa dikecualikan.</strong> Sertakan minimal 1 siswa untuk menerapkan normalisasi, atau klik <strong>Reset Normalisasi</strong> untuk menonaktifkan.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearAllExclusions}
+                      style={{
+                        padding: "3px 9px",
+                        borderRadius: "6px",
+                        border: "1px solid rgba(245, 158, 11, 0.45)",
+                        backgroundColor: "var(--bg-primary)",
+                        color: "#b45309",
+                        fontSize: "0.71rem",
+                        fontWeight: "700",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Sertakan Semua
+                    </button>
+                  </div>
+                )}
+
                 {clippedCount > 0 && (
-                  <div style={{ fontSize: "0.73rem", color: "#f59e0b", backgroundColor: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.28)", borderRadius: "6px", padding: "6px 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                  <div style={{ fontSize: "0.73rem", color: "#f59e0b", backgroundColor: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.28)", borderRadius: "6px", padding: "6px 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap", flexShrink: 0 }}>
                     <span>
                       ⚠️ Terdapat <strong>{clippedCount} siswa</strong> yang total akhirnya melampaui batas kelas ({maxCap}), sehingga otomatis dipotong menjadi <strong>{maxCap}</strong>.
                     </span>
@@ -806,7 +1160,7 @@ export default function NormalisasiModal({
                 )}
 
                 {katrolStudentsCount > 0 && (
-                  <div style={{ fontSize: "0.73rem", color: resetExistingKatrol ? "var(--text-secondary)" : "#34d399", backgroundColor: resetExistingKatrol ? "var(--bg-secondary)" : "rgba(16,185,129,0.08)", border: resetExistingKatrol ? "1px solid var(--border-color)" : "1px solid rgba(16,185,129,0.22)", borderRadius: "6px", padding: "8px 10px", display: "flex", flexDirection: "column", gap: "6px" }}>
+                  <div style={{ fontSize: "0.73rem", color: resetExistingKatrol ? "var(--text-secondary)" : "#34d399", backgroundColor: resetExistingKatrol ? "var(--bg-secondary)" : "rgba(16,185,129,0.08)", border: resetExistingKatrol ? "1px solid var(--border-color)" : "1px solid rgba(16,185,129,0.22)", borderRadius: "6px", padding: "8px 10px", display: "flex", flexDirection: "column", gap: "6px", flexShrink: 0 }}>
                     <div>
                       🔒 Terdapat <strong>{katrolStudentsCount} siswa</strong> dengan <strong>Katrol Rahasia</strong> aktif. Normalisasi (<code>📐</code>) disimpan terpisah sehingga katrol lama {resetExistingKatrol ? "akan ikut direset ke 0" : "tetap ikut dijumlahkan di atas hasil normalisasi (dibatasi MaxCap)"}.
                     </div>
@@ -834,10 +1188,26 @@ export default function NormalisasiModal({
                     borderRadius: "8px",
                   }}
                 >
-                  <table style={{ width: "100%", fontSize: "0.76rem", borderCollapse: "collapse", minWidth: "430px" }}>
+                  <table style={{ width: "100%", fontSize: "0.76rem", borderCollapse: "collapse", minWidth: "460px" }}>
                     <thead style={{ position: "sticky", top: 0, zIndex: 3, backgroundColor: "var(--bg-tertiary)" }}>
                       <tr style={{ backgroundColor: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)", textAlign: "left" }}>
-                        <th style={{ padding: "8px 10px", position: "sticky", left: 0, zIndex: 4, backgroundColor: "var(--bg-tertiary)", borderRight: "1px solid var(--border-color)", minWidth: "130px" }}>Siswa</th>
+                        <th style={{ padding: "8px 10px", position: "sticky", left: 0, zIndex: 4, backgroundColor: "var(--bg-tertiary)", borderRight: "1px solid var(--border-color)", minWidth: "165px" }}>
+                          <label style={{ display: "inline-flex", alignItems: "center", gap: "7px", cursor: filteredPreview.length > 0 ? "pointer" : "default", margin: 0 }}>
+                            <input
+                              type="checkbox"
+                              checked={allVisibleIncluded}
+                              ref={(el) => {
+                                if (el) el.indeterminate = someVisibleIncluded;
+                              }}
+                              onChange={handleToggleVisibleAll}
+                              disabled={filteredPreview.length === 0}
+                              aria-label="Sertakan atau kecualikan semua siswa yang tampil"
+                              title={allVisibleIncluded ? "Kecualikan semua siswa yang tampil" : "Sertakan semua siswa yang tampil"}
+                              style={{ accentColor: "var(--primary)", width: "15px", height: "15px", cursor: "pointer", flexShrink: 0 }}
+                            />
+                            <span>Siswa (Ikut)</span>
+                          </label>
+                        </th>
                         <th style={{ padding: "8px 8px", textAlign: "center" }}>
                           {hasAnyBonusStars ? "Murni (+⭐)" : "Murni"}
                         </th>
@@ -850,51 +1220,188 @@ export default function NormalisasiModal({
                       </tr>
                     </thead>
                     <tbody>
-                      {[...computedPreview]
-                        .sort((a, b) => (a.nama || "").localeCompare(b.nama || ""))
-                        .map(s => (
-                          <tr key={s.nisn} style={{ borderBottom: "1px solid var(--border-color)" }}>
-                            <td style={{ padding: "7px 10px", fontWeight: "600", position: "sticky", left: 0, zIndex: 1, backgroundColor: "var(--bg-primary)", borderRight: "1px solid var(--border-color)" }}>{maskName(s.nama)}</td>
-                            <td style={{ padding: "6px 8px", textAlign: "center", color: "var(--text-muted)" }}>
-                              <span>{s.totalMurni}</span>
-                              {s.totalPoinBonus > 0 && (
-                                <span style={{ display: "block", fontSize: "0.66rem", color: "#d97706", fontWeight: "700" }}>
-                                  +{s.totalPoinBonus} ⭐
-                                </span>
-                              )}
-                            </td>
-                            <td style={{ padding: "6px 8px", textAlign: "center" }}>
-                              <span>{s.finalCurrent}</span>
-                              {s.normLama !== 0 && (
-                                <span style={{ display: "block", fontSize: "0.62rem", color: "#8b5cf6", fontWeight: "700" }}>
-                                  📐 {s.normLama > 0 ? `+${s.normLama}` : s.normLama}
-                                </span>
-                              )}
-                            </td>
-                            {showFormulaCol && (
-                              <td style={{ padding: "6px 8px", textAlign: "center", fontWeight: "700", color: isParamReady ? "var(--text-secondary)" : "var(--text-muted)" }}>
-                                {isParamReady ? s.normalizedScore : "-"}
-                              </td>
-                            )}
-                            <td style={{ padding: "6px 8px", textAlign: "center", fontWeight: "800", color: isParamReady ? "var(--primary)" : "var(--text-muted)" }}>
-                              {isParamReady ? (
-                                <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: "1px" }}>
-                                  <span>{s.predictedFinal}</span>
-                                  {(s.effectiveKatrolAfter !== 0 || s.isClippedByCap) && (
-                                    <span style={{ fontSize: "0.6rem", fontWeight: "700", color: s.isClippedByCap ? "#f59e0b" : "#34d399" }}>
-                                      {s.effectiveKatrolAfter !== 0 ? `🔒${s.effectiveKatrolAfter > 0 ? `+${s.effectiveKatrolAfter}` : s.effectiveKatrolAfter}` : ""}
-                                      {s.effectiveKatrolAfter !== 0 && s.isClippedByCap ? " • " : ""}
-                                      {s.isClippedByCap ? "Cap" : ""}
+                      {filteredPreview.length === 0 ? (
+                        <tr>
+                          <td colSpan={showFormulaCol ? 6 : 5} style={{ padding: "18px 12px", textAlign: "center", color: "var(--text-muted)" }}>
+                            <div>
+                              {studentFilter === "excluded" && excludedCount === 0
+                                ? "Belum ada siswa yang dikecualikan dari normalisasi."
+                                : "Tidak ada siswa yang cocok dengan filter pencarian."}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStudentSearch("");
+                                setStudentFilter("all");
+                              }}
+                              style={{
+                                marginTop: "6px",
+                                padding: "3px 10px",
+                                borderRadius: "6px",
+                                border: "1px solid var(--border-color)",
+                                backgroundColor: "var(--bg-secondary)",
+                                color: "var(--primary)",
+                                fontSize: "0.72rem",
+                                fontWeight: "700",
+                                cursor: "pointer",
+                              }}
+                            >
+                              Tampilkan Semua Siswa
+                            </button>
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredPreview.map((s) => {
+                          const rowBg = s.isExcluded ? "rgba(148, 163, 184, 0.08)" : "var(--bg-primary)";
+                          const willRemoveOldNorm = s.isExcluded && s.normLama !== 0;
+                          return (
+                            <tr
+                              key={s.nisn}
+                              style={{
+                                borderBottom: "1px solid var(--border-color)",
+                                backgroundColor: s.isExcluded ? "rgba(148, 163, 184, 0.08)" : "transparent",
+                              }}
+                            >
+                              <td
+                                style={{
+                                  padding: "7px 10px",
+                                  fontWeight: "600",
+                                  position: "sticky",
+                                  left: 0,
+                                  zIndex: 1,
+                                  backgroundColor: rowBg,
+                                  borderRight: "1px solid var(--border-color)",
+                                }}
+                              >
+                                <label
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "flex-start",
+                                    gap: "7px",
+                                    cursor: "pointer",
+                                    margin: 0,
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={!s.isExcluded}
+                                    onChange={() => toggleExcludeStudent(s.nisn)}
+                                    aria-label={
+                                      s.isExcluded
+                                        ? `Sertakan ${maskName(s.nama)} dalam normalisasi`
+                                        : `Kecualikan ${maskName(s.nama)} dari normalisasi`
+                                    }
+                                    style={{
+                                      accentColor: "var(--primary)",
+                                      width: "15px",
+                                      height: "15px",
+                                      marginTop: "2px",
+                                      cursor: "pointer",
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                  <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" }}>
+                                    <span
+                                      style={{
+                                        color: s.isExcluded ? "var(--text-muted)" : "var(--text-primary)",
+                                        textDecoration: s.isExcluded ? "line-through" : "none",
+                                        lineHeight: 1.25,
+                                      }}
+                                    >
+                                      {maskName(s.nama)}
                                     </span>
-                                  )}
-                                </div>
-                              ) : "-"}
-                            </td>
-                            <td style={{ padding: "6px 8px", textAlign: "center", fontWeight: "700", color: !isParamReady ? "var(--text-muted)" : s.newDelta >= 0 ? "#10b981" : "#ef4444" }}>
-                              {isParamReady ? (s.newDelta >= 0 ? `+${s.newDelta}` : s.newDelta) : "-"}
-                            </td>
-                          </tr>
-                        ))}
+                                    {(s.isExcluded || !s.isComplete || s.normBase === 0) && (
+                                      <div style={{ display: "flex", flexWrap: "wrap", gap: "3px" }}>
+                                        {s.isExcluded && (
+                                          <span style={{ fontSize: "0.58rem", fontWeight: "700", padding: "0 5px", borderRadius: "4px", backgroundColor: "rgba(245, 158, 11, 0.14)", color: "#b45309", border: "1px solid rgba(245, 158, 11, 0.28)" }}>
+                                            Dikecualikan
+                                          </span>
+                                        )}
+                                        {!s.isComplete && (
+                                          <span style={{ fontSize: "0.58rem", fontWeight: "700", padding: "0 5px", borderRadius: "4px", backgroundColor: "rgba(59, 130, 246, 0.1)", color: "#2563eb" }}>
+                                            Belum lengkap
+                                          </span>
+                                        )}
+                                        {s.normBase === 0 && (
+                                          <span style={{ fontSize: "0.58rem", fontWeight: "700", padding: "0 5px", borderRadius: "4px", backgroundColor: "var(--bg-tertiary)", color: "var(--text-muted)" }}>
+                                            Nilai 0
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </label>
+                              </td>
+                              <td style={{ padding: "6px 8px", textAlign: "center", color: "var(--text-muted)", opacity: s.isExcluded ? 0.72 : 1 }}>
+                                <span>{formatScore(s.totalMurni)}</span>
+                                {s.totalPoinBonus > 0 && (
+                                  <span style={{ display: "block", fontSize: "0.66rem", color: "#d97706", fontWeight: "700" }}>
+                                    +{formatScore(s.totalPoinBonus)} ⭐
+                                  </span>
+                                )}
+                              </td>
+                              <td style={{ padding: "6px 8px", textAlign: "center", opacity: s.isExcluded ? 0.78 : 1 }}>
+                                <span>{formatScore(s.finalCurrent)}</span>
+                                {s.normLama !== 0 && (
+                                  <span style={{ display: "block", fontSize: "0.62rem", color: "#8b5cf6", fontWeight: "700" }}>
+                                    📐 {formatSignedScore(s.normLama)}
+                                  </span>
+                                )}
+                              </td>
+                              {showFormulaCol && (
+                                <td
+                                  style={{ padding: "6px 8px", textAlign: "center", fontWeight: "700", color: s.isExcluded || !isParamReady ? "var(--text-muted)" : "var(--text-secondary)" }}
+                                  title={s.isExcluded ? "Siswa dikecualikan dari rumus normalisasi" : undefined}
+                                >
+                                  {s.isExcluded ? "–" : isParamReady ? formatScore(s.normalizedScore) : "-"}
+                                </td>
+                              )}
+                              <td style={{ padding: "6px 8px", textAlign: "center", fontWeight: "800", color: !isParamReady ? "var(--text-muted)" : s.isExcluded ? "var(--text-secondary)" : "var(--primary)" }}>
+                                {isParamReady ? (
+                                  <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: "1px" }}>
+                                    <span>{formatScore(s.predictedFinal)}</span>
+                                    {s.isExcluded ? (
+                                      <span style={{ fontSize: "0.59rem", fontWeight: "700", color: "var(--text-muted)" }}>
+                                        Tanpa norm
+                                      </span>
+                                    ) : (s.effectiveKatrolAfter !== 0 || s.isClippedByCap) && (
+                                      <span style={{ fontSize: "0.6rem", fontWeight: "700", color: s.isClippedByCap ? "#f59e0b" : "#34d399" }}>
+                                        {s.effectiveKatrolAfter !== 0 ? `🔒${formatSignedScore(s.effectiveKatrolAfter)}` : ""}
+                                        {s.effectiveKatrolAfter !== 0 && s.isClippedByCap ? " • " : ""}
+                                        {s.isClippedByCap ? "Cap" : ""}
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : "-"}
+                              </td>
+                              <td
+                                style={{
+                                  padding: "6px 8px",
+                                  textAlign: "center",
+                                  fontWeight: "700",
+                                  color: !isParamReady
+                                    ? "var(--text-muted)"
+                                    : s.isExcluded
+                                      ? willRemoveOldNorm
+                                        ? "#d97706"
+                                        : "var(--text-muted)"
+                                      : s.newDelta >= 0
+                                        ? "#10b981"
+                                        : "#ef4444",
+                                }}
+                              >
+                                {isParamReady
+                                  ? s.isExcluded
+                                    ? willRemoveOldNorm
+                                      ? `📐 ${formatSignedScore(s.normLama)} → 0`
+                                      : "0 (Kecuali)"
+                                    : formatSignedScore(s.newDelta)
+                                  : "-"}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -973,16 +1480,11 @@ export default function NormalisasiModal({
               </button>
               <button
                 onClick={async () => {
-                  if (!previewData.isParamReady || handleLockedAction()) return;
+                  if (!previewData.isParamReady || previewData.includedCount === 0 || handleLockedAction()) return;
 
-                  const incompleteCount = (kelas.siswa || []).filter(student => {
-                    let count = 0;
-                    kelas.kolomNilai.forEach(col => {
-                      const { isAllFilled } = getColScore(student, col, null);
-                      if (isAllFilled) count++;
-                    });
-                    return count < (kelas.kolomNilai?.length || 0);
-                  }).length;
+                  const incompleteCount = previewData.computedPreview.filter(
+                    (s) => !s.isExcluded && !s.isComplete
+                  ).length;
 
                   const applyAction = async () => {
                     setIsSavingNorm(true);
@@ -1028,6 +1530,7 @@ export default function NormalisasiModal({
                         rescaleMin: normRescaleMin,
                         rescaleMax: normRescaleMax,
                         bonusMode,
+                        excludedNisns: cleanExcludedNisns,
                         ...(normSnapshot || {}),
                       });
                       const resSkema = await fetch(`/api/kelas/${classId}`, {
@@ -1055,7 +1558,7 @@ export default function NormalisasiModal({
 
                   if (incompleteCount > 0) {
                     triggerConfirm(
-                      `Ada ${incompleteCount} siswa yang nilai komponennya belum lengkap. Normalisasi tetap bisa diterapkan sekarang, lalu Anda bisa klik "Penyesuaian Ulang" di tabel saat nilai mereka dilengkapi nanti. Lanjutkan?`,
+                      `Ada ${incompleteCount} siswa peserta normalisasi yang nilai komponennya belum lengkap. Normalisasi tetap bisa diterapkan sekarang, lalu Anda bisa klik "Penyesuaian Ulang" di tabel saat nilai mereka dilengkapi nanti. Lanjutkan?`,
                       applyAction,
                       { confirmText: "Ya, Terapkan", isDanger: false }
                     );
@@ -1068,12 +1571,20 @@ export default function NormalisasiModal({
                   padding: "7px 16px",
                   fontSize: "0.82rem",
                   fontWeight: "700",
-                  opacity: previewData.isParamReady ? 1 : 0.65,
-                  cursor: previewData.isParamReady ? "pointer" : "not-allowed"
+                  opacity: previewData.isParamReady && previewData.includedCount > 0 ? 1 : 0.65,
+                  cursor: previewData.isParamReady && previewData.includedCount > 0 ? "pointer" : "not-allowed"
                 }}
-                disabled={isSavingNorm || !previewData.isParamReady}
+                disabled={isSavingNorm || !previewData.isParamReady || previewData.includedCount === 0}
               >
-                {isSavingNorm ? "Terapkan..." : previewData.isParamReady ? `Terapkan Normalisasi (${previewData.computedPreview.length} Siswa)` : "Isi Parameter di Atas"}
+                {isSavingNorm
+                  ? "Terapkan..."
+                  : !previewData.isParamReady
+                    ? "Isi Parameter di Atas"
+                    : previewData.includedCount === 0
+                      ? "Pilih Minimal 1 Siswa"
+                      : previewData.excludedCount > 0
+                        ? `Terapkan Normalisasi (${previewData.includedCount}/${siswaList.length} Siswa)`
+                        : `Terapkan Normalisasi (${previewData.includedCount} Siswa)`}
               </button>
             </div>
           </div>

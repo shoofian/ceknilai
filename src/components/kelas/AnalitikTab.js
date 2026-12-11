@@ -1,5 +1,7 @@
 "use client";
 
+import { formatScore, formatSignedScore } from "@/lib/gradeFormat";
+
 /**
  * Tab Analitik & Peringkat Siswa dengan Privacy Mask penuh,
  * pemisahan peringkat siswa tuntas/lengkap, serta drill-down interaktif ke komponen & fokus siswa.
@@ -68,7 +70,7 @@ export default function AnalitikTab({
             {[
               {
                 label: "Rata-rata Kelas",
-                value: analyticsData.classAvg !== null ? analyticsData.classAvg : "–",
+                value: formatScore(analyticsData.classAvg, "–"),
                 icon: "📊",
                 color: "var(--primary)",
                 sub: `dari ${analyticsData.completeCount} siswa lengkap`,
@@ -84,7 +86,7 @@ export default function AnalitikTab({
               },
               {
                 label: "Nilai Tertinggi",
-                value: analyticsData.highest?.finalScore ?? "–",
+                value: formatScore(analyticsData.highest?.finalScore, "–"),
                 icon: "🏆",
                 color: "#eab308",
                 sub: analyticsData.highest?.nama ? maskName(analyticsData.highest.nama) : "",
@@ -92,7 +94,7 @@ export default function AnalitikTab({
               },
               {
                 label: "Nilai Terendah",
-                value: analyticsData.lowest?.finalScore ?? "–",
+                value: formatScore(analyticsData.lowest?.finalScore, "–"),
                 icon: "📉",
                 color: "var(--danger)",
                 sub: analyticsData.lowest?.nama ? maskName(analyticsData.lowest.nama) : "",
@@ -293,7 +295,7 @@ export default function AnalitikTab({
                         {s.complete ? (
                           <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: "2px" }}>
                             <span style={{ fontWeight: "800", fontSize: "1.1rem", color: analyticsData.kkmVal === null || s.finalScore >= analyticsData.kkmVal ? "var(--success)" : "var(--danger)" }}>
-                              {s.finalScore}
+                              {formatScore(s.finalScore)}
                             </span>
                             {s.nilai?._norm ? (
                               <span
@@ -308,7 +310,7 @@ export default function AnalitikTab({
                                 }}
                                 title="Penyesuaian Normalisasi Kelas"
                               >
-                                📐 {Number(s.nilai._norm) > 0 ? `+${s.nilai._norm}` : s.nilai._norm}
+                                📐 {formatSignedScore(s.nilai._norm)}
                               </span>
                             ) : null}
                             {s.nilai?._katrol ? (
@@ -324,7 +326,7 @@ export default function AnalitikTab({
                                 }}
                                 title="Nilai Katrol (Rahasia)"
                               >
-                                🔒 {Number(s.nilai._katrol) > 0 ? `+${s.nilai._katrol}` : s.nilai._katrol}
+                                🔒 {formatSignedScore(s.nilai._katrol)}
                               </span>
                             ) : null}
                           </div>

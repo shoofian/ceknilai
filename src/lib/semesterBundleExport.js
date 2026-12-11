@@ -2,6 +2,14 @@ import * as XLSX from "xlsx";
 import { computeAllClassesOverview } from "@/lib/kelasOverview";
 import { getColPureScore } from "@/lib/normalisasi";
 import { getStudentBonusFinalPoints, getStudentTotalStarsCount } from "@/lib/bonusStars";
+import { roundScore } from "@/lib/gradeFormat";
+
+function compareIdStrings(a, b) {
+  return String(a || "").localeCompare(String(b || ""), "id", {
+    numeric: true,
+    sensitivity: "base",
+  });
+}
 
 /**
  * Generate and download a multi-sheet Excel workbook bundling class summaries,
@@ -9,10 +17,16 @@ import { getStudentBonusFinalPoints, getStudentTotalStarsCount } from "@/lib/bon
  */
 export function exportSemesterExcelBundle(classesList = [], options = {}) {
   const { fileNamePrefix = "Paket_Akhir_Semester_CekNilai" } = options;
-  const activeList = (classesList || []).filter(Boolean);
+  const activeList = [...(classesList || [])]
+    .filter(Boolean)
+    .sort((a, b) => {
+      const clsCmp = compareIdStrings(a.nama, b.nama);
+      if (clsCmp !== 0) return clsCmp;
+      return compareIdStrings(a.mataPelajaran, b.mataPelajaran);
+    });
   if (activeList.length === 0) return false;
 
-  const overview = computeAllClassesOverview(activeList);
+  const overview = computeAllClassesOverview(activeList, { includeArchived: true });
 
   const summaryRows = (overview.classSummaries || []).map((c, idx) => ({
     No: idx + 1,
@@ -36,7 +50,11 @@ export function exportSemesterExcelBundle(classesList = [], options = {}) {
   const attendanceRows = [];
 
   activeList.forEach((kelas) => {
-    const siswaList = Array.isArray(kelas.siswa) ? kelas.siswa : [];
+    const siswaList = [...(Array.isArray(kelas.siswa) ? kelas.siswa : [])].sort((a, b) => {
+      const nameCmp = compareIdStrings(a?.nama, b?.nama);
+      if (nameCmp !== 0) return nameCmp;
+      return compareIdStrings(a?.nisn, b?.nisn);
+    });
     const kolomList = Array.isArray(kelas.kolomNilai) ? kelas.kolomNilai : [];
     const skema = kelas.skemaPenilaian || {};
     const pertemuanList = Array.isArray(skema.pertemuan) ? skema.pertemuan : [];
@@ -51,7 +69,6 @@ export function exportSemesterExcelBundle(classesList = [], options = {}) {
 
     siswaList.forEach((student) => {
       let weightedSum = 0;
-      let filledWeight = 0;
       let anyFilled = 0;
       let allFilled = 0;
       const missingComponents = [];
@@ -61,9 +78,12 @@ export function exportSemesterExcelBundle(classesList = [], options = {}) {
         if (isFilled && score !== null && !isNaN(score)) {
           const weight = Number(col.bobot) || 0;
           weightedSum += score * (weight / 100);
-          filledWeight += weight;
           anyFilled++;
-          if (isAllFilled) allFilled++;
+          if (isAllFilled) {
+            allFilled++;
+          } else {
+            missingComponents.push(`${col.nama} (sebagian)`);
+          }
         } else {
           missingComponents.push(col.nama);
         }
@@ -75,13 +95,12 @@ export function exportSemesterExcelBundle(classesList = [], options = {}) {
       const starsCount = getStudentTotalStarsCount(student?.nilai);
       const katrolVal = Number(student?.nilai?._katrol) || 0;
       const normVal = Number(student?.nilai?._norm) || 0;
+      const totalBonus = getStudentBonusFinalPoints(student?.nilai, skema);
 
-      if (anyFilled > 0) {
-        const baseScore =
-          filledWeight > 0 ? weightedSum / (filledWeight / 100) : weightedSum;
-        const totalBonus = getStudentBonusFinalPoints(student.nilai, skema);
-        finalScore = parseFloat(
-          Math.min(maxCap, Math.max(0, baseScore + katrolVal + normVal + totalBonus)).toFixed(2)
+      if (anyFilled > 0 || katrolVal !== 0 || normVal !== 0 || totalBonus !== 0) {
+        // Gunakan akumulasi terbobot langsung agar 100% sama dengan Nilai Akhir di Buku Nilai
+        finalScore = roundScore(
+          Math.min(maxCap, Math.max(0, weightedSum + katrolVal + normVal + totalBonus))
         );
         if (finalScore >= thresholdA) predikat = skema.statusA || "A";
         else if (finalScore >= thresholdB) predikat = skema.statusB || "B";
@@ -90,26 +109,29 @@ export function exportSemesterExcelBundle(classesList = [], options = {}) {
         statusLulus = finalScore >= kkmVal ? "Tuntas" : "Belum Tuntas";
       }
 
+      const nisnText = String(student?.nisn ?? "");
+      const namaText = String(student?.nama ?? "");
+
       gradeRows.push({
         Kelas: kelas.nama,
         "Mata Pelajaran": kelas.mataPelajaran || "-",
-        NISN: student.nisn,
-        "Nama Siswa": student.nama,
+        NISN: nisnText,
+        "Nama Siswa": namaText,
         "Nilai Akhir": finalScore !== null ? finalScore : "-",
         Predikat: predikat,
         KKM: kkmVal,
         Status: statusLulus,
         "Kelengkapan Komponen": `${allFilled}/${kolomList.length}`,
         "Bintang Bonus": starsCount,
-        "Katrol / Norm": parseFloat((katrolVal + normVal).toFixed(2)),
+        "Katrol / Norm": roundScore(katrolVal + normVal) ?? 0,
       });
 
       if ((finalScore !== null && finalScore < kkmVal) || missingComponents.length > 0) {
         remedialRows.push({
           Kelas: kelas.nama,
           "Mata Pelajaran": kelas.mataPelajaran || "-",
-          NISN: student.nisn,
-          "Nama Siswa": student.nama,
+          NISN: nisnText,
+          "Nama Siswa": namaText,
           "Nilai Akhir": finalScore !== null ? finalScore : "-",
           KKM: kkmVal,
           Kendala:
@@ -147,8 +169,8 @@ export function exportSemesterExcelBundle(classesList = [], options = {}) {
         attendanceRows.push({
           Kelas: kelas.nama,
           "Mata Pelajaran": kelas.mataPelajaran || "-",
-          NISN: student.nisn,
-          "Nama Siswa": student.nama,
+          NISN: nisnText,
+          "Nama Siswa": namaText,
           "Total Pertemuan": pertemuanList.length,
           Hadir: H,
           Izin: I,
@@ -162,30 +184,42 @@ export function exportSemesterExcelBundle(classesList = [], options = {}) {
   });
 
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(
-    wb,
-    XLSX.utils.json_to_sheet(summaryRows.length > 0 ? summaryRows : [{ Info: "Tidak ada data kelas" }]),
-    "Ringkasan Kelas"
+  const wsSummary = XLSX.utils.json_to_sheet(
+    summaryRows.length > 0 ? summaryRows : [{ Info: "Tidak ada data kelas" }]
   );
-  XLSX.utils.book_append_sheet(
-    wb,
-    XLSX.utils.json_to_sheet(gradeRows.length > 0 ? gradeRows : [{ Info: "Tidak ada data nilai siswa" }]),
-    "Rekap Nilai Siswa"
+  wsSummary["!cols"] = [
+    { wch: 5 }, { wch: 18 }, { wch: 22 }, { wch: 14 }, { wch: 10 },
+    { wch: 13 }, { wch: 16 }, { wch: 20 }, { wch: 8 }, { wch: 15 },
+    { wch: 15 }, { wch: 13 }, { wch: 14 }, { wch: 16 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsSummary, "Ringkasan Kelas");
+
+  const wsGrades = XLSX.utils.json_to_sheet(
+    gradeRows.length > 0 ? gradeRows : [{ Info: "Tidak ada data nilai siswa" }]
   );
-  XLSX.utils.book_append_sheet(
-    wb,
-    XLSX.utils.json_to_sheet(
-      remedialRows.length > 0 ? remedialRows : [{ Info: "Seluruh siswa tuntas dan komponen lengkap" }]
-    ),
-    "Daftar Remedial"
+  wsGrades["!cols"] = [
+    { wch: 16 }, { wch: 22 }, { wch: 16 }, { wch: 30 }, { wch: 12 },
+    { wch: 10 }, { wch: 8 }, { wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 14 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsGrades, "Rekap Nilai Siswa");
+
+  const wsRemedial = XLSX.utils.json_to_sheet(
+    remedialRows.length > 0 ? remedialRows : [{ Info: "Seluruh siswa tuntas dan komponen lengkap" }]
   );
-  XLSX.utils.book_append_sheet(
-    wb,
-    XLSX.utils.json_to_sheet(
-      attendanceRows.length > 0 ? attendanceRows : [{ Info: "Belum ada data pertemuan presensi" }]
-    ),
-    "Rekap Presensi"
+  wsRemedial["!cols"] = [
+    { wch: 16 }, { wch: 22 }, { wch: 16 }, { wch: 30 }, { wch: 12 },
+    { wch: 8 }, { wch: 32 }, { wch: 36 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsRemedial, "Daftar Remedial");
+
+  const wsAttendance = XLSX.utils.json_to_sheet(
+    attendanceRows.length > 0 ? attendanceRows : [{ Info: "Belum ada data pertemuan presensi" }]
   );
+  wsAttendance["!cols"] = [
+    { wch: 16 }, { wch: 22 }, { wch: 16 }, { wch: 30 }, { wch: 16 },
+    { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 14 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsAttendance, "Rekap Presensi");
 
   const dateSuffix = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `${fileNamePrefix}_${dateSuffix}.xlsx`);

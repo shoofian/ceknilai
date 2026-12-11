@@ -37,7 +37,12 @@ import {
   normalizeStudentName,
   parseBulkStudentNamesText,
 } from '@/lib/studentIdentity';
-import { computePendingAdvancedRecalc } from '@/lib/normalisasi';
+import {
+  computePendingAdvancedRecalc,
+  isValidNormConfig,
+  normalizeExcludedNisns,
+} from '@/lib/normalisasi';
+import { roundScore, formatScore, formatSignedScore } from '@/lib/gradeFormat';
 import { generateClassStudentNarrative } from '@/lib/catatanGenerator';
 import { usePrivacyMask } from '@/components/PrivacyMaskContext';
 import { useSemesterPhase } from '@/components/SemesterPhaseSelector';
@@ -296,6 +301,11 @@ function DetailKelasContent({ params: paramsPromise }) {
   const kelasSiswaForRecalc = kelas?.siswa;
   const kelasKolomForRecalc = kelas?.kolomNilai;
   const kelasSkemaForRecalc = kelas?.skemaPenilaian;
+
+  const normExcludedSet = useMemo(() => {
+    if (!isValidNormConfig(kelasSkemaForRecalc?.normConfig)) return new Set();
+    return new Set(normalizeExcludedNisns(kelasSkemaForRecalc.normConfig.excludedNisns));
+  }, [kelasSkemaForRecalc]);
 
   const pendingAdvancedRecalc = useMemo(() => {
     if (!kelasSiswaForRecalc || !kelasKolomForRecalc) {
@@ -1652,24 +1662,25 @@ function DetailKelasContent({ params: paramsPromise }) {
       
       const maxCap = Number(skema.maxCap) || 100;
       total = Math.min(maxCap, Math.max(0, total));
+      const displayFinal = roundScore(total);
 
       let predikat = "-";
       if (complete) {
-        if (total >= skema.A) predikat = skema.statusA || "A";
-        else if (total >= skema.B) predikat = skema.statusB || "B";
-        else if (total >= skema.C) predikat = skema.statusC || "C";
+        if (displayFinal >= skema.A) predikat = skema.statusA || "A";
+        else if (displayFinal >= skema.B) predikat = skema.statusB || "B";
+        else if (displayFinal >= skema.C) predikat = skema.statusC || "C";
         else predikat = skema.statusD || "D";
       }
 
-      return { ...student, finalScore: parseFloat(total.toFixed(2)), complete, predikat, lulus: complete && (kkmVal !== null ? total >= kkmVal : false), attSummary };
+      return { ...student, finalScore: displayFinal, rawFinalScore: total, complete, predikat, lulus: complete && (kkmVal !== null ? displayFinal >= kkmVal : false), attSummary };
     });
 
-    // Ranking: sort complete students descending by finalScore; incomplete students placed at end with null rank
+    // Ranking: sort complete students descending by rawFinalScore; incomplete students placed at end with null rank
     let nextRank = 1;
     const ranked = [...studentScores]
       .sort((a, b) => {
         if (a.complete !== b.complete) return a.complete ? -1 : 1;
-        return b.finalScore - a.finalScore;
+        return b.rawFinalScore - a.rawFinalScore;
       })
       .map((s) => ({
         ...s,
@@ -1678,10 +1689,10 @@ function DetailKelasContent({ params: paramsPromise }) {
 
     const completeStudents = studentScores.filter(s => s.complete);
     const classAvg = completeStudents.length > 0
-      ? parseFloat((completeStudents.reduce((sum, s) => sum + s.finalScore, 0) / completeStudents.length).toFixed(2))
+      ? roundScore(completeStudents.reduce((sum, s) => sum + s.rawFinalScore, 0) / completeStudents.length)
       : null;
-    const highest = completeStudents.length > 0 ? completeStudents.reduce((max, s) => s.finalScore > max.finalScore ? s : max, completeStudents[0]) : null;
-    const lowest = completeStudents.length > 0 ? completeStudents.reduce((min, s) => s.finalScore < min.finalScore ? s : min, completeStudents[0]) : null;
+    const highest = completeStudents.length > 0 ? completeStudents.reduce((max, s) => s.rawFinalScore > max.rawFinalScore ? s : max, completeStudents[0]) : null;
+    const lowest = completeStudents.length > 0 ? completeStudents.reduce((min, s) => s.rawFinalScore < min.rawFinalScore ? s : min, completeStudents[0]) : null;
     const passCount = completeStudents.filter(s => s.lulus).length;
     const passRate = completeStudents.length > 0 ? Math.round((passCount / completeStudents.length) * 100) : 0;
 
@@ -1694,21 +1705,21 @@ function DetailKelasContent({ params: paramsPromise }) {
       else gradeDist.D++;
     });
 
-    // Per-aspect averages (using studentScores so finalScore tie-breaker works accurately)
+    // Per-aspect averages (using studentScores so rawFinalScore tie-breaker works accurately)
     const aspectAvg = kelas.kolomNilai.map(col => {
       const scores = studentScores
         .map(s => {
           const { score, isFilled } = getColScore(s, col, null);
-          return { nama: s.nama, finalScore: s.finalScore, val: isFilled ? score : null };
+          return { nama: s.nama, rawFinalScore: s.rawFinalScore, val: isFilled ? score : null };
         })
         .filter(s => s.val !== undefined && s.val !== null && s.val !== "");
         
       const avg = scores.length > 0
-        ? parseFloat((scores.reduce((a, b) => a + Number(b.val), 0) / scores.length).toFixed(2))
+        ? roundScore(scores.reduce((a, b) => a + Number(b.val), 0) / scores.length)
         : null;
         
       const topStudent = scores.length > 0 
-        ? scores.reduce((max, s) => Number(s.val) > Number(max.val) ? s : (Number(s.val) === Number(max.val) && s.finalScore > max.finalScore ? s : max), scores[0]) 
+        ? scores.reduce((max, s) => Number(s.val) > Number(max.val) ? s : (Number(s.val) === Number(max.val) && s.rawFinalScore > max.rawFinalScore ? s : max), scores[0]) 
         : null;
 
       return { ...col, avg, filled: scores.length, topStudent: topStudent?.nama || "-" };
@@ -4745,17 +4756,23 @@ function DetailKelasContent({ params: paramsPromise }) {
       headers.push("Keterangan Remedial/Pengayaan");
     }
     
-    // Susun baris berdasarkan siswa yang sudah ada
+    // Susun baris berdasarkan siswa yang sudah ada (urut abjad A–Z sesuai Buku Nilai)
     const rows = [headers];
     if (kelas.siswa.length > 0) {
-      kelas.siswa.forEach(siswa => {
+      const exportSiswaList = [...kelas.siswa].sort((a, b) => {
+        const nameCmp = String(a.nama || "").localeCompare(String(b.nama || ""), "id", { numeric: true, sensitivity: "base" });
+        if (nameCmp !== 0) return nameCmp;
+        return String(a.nisn || "").localeCompare(String(b.nisn || ""), "id", { numeric: true });
+      });
+      exportSiswaList.forEach(siswa => {
         const row = [siswa.nisn, siswa.nama, siswa.tanggalLahir];
         let totalNilaiTerisi = 0;
         kelas.kolomNilai.forEach(col => {
           if (col.isGroup && col.subKolom?.length > 0) {
             col.subKolom.forEach(sub => {
               const val = siswa.nilai[sub.id];
-              row.push(val !== null && val !== undefined ? val : "");
+              const isNum = val !== null && val !== undefined && val !== "" && !isNaN(Number(val));
+              row.push(isNum ? roundScore(val) : (val !== null && val !== undefined ? val : ""));
             });
           } else {
             let val;
@@ -4765,7 +4782,8 @@ function DetailKelasContent({ params: paramsPromise }) {
             } else {
               val = siswa.nilai[col.id];
             }
-            row.push(val !== null && val !== undefined && val !== "" ? val : "");
+            const isNum = val !== null && val !== undefined && val !== "" && !isNaN(Number(val));
+            row.push(isNum ? roundScore(val) : (val !== null && val !== undefined && val !== "" ? val : ""));
           }
           
           const { score, isFilled } = getColScore(siswa, col, null);
@@ -4780,23 +4798,24 @@ function DetailKelasContent({ params: paramsPromise }) {
           row.push(totalStars);
           if (addBonusToFinal) {
             totalPoinBonus = getStudentBonusFinalPoints(siswa.nilai, kelas.skemaPenilaian);
-            row.push(Number(totalPoinBonus.toFixed(2)));
+            row.push(roundScore(totalPoinBonus) ?? 0);
           }
         }
 
         const rawFinalScore = totalNilaiTerisi + (Number(siswa.nilai?._katrol) || 0) + (Number(siswa.nilai?._norm) || 0) + totalPoinBonus;
         const finalScore = Math.min(maxCap, Math.max(0, rawFinalScore));
+        const displayFinalScore = roundScore(finalScore);
         
-        row.push(Number(finalScore.toFixed(2)));
+        row.push(displayFinalScore);
         
         // Calculate predikat
         const A = gradeA || 85;
         const B = gradeB || 75;
         const C = gradeC || 65;
         let predikat = statusD || 'D';
-        if (finalScore >= A) predikat = statusA || 'A';
-        else if (finalScore >= B) predikat = statusB || 'B';
-        else if (finalScore >= C) predikat = statusC || 'C';
+        if (displayFinalScore >= A) predikat = statusA || 'A';
+        else if (displayFinalScore >= B) predikat = statusB || 'B';
+        else if (displayFinalScore >= C) predikat = statusC || 'C';
         
         row.push(predikat);
 
@@ -4806,7 +4825,7 @@ function DetailKelasContent({ params: paramsPromise }) {
               const { activeRemedial } = getCellOriginalGrade(siswa, col.id);
               if (!activeRemedial) return null;
               const tag = activeRemedial.status === "PENGAYAAN" ? "P" : "R";
-              return `${col.fullName}: ${tag} (${activeRemedial.nilaiAwal}→${activeRemedial.nilaiAkhir})`;
+              return `${col.fullName}: ${tag} (${formatScore(activeRemedial.nilaiAwal)}→${formatScore(activeRemedial.nilaiAkhir)})`;
             })
             .filter(Boolean)
             .join("; ");
@@ -7413,13 +7432,13 @@ function DetailKelasContent({ params: paramsPromise }) {
                         >
                           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }} className="final-score-cell">
                             <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", lineHeight: 1.15 }}>
-                              {finalScore.toFixed(2)}
+                              {formatScore(finalScore)}
                               {!student.nilai?._katrol && !kelas.archived && !isLocked && (
                                 <span style={{ fontSize: "0.66rem", opacity: 0.6 }} title="Klik untuk atur katrol nilai akhir">🎛️</span>
                               )}
                             </span>
 
-                            {(student.nilai?._norm || student.nilai?._katrol || (!isSelesai && kelas.kolomNilai.length > 0)) && (
+                            {(student.nilai?._norm || normExcludedSet.has(String(student.nisn)) || student.nilai?._katrol || (!isSelesai && kelas.kolomNilai.length > 0)) && (
                               <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: "3px" }}>
                                 {student.nilai?._norm ? (
                                   <span style={{ 
@@ -7432,7 +7451,20 @@ function DetailKelasContent({ params: paramsPromise }) {
                                     fontWeight: "700",
                                     whiteSpace: "nowrap"
                                   }} title="Penyesuaian Normalisasi Kelas Aktif">
-                                    📐{Number(student.nilai._norm) > 0 ? `+${student.nilai._norm}` : student.nilai._norm}
+                                    📐{formatSignedScore(student.nilai._norm)}
+                                  </span>
+                                ) : normExcludedSet.has(String(student.nisn)) ? (
+                                  <span style={{ 
+                                    fontSize: "0.58rem", 
+                                    backgroundColor: "rgba(148, 163, 184, 0.14)", 
+                                    color: "var(--text-muted)", 
+                                    border: "1px solid rgba(148, 163, 184, 0.28)", 
+                                    padding: "0 4px", 
+                                    borderRadius: "4px",
+                                    fontWeight: "700",
+                                    whiteSpace: "nowrap"
+                                  }} title="Siswa ini dikecualikan dari normalisasi kelas">
+                                    📐 Kecuali
                                   </span>
                                 ) : null}
                                 {student.nilai?._katrol ? (
@@ -7446,7 +7478,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                     fontWeight: "700",
                                     whiteSpace: "nowrap"
                                   }} title="Nilai Katrol Rahasia Aktif">
-                                    🔒{Number(student.nilai._katrol) > 0 ? `+${student.nilai._katrol}` : student.nilai._katrol}
+                                    🔒{formatSignedScore(student.nilai._katrol)}
                                   </span>
                                 ) : null}
                                 {!isSelesai && kelas.kolomNilai.length > 0 && (

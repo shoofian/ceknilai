@@ -9,6 +9,7 @@ import html2canvas from "html2canvas";
 import PushNotificationManager from "@/components/PushNotificationManager";
 import PinDigitInput from "@/components/PinDigitInput";
 import { getBonusStarWeight } from "@/lib/bonusStars";
+import { roundScore, formatScore } from "@/lib/gradeFormat";
 
 function StudentPortalContent() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
@@ -1384,7 +1385,7 @@ function StudentPortalContent() {
                               <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase" }}>Nilai Akhir</span>
                               {res.isNilaiAkhirGenerated ? (
                                 <p style={{ fontSize: "1.5rem", fontWeight: "800", color: hideStudentPrivacy ? "var(--text-muted)" : "var(--primary)", margin: 0 }}>
-                                  {hideStudentPrivacy ? "••" : res.nilaiAkhir.toFixed(2)}
+                                  {hideStudentPrivacy ? "••" : formatScore(res.nilaiAkhir)}
                                 </p>
                               ) : (
                                 <p style={{ fontSize: "1rem", fontWeight: "700", color: "var(--text-muted)", margin: 0 }}>🔒 Menunggu</p>
@@ -1674,7 +1675,7 @@ function StudentPortalContent() {
                                 <>
                                   <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
                                     <span style={{ fontSize: "2rem", fontWeight: "800", color: hideStudentPrivacy ? "var(--text-muted)" : "var(--text-primary)", lineHeight: 1 }}>
-                                      {hideStudentPrivacy ? "••" : res.nilaiAkhir}
+                                      {hideStudentPrivacy ? "••" : formatScore(res.nilaiAkhir)}
                                     </span>
                                     <span style={{
                                       fontSize: "0.72rem",
@@ -1821,7 +1822,7 @@ function StudentPortalContent() {
                             {res.skema?.enableBonusStars && (() => {
                               const starWeight = getBonusStarWeight(res.skema);
                               const addToFinal = res.skema?.bonusStarsAddToFinal !== false;
-                              const bonusPoints = res.bonusPoints !== undefined ? res.bonusPoints : Number(((res.bonusStars || 0) * starWeight).toFixed(2));
+                              const bonusPoints = roundScore(res.bonusPoints !== undefined ? res.bonusPoints : (res.bonusStars || 0) * starWeight) ?? 0;
                               return (
                                 <div style={{
                                   backgroundColor: "var(--bg-secondary)",
@@ -2080,6 +2081,8 @@ function StudentPortalContent() {
                                       </button>
                                     ) : val === null || val === "" || val === "-" ? (
                                       "Belum Diisi"
+                                    ) : typeof val === "number" ? (
+                                      formatScore(val)
                                     ) : (
                                       val
                                     )}
@@ -2099,9 +2102,9 @@ function StudentPortalContent() {
                                         padding: "1px 6px",
                                         borderRadius: "4px",
                                       }}
-                                      title={`${remObj.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Nilai murni ${remObj.nilaiAwal}, tes ${remObj.nilaiTes} → akhir ${remObj.nilaiAkhir}`}
+                                      title={`${remObj.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"}: Nilai murni ${formatScore(remObj.nilaiAwal)}, tes ${formatScore(remObj.nilaiTes)} → akhir ${formatScore(remObj.nilaiAkhir)}`}
                                     >
-                                      {remObj.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"} ({remObj.nilaiAwal}→{remObj.nilaiAkhir})
+                                      {remObj.status === "PENGAYAAN" ? "Pengayaan" : "Remedial"} ({formatScore(remObj.nilaiAwal)}→{formatScore(remObj.nilaiAkhir)})
                                     </span>
                                   )}
                                 </div>
@@ -2593,7 +2596,7 @@ function StudentPortalContent() {
                                         </td>
                                         <td style={{ textAlign: "center" }}>{res.kkm}</td>
                                         <td style={{ textAlign: "center", fontWeight: "bold" }}>
-                                          {col.nilaiAsli === null || col.nilaiAsli === "" || col.nilaiAsli === "-" ? "—" : col.nilaiAsli}
+                                          {col.nilaiAsli === null || col.nilaiAsli === "" || col.nilaiAsli === "-" ? "—" : typeof col.nilaiAsli === "number" ? formatScore(col.nilaiAsli) : col.nilaiAsli}
                                         </td>
                                         <td style={{ textAlign: "center", fontWeight: "bold", color: col.isMayoritasSudah ? "#d97706" : isTuntas ? "#15803d" : "#b91c1c" }}>
                                           {ketText}
@@ -2625,7 +2628,7 @@ function StudentPortalContent() {
                                             </td>
                                             <td style={{ textAlign: "center" }}>{res.kkm}</td>
                                             <td style={{ textAlign: "center" }}>
-                                              {sub.nilaiAsli === null || sub.nilaiAsli === "" || sub.nilaiAsli === "-" ? "—" : sub.nilaiAsli}
+                                              {sub.nilaiAsli === null || sub.nilaiAsli === "" || sub.nilaiAsli === "-" ? "—" : typeof sub.nilaiAsli === "number" ? formatScore(sub.nilaiAsli) : sub.nilaiAsli}
                                             </td>
                                             <td style={{ textAlign: "center", fontSize: "0.85em", color: sub.isMayoritasSudah ? "#d97706" : subTuntas ? "#15803d" : "#b91c1c" }}>
                                               {subKet}
@@ -2648,7 +2651,7 @@ function StudentPortalContent() {
                                 </div>
                                 <div className="khs-summary-item">
                                   <span>Nilai Akhir Rapor</span>
-                                  <strong>{res.isNilaiAkhirGenerated ? res.nilaiAkhir : "Sedang Diproses"}</strong>
+                                  <strong>{res.isNilaiAkhirGenerated ? formatScore(res.nilaiAkhir) : "Sedang Diproses"}</strong>
                                 </div>
                               </div>
                               <div className="khs-summary-column">
@@ -2805,7 +2808,7 @@ function StudentPortalContent() {
                           <div>
                             <p style={{ color: res.nilaiAkhir >= res.kkm ? "#34d399" : "#fb7185", fontSize: "1.1rem", margin: "0 0 10px 0", fontWeight: "800", letterSpacing: "1px", textTransform: "uppercase" }}>3. Hasil Akhir</p>
                             <h1 style={{ fontSize: "5rem", fontWeight: "900", margin: 0, lineHeight: 1, color: res.nilaiAkhir >= res.kkm ? "#10b981" : "#f43f5e" }}>
-                              {res.isNilaiAkhirGenerated ? res.nilaiAkhir : "🔒"}
+                              {res.isNilaiAkhirGenerated ? formatScore(res.nilaiAkhir) : "🔒"}
                             </h1>
                             <p style={{ fontSize: "1.2rem", fontWeight: "700", color: "#e2e8f0", margin: "10px 0 0 0" }}>Standar KKM: {res.kkm}</p>
                           </div>
@@ -2874,7 +2877,7 @@ function StudentPortalContent() {
                                             ? "#10b981" 
                                             : "#f43f5e" 
                                       }}>
-                                        {col.nilaiAsli === null ? "-" : col.nilaiAsli}
+                                        {col.nilaiAsli === null ? "-" : typeof col.nilaiAsli === "number" ? formatScore(col.nilaiAsli) : col.nilaiAsli}
                                       </div>
                                     </div>
                                   ))}
@@ -2919,7 +2922,7 @@ function StudentPortalContent() {
                                     {chartItems.map((col, i) => {
                                       const [x, y] = toXY(i, col.nilaiAsli);
                                       const offsetY = y < CY ? -14 : 20;
-                                      return <text key={i} x={x} y={y + offsetY} fill="#38bdf8" fontSize="16" fontWeight="800" textAnchor="middle">{col.nilaiAsli}</text>;
+                                      return <text key={i} x={x} y={y + offsetY} fill="#38bdf8" fontSize="16" fontWeight="800" textAnchor="middle">{typeof col.nilaiAsli === "number" ? formatScore(col.nilaiAsli) : col.nilaiAsli}</text>;
                                     })}
                                     {chartItems.map((col, i) => {
                                       const angle = (Math.PI * 2 * i) / N - Math.PI / 2;
@@ -2991,7 +2994,7 @@ function StudentPortalContent() {
                                             ? "#10b981" 
                                             : "#f43f5e" 
                                       }}>
-                                        {col.nilaiAsli === null ? "-" : col.nilaiAsli}
+                                        {col.nilaiAsli === null ? "-" : typeof col.nilaiAsli === "number" ? formatScore(col.nilaiAsli) : col.nilaiAsli}
                                       </span>
                                     </div>
                                   ))}
@@ -3185,7 +3188,7 @@ function StudentPortalContent() {
           });
 
           if (simTotalBobot <= 0) return null;
-          return Number(((simTotalNilai / simTotalBobot) * 100).toFixed(2));
+          return roundScore((simTotalNilai / simTotalBobot) * 100);
         };
 
         let goalPlan = null;
@@ -3242,11 +3245,11 @@ function StudentPortalContent() {
               if (col.isGroup && col.subDetail?.length > 0) {
                 col.subDetail.forEach((sub) => {
                   if (typeof sub.nilaiAsli === "number" && sub.nilaiAsli < activeRes.kkm) {
-                    belowKkmItems.push(`${col.namaKolom} › ${sub.nama} (${sub.nilaiAsli})`);
+                    belowKkmItems.push(`${col.namaKolom} › ${sub.nama} (${formatScore(sub.nilaiAsli)})`);
                   }
                 });
               } else if (typeof col.nilaiAsli === "number" && col.nilaiAsli < activeRes.kkm) {
-                belowKkmItems.push(`${col.namaKolom} (${col.nilaiAsli})`);
+                belowKkmItems.push(`${col.namaKolom} (${formatScore(col.nilaiAsli)})`);
               }
             });
 
@@ -3431,7 +3434,7 @@ function StudentPortalContent() {
                               <>
                                 <div style={{ background: "var(--primary-glow)", padding: "12px", borderRadius: "var(--radius-sm)", textAlign: "center", border: "1px solid rgba(59, 130, 246, 0.2)", flexShrink: 0 }}>
                                   <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700" }}>PROYEKSI NILAI AKHIR AKTUAL</span>
-                                  <h3 style={{ fontSize: "2.2rem", fontWeight: "800", color: "var(--primary)", margin: "4px 0", lineHeight: 1 }}>{displayNilaiAkhir ?? "-"}</h3>
+                                  <h3 style={{ fontSize: "2.2rem", fontWeight: "800", color: "var(--primary)", margin: "4px 0", lineHeight: 1 }}>{displayNilaiAkhir !== null && displayNilaiAkhir !== undefined ? formatScore(displayNilaiAkhir) : "-"}</h3>
                                   <span className="badge badge-primary" style={{ fontSize: "0.7rem" }}>PREDIKAT: {displayPredikat ?? "-"}</span>
                                 </div>
 

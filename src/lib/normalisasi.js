@@ -10,6 +10,20 @@ export const NORM_METHOD_LABELS = {
 
 const VALID_NORM_METHODS = new Set(["linear", "minmax", "scalemax", "rescale"]);
 
+export function normalizeExcludedNisns(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const result = [];
+  list.forEach((item) => {
+    const val = item === null || item === undefined ? "" : String(item).trim();
+    if (val && !seen.has(val)) {
+      seen.add(val);
+      result.push(val);
+    }
+  });
+  return result;
+}
+
 export function isValidNormConfig(config) {
   if (!config || !VALID_NORM_METHODS.has(config.method)) return false;
 
@@ -98,6 +112,11 @@ export function buildNormConfigPayload(config) {
     }
   }
 
+  const cleanExcluded = normalizeExcludedNisns(config.excludedNisns);
+  if (cleanExcluded.length > 0) {
+    payload.excludedNisns = cleanExcluded;
+  }
+
   return payload;
 }
 
@@ -107,6 +126,7 @@ export function buildNormSnapshotFromPreview(previewData) {
   }
   const appliedBaseByNisn = {};
   previewData.computedPreview.forEach((s) => {
+    if (s.isExcluded) return;
     const baseNum = Number(s.normBase);
     if (Number.isFinite(baseNum)) {
       appliedBaseByNisn[String(s.nisn)] = baseNum;
@@ -211,6 +231,8 @@ export function computeNormalizationPreview(kelas, config, getColScoreFn = null)
   const siswaList = kelas?.siswa || [];
   const kolomNilai = kelas?.kolomNilai || [];
   const skema = kelas?.skemaPenilaian || {};
+  const excludedNisns = normalizeExcludedNisns(config?.excludedNisns);
+  const excludedSet = new Set(excludedNisns);
 
   if (siswaList.length === 0) {
     return {
@@ -220,6 +242,9 @@ export function computeNormalizationPreview(kelas, config, getColScoreFn = null)
       maxBase: 0,
       hasAnyBonusStars: false,
       katrolStudentsCount: 0,
+      includedCount: 0,
+      excludedCount: 0,
+      excludedNisns,
       isParamReady: isValidNormConfig(config),
       avgCurrent: "0.00",
       avgPredictedFinal: "-",
@@ -234,12 +259,16 @@ export function computeNormalizationPreview(kelas, config, getColScoreFn = null)
 
   const previewList = siswaList.map((student) => {
     let totalMurni = 0;
+    let filledColCount = 0;
     kolomNilai.forEach((col) => {
-      const { score, isFilled } = getColScoreFn
+      const { score, isFilled, isAllFilled } = getColScoreFn
         ? getColScoreFn(student, col, null)
         : getColPureScore(student, col, skema);
       if (isFilled) {
         totalMurni += score * (col.bobot / 100);
+      }
+      if (isAllFilled) {
+        filledColCount++;
       }
     });
 
@@ -256,6 +285,8 @@ export function computeNormalizationPreview(kelas, config, getColScoreFn = null)
     const finalCurrent = parseFloat(
       Math.min(maxCap, Math.max(0, totalMurni + katrolLama + normLama + totalPoinBonus)).toFixed(2)
     );
+    const isExcluded = excludedSet.has(String(student.nisn));
+    const isComplete = kolomNilai.length === 0 || filledColCount >= kolomNilai.length;
 
     return {
       nisn: student.nisn,
@@ -267,14 +298,19 @@ export function computeNormalizationPreview(kelas, config, getColScoreFn = null)
       effectiveKatrolAfter,
       normLama,
       finalCurrent,
+      isExcluded,
+      isComplete,
     };
   });
 
-  const allBase = previewList.map((s) => s.normBase);
-  const minBase = Math.min(...allBase);
-  const maxBase = Math.max(...allBase);
+  const includedList = previewList.filter((s) => !s.isExcluded);
+  const allBase = includedList.map((s) => s.normBase);
+  const minBase = allBase.length > 0 ? Math.min(...allBase) : 0;
+  const maxBase = allBase.length > 0 ? Math.max(...allBase) : 0;
   const hasAnyBonusStars = previewList.some((s) => s.totalPoinBonus > 0);
   const katrolStudentsCount = previewList.filter((s) => s.katrolLama !== 0).length;
+  const includedCount = includedList.length;
+  const excludedCount = previewList.length - includedCount;
   const isParamReady = isValidNormConfig(config);
 
   const computedPreview = previewList.map((s) => {
@@ -285,6 +321,18 @@ export function computeNormalizationPreview(kelas, config, getColScoreFn = null)
         predictedFinal: null,
         newDelta: null,
         isClippedByCap: false,
+      };
+    }
+
+    if (s.isExcluded) {
+      const rawUnnormalizedFinal = s.totalMurni + s.totalPoinBonus + s.effectiveKatrolAfter;
+      const predictedFinal = parseFloat(Math.min(maxCap, Math.max(0, rawUnnormalizedFinal)).toFixed(2));
+      return {
+        ...s,
+        normalizedScore: s.normBase,
+        predictedFinal,
+        newDelta: 0,
+        isClippedByCap: rawUnnormalizedFinal > maxCap,
       };
     }
 
@@ -335,7 +383,7 @@ export function computeNormalizationPreview(kelas, config, getColScoreFn = null)
   const avgPredictedFinal = isParamReady
     ? (computedPreview.reduce((sum, s) => sum + (s.predictedFinal || 0), 0) / computedPreview.length).toFixed(2)
     : "-";
-  const clippedCount = isParamReady ? computedPreview.filter((s) => s.isClippedByCap).length : 0;
+  const clippedCount = isParamReady ? computedPreview.filter((s) => s.isClippedByCap && !s.isExcluded).length : 0;
 
   return {
     previewList,
@@ -344,6 +392,9 @@ export function computeNormalizationPreview(kelas, config, getColScoreFn = null)
     maxBase,
     hasAnyBonusStars,
     katrolStudentsCount,
+    includedCount,
+    excludedCount,
+    excludedNisns,
     isParamReady,
     avgCurrent,
     avgPredictedFinal,
@@ -396,13 +447,20 @@ export async function applyAdvancedRulesToTargetClass({
     nextSkema.maxCap = !isNaN(rawCap) && rawCap >= 50 && rawCap <= 100 ? rawCap : 100;
   }
 
-  const srcNormConfig = isValidNormConfig(sourceSkema.normConfig) ? sourceSkema.normConfig : null;
+  const rawSrcNormConfig = isValidNormConfig(sourceSkema.normConfig) ? sourceSkema.normConfig : null;
+  const srcNormConfig = rawSrcNormConfig
+    ? buildNormConfigPayload({
+        ...rawSrcNormConfig,
+        excludedNisns: [],
+        appliedMinBase: undefined,
+        appliedMaxBase: undefined,
+        appliedBaseByNisn: undefined,
+        updatedAt: new Date().toISOString(),
+      })
+    : null;
   if (rules.normalisasi) {
     if (srcNormConfig) {
-      nextSkema.normConfig = buildNormConfigPayload({
-        ...srcNormConfig,
-        updatedAt: new Date().toISOString(),
-      });
+      nextSkema.normConfig = srcNormConfig;
     } else {
       delete nextSkema.normConfig;
     }
@@ -575,9 +633,16 @@ export function computeNormRecalcForKelas(kelas, options = {}) {
   const hasBaselineSnapshot = Boolean(baselineMap && Object.keys(baselineMap).length > 0);
 
   // Identify students whose own base score changed (or who were added/edited)
+  // Excluded students do not participate in normalization and do not trigger norm recalc when their scores change.
   const changedBaseSet = new Set(explicitChangedNisns);
+  computedPreview.forEach((s) => {
+    if (s.isExcluded) {
+      changedBaseSet.delete(String(s.nisn));
+    }
+  });
   if (hasBaselineSnapshot) {
     computedPreview.forEach((s) => {
+      if (s.isExcluded) return;
       const key = String(s.nisn);
       if (!Object.prototype.hasOwnProperty.call(baselineMap, key)) {
         changedBaseSet.add(key);
@@ -602,7 +667,9 @@ export function computeNormRecalcForKelas(kelas, options = {}) {
     const prevNorm = s.normLama === 0 ? null : s.normLama;
     let nextNorm = prevNorm;
 
-    if (scope === "changed_only") {
+    if (s.isExcluded) {
+      nextNorm = null;
+    } else if (scope === "changed_only") {
       if (changedBaseSet.has(key)) {
         nextNorm = computeStudentNormalizedDelta(
           s.normBase,
@@ -655,12 +722,16 @@ export function computeNormRecalcForKelas(kelas, options = {}) {
       const mergedBaseMap = { ...(baselineMap || {}) };
       if (!hasBaselineSnapshot) {
         computedPreview.forEach((s) => {
-          mergedBaseMap[String(s.nisn)] = s.normBase;
+          if (!s.isExcluded) {
+            mergedBaseMap[String(s.nisn)] = s.normBase;
+          }
         });
       } else {
         computedPreview.forEach((s) => {
           const key = String(s.nisn);
-          if (changedBaseSet.has(key)) {
+          if (s.isExcluded) {
+            delete mergedBaseMap[key];
+          } else if (changedBaseSet.has(key)) {
             mergedBaseMap[key] = s.normBase;
           }
         });

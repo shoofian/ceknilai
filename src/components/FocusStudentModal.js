@@ -9,6 +9,7 @@ import {
 } from "@/lib/remedial";
 import { getBonusStarWeight } from "@/lib/bonusStars";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
+import { formatScore } from "@/lib/gradeFormat";
 
 export default function FocusStudentModal({
   focusStudent,
@@ -500,7 +501,7 @@ export default function FocusStudentModal({
                     )}
                   </div>
                   <div style={{ fontSize: "0.95rem", fontWeight: "800", color: currentFocusStudent.finalScore >= (analyticsData?.kkmVal || 75) ? "var(--success)" : "var(--danger)" }}>
-                    {currentFocusStudent.finalScore.toFixed(2)}
+                    {formatScore(currentFocusStudent.finalScore)}
                   </div>
                 </div>
 
@@ -579,7 +580,7 @@ export default function FocusStudentModal({
                               </div>
                               {groupCalc.isFilled && (
                                 <div style={{ fontSize: "0.85rem", fontWeight: "700", color: "var(--primary)" }}>
-                                  Subtotal: {groupCalc.score.toFixed(2)}
+                                  Subtotal: {formatScore(groupCalc.score)}
                                 </div>
                               )}
                             </div>
