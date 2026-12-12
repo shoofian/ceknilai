@@ -209,7 +209,7 @@ const containerStyle = {
   borderRadius: "12px",
   width: "100%",
   maxWidth: "850px",
-  maxHeight: "92vh",
+  maxHeight: "92dvh",
   display: "flex",
   flexDirection: "column",
   boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1)"
@@ -221,7 +221,7 @@ const docHeaderStyle = {
 
 const metaGridStyle = {
   display: "grid",
-  gridTemplateColumns: "1fr 1fr",
+  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
   gap: "8px 16px",
   padding: "12px 16px",
   backgroundColor: "#f8fafc",

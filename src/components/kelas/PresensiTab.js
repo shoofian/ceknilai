@@ -120,7 +120,20 @@ export default function PresensiTab({
         .presensi-table tbody .col-no {
           z-index: 6;
         }
-        @media (max-width: 768px) {
+        @media (min-width: 641px) and (max-width: 1024px) {
+          .presensi-table .col-select,
+          .presensi-table .col-no {
+            position: static !important;
+            left: auto !important;
+          }
+          .presensi-table .sticky-nama {
+            left: 0 !important;
+            width: 175px !important;
+            min-width: 175px !important;
+            max-width: 175px !important;
+          }
+        }
+        @media (max-width: 640px) {
           .presensi-header-wrap {
             padding: 0 14px !important;
           }

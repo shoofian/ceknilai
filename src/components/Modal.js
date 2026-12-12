@@ -57,6 +57,7 @@ export default function Modal({ isOpen, onClose, title, children }) {
           <h3 style={{ margin: 0, fontSize: 'clamp(1.02rem, 3.6vw, 1.25rem)', fontWeight: 800, minWidth: 0 }}>{title}</h3>
           <button
             onClick={onClose}
+            className="modal-close-btn"
             style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '8px', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-secondary)', fontSize: '1rem', flexShrink: 0 }}
             aria-label="Close modal"
           >

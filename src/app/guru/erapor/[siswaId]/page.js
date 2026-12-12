@@ -79,10 +79,10 @@ export default function RaporPreview({ params }) {
   }
 
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: "var(--bg-tertiary)", padding: "32px 0", fontFamily: "serif", color: "#000" }} className="print-bg-white print-p-0">
+    <div style={{ minHeight: "100vh", backgroundColor: "var(--bg-tertiary)", padding: "24px 12px", fontFamily: "serif", color: "#000" }} className="print-bg-white print-p-0">
       
       {/* Tombol Navigasi (Disembunyikan saat dicetak) */}
-      <div className="no-print" style={{ maxWidth: "210mm", margin: "0 auto 24px auto", display: "flex", justifyContent: "space-between", alignItems: "center", fontFamily: "var(--font-body)" }}>
+      <div className="no-print" style={{ maxWidth: "210mm", margin: "0 auto 20px auto", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", fontFamily: "var(--font-body)" }}>
         <Link href="/guru/erapor" className="btn btn-secondary" style={{ backgroundColor: "#fff" }}>
           <ArrowLeft size={18} /> Kembali
         </Link>
@@ -99,12 +99,42 @@ export default function RaporPreview({ params }) {
         .rapor-page {
           background-color: white;
           width: 210mm;
+          max-width: 100%;
           min-height: 297mm;
           margin: 0 auto 32px auto;
           box-shadow: 0 10px 25px rgba(0,0,0,0.1);
           position: relative;
           box-sizing: border-box;
           page-break-after: always;
+          overflow-x: auto;
+        }
+        @media screen and (max-width: 860px) {
+          .rapor-page {
+            width: 100% !important;
+            min-height: auto !important;
+            padding: 28px 20px !important;
+          }
+          .rapor-cover-page {
+            padding: 36px 20px !important;
+            gap: 28px !important;
+          }
+          .rapor-cover-page h1 {
+            font-size: 22px !important;
+            letter-spacing: 2px !important;
+          }
+          .rapor-cover-page h2 {
+            font-size: 18px !important;
+            margin-bottom: 32px !important;
+          }
+          .biodata-table td:first-child {
+            width: 38% !important;
+          }
+          .table-rapor {
+            font-size: 12.5px;
+          }
+          .table-rapor th, .table-rapor td {
+            padding: 6px 8px;
+          }
         }
         
         .table-rapor {
@@ -152,9 +182,9 @@ export default function RaporPreview({ params }) {
       `}} />
 
       {/* ==================== HALAMAN 1: COVER ==================== */}
-      <div className="rapor-page" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px" }}>
+      <div className="rapor-page rapor-cover-page" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", padding: "96px 64px 72px 64px", gap: "36px" }}>
         
-        <div style={{ textAlign: "center", position: "absolute", top: "120px", width: "100%", padding: "0 80px" }}>
+        <div style={{ textAlign: "center", width: "100%", maxWidth: "100%" }}>
           <h1 style={{ fontSize: "28px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "4px", marginBottom: "8px" }}>Laporan Hasil Belajar</h1>
           <h2 style={{ fontSize: "24px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "2px", marginBottom: "64px" }}>(RAPOR)</h2>
           
@@ -174,17 +204,17 @@ export default function RaporPreview({ params }) {
           </div>
 
           <h3 style={{ fontSize: "20px", fontWeight: "bold", marginBottom: "16px", textTransform: "uppercase" }}>Nama Peserta Didik:</h3>
-          <div style={{ border: "2px solid black", padding: "12px 32px", fontSize: "24px", fontWeight: "bold", textTransform: "uppercase", marginBottom: "32px", display: "inline-block", minWidth: "300px" }}>
+          <div style={{ border: "2px solid black", padding: "12px 32px", fontSize: "24px", fontWeight: "bold", textTransform: "uppercase", marginBottom: "32px", display: "inline-block", minWidth: "min(300px, 100%)", maxWidth: "100%" }}>
             {data.identitas.nama}
           </div>
 
           <h3 style={{ fontSize: "18px", fontWeight: "bold", marginBottom: "8px", textTransform: "uppercase" }}>NISN / NIPD:</h3>
-          <div style={{ fontSize: "20px", fontWeight: "bold", marginBottom: "64px" }}>
+          <div style={{ fontSize: "20px", fontWeight: "bold" }}>
             {data.identitas.nisn} / {data.identitas.nipd}
           </div>
         </div>
 
-        <div style={{ textAlign: "center", position: "absolute", bottom: "80px", width: "100%" }}>
+        <div style={{ textAlign: "center", width: "100%" }}>
           <h3 style={{ fontSize: "24px", fontWeight: "bold", textTransform: "uppercase", marginBottom: "8px" }}>{data.identitas.sekolah}</h3>
           <p style={{ fontSize: "18px" }}>{data.identitas.alamat_sekolah}</p>
         </div>

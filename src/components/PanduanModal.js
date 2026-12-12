@@ -9,19 +9,27 @@ export default function PanduanModal({ isOpen, onClose }) {
 
   return (
     <div style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1200, padding: "16px" }}>
-      <div className="glass-card animate-fade-in modal-content-scroll" style={{ width: "100%", maxWidth: "850px", height: "85vh", display: "flex", flexDirection: "column", gap: 0, overflow: "hidden", padding: 0 }}>
+      <div className="glass-card animate-fade-in modal-content-scroll" style={{ width: "100%", maxWidth: "850px", height: "85dvh", display: "flex", flexDirection: "column", gap: 0, overflow: "hidden", padding: 0 }}>
         {/* Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "20px 24px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-primary)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <span style={{ fontSize: "1.4rem" }}>📖</span>
             <h3 style={{ fontSize: "1.2rem", fontWeight: "800", color: "var(--primary)", margin: 0 }}>Panduan Fitur &amp; Dokumentasi</h3>
           </div>
-          <button onClick={onClose} style={{ background: "none", border: "none", fontSize: "1.3rem", cursor: "pointer", color: "var(--text-muted)", padding: "4px" }}>✕</button>
+          <button onClick={onClose} className="modal-close-btn" style={{ background: "none", border: "none", fontSize: "1.3rem", cursor: "pointer", color: "var(--text-muted)", padding: "4px" }}>✕</button>
         </div>
 
         {/* Inline CSS untuk layout responsif Modal Panduan */}
         <style>{`
-          @media (max-width: 768px) {
+          @media (min-width: 641px) and (max-width: 900px) {
+            .panduan-sidebar {
+              width: 175px !important;
+            }
+            .panduan-grid {
+              grid-template-columns: 1fr !important;
+            }
+          }
+          @media (max-width: 640px) {
             .panduan-layout {
               flex-direction: column !important;
             }

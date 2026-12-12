@@ -3,12 +3,12 @@
 import { createPortal } from "react-dom";
 
 const RADIAL_OPTIONS = [
-  { val: "H", label: "Hadir", keyHint: "H", bg: "#10b981", angle: -90 },
-  { val: "I", label: "Izin", keyHint: "I", bg: "#f59e0b", angle: -30 },
-  { val: "S", label: "Sakit", keyHint: "S", bg: "#3b82f6", angle: 30 },
-  { val: "", label: "Kosongkan", keyHint: "Del/X", bg: "#64748b", angle: 90, icon: "✕" },
-  { val: "A", label: "Alpha", keyHint: "A", bg: "#ef4444", angle: 150 },
-  { val: "D", label: "Dispensasi", keyHint: "D", bg: "#8b5cf6", angle: 210 },
+  { val: "H", label: "Hadir", shortLabel: "Hadir", keyHint: "H", bg: "#10b981", angle: -90 },
+  { val: "I", label: "Izin", shortLabel: "Izin", keyHint: "I", bg: "#f59e0b", angle: -30 },
+  { val: "S", label: "Sakit", shortLabel: "Sakit", keyHint: "S", bg: "#3b82f6", angle: 30 },
+  { val: "", label: "Kosongkan", shortLabel: "Hapus", keyHint: "Del/X", bg: "#64748b", angle: 90, icon: "✕" },
+  { val: "A", label: "Alpha", shortLabel: "Alpha", keyHint: "A", bg: "#ef4444", angle: 150 },
+  { val: "D", label: "Dispensasi", shortLabel: "Disp", keyHint: "D", bg: "#8b5cf6", angle: 210 },
 ];
 
 export default function PresensiRadialOverlay({
@@ -20,10 +20,10 @@ export default function PresensiRadialOverlay({
 }) {
   if (!presensiRadial || typeof document === "undefined") return null;
 
-  const padding = 85;
+  const padding = 104;
   const clampedX = Math.max(padding, Math.min(typeof window !== "undefined" ? window.innerWidth - padding : 400, presensiRadial.x));
   const clampedY = Math.max(padding, Math.min(typeof window !== "undefined" ? window.innerHeight - padding : 400, presensiRadial.y));
-  const R = 64;
+  const R = 76;
 
   return createPortal(
     <div
@@ -107,10 +107,10 @@ export default function PresensiRadialOverlay({
               title={`${opt.label} (Tekan ${opt.keyHint})`}
               style={{
                 position: "absolute",
-                left: x - 21,
-                top: y - 21,
-                width: 42,
-                height: 42,
+                left: x - 24,
+                top: y - 24,
+                width: 48,
+                height: 48,
                 borderRadius: "50%",
                 backgroundColor: opt.bg,
                 color: "#ffffff",
@@ -119,17 +119,20 @@ export default function PresensiRadialOverlay({
                   ? "0 0 0 2px " + opt.bg + ", 0 8px 16px rgba(0,0,0,0.35)"
                   : "0 4px 12px rgba(0,0,0,0.25)",
                 display: "flex",
+                flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
+                gap: "1px",
                 fontWeight: "800",
-                fontSize: opt.icon ? "1rem" : "1.05rem",
+                lineHeight: 1,
                 cursor: "pointer",
                 transform: isSelected ? "scale(1.12)" : "scale(1)",
                 transition: "all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1)",
                 animation: "radialPop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1)"
               }}
             >
-              {opt.icon || opt.val}
+              <span style={{ fontSize: opt.icon ? "0.88rem" : "0.95rem", lineHeight: 1 }}>{opt.icon || opt.val}</span>
+              <span style={{ fontSize: "0.48rem", fontWeight: "700", opacity: 0.92, lineHeight: 1, letterSpacing: "0.01em" }}>{opt.shortLabel}</span>
             </button>
           );
         })}
@@ -139,7 +142,7 @@ export default function PresensiRadialOverlay({
           style={{
             position: "absolute",
             left: 0,
-            top: clampedY + 105 > (typeof window !== "undefined" ? window.innerHeight : 600) ? -115 : 98,
+            top: clampedY + 125 > (typeof window !== "undefined" ? window.innerHeight : 600) ? -130 : 112,
             transform: "translateX(-50%)",
             backgroundColor: "rgba(15, 23, 42, 0.95)",
             border: "1px solid rgba(255, 255, 255, 0.15)",
@@ -167,8 +170,8 @@ export default function PresensiRadialOverlay({
               <span style={{ color: "#ffffff", fontWeight: "600", fontSize: "0.8rem" }}>
                 {presensiRadial.nama ? presensiRadial.nama.split(" ")[0] : "Siswa"}
               </span>
-              <span style={{ color: "rgba(255,255,255,0.45)", fontSize: "0.72rem" }}>
-                • Tekan H/I/S/A/D/X
+              <span style={{ color: "rgba(255,255,255,0.55)", fontSize: "0.72rem" }}>
+                • Ketuk status / H-I-S-A-D-X
               </span>
             </>
           )}

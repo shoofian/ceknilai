@@ -4530,7 +4530,8 @@ function StudentPortalContent() {
             display: none !important;
           }
           .portal-form-panel {
-            max-width: 100%;
+            max-width: 480px;
+            margin: 0 auto;
           }
         }
       `}</style>

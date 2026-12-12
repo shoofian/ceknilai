@@ -3483,12 +3483,17 @@ export default function KelolaKelas() {
       )}
 
       <style jsx global>{`
-        @media (max-width: 1024px) {
+        @media (min-width: 641px) and (max-width: 1024px) {
           .multi-select-floating-bar {
-            bottom: 76px !important;
+            bottom: 18px !important;
+            left: calc(50% + 36px) !important;
+            width: min(calc(100vw - 96px), 880px) !important;
           }
         }
         @media (max-width: 640px) {
+          .multi-select-floating-bar {
+            bottom: 76px !important;
+          }
           .multi-select-floating-actions {
             flex-wrap: nowrap !important;
             overflow-x: auto;

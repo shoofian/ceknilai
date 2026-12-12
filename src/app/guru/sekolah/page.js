@@ -146,7 +146,7 @@ export default function KonfigurasiSekolahPage() {
                 {globalSekolahResults.map(s => (
                   <div 
                     key={s.id}
-                    onMouseDown={() => { // Using onMouseDown instead of onClick to beat onBlur
+                    onPointerDown={() => {
                       setGlobalSearchSekolahTerm(s.nama);
                       setGlobalTargetSekolahId(s.id);
                       setGlobalShowSekolahDropdown(false);

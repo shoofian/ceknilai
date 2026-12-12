@@ -29,9 +29,11 @@ export default function PwaInstallPrompt() {
       return;
     }
 
-    // Deteksi iOS
+    // Deteksi iOS & iPadOS modern (Safari iPadOS mengirim UA Macintosh + maxTouchPoints > 1)
     const userAgent = window.navigator.userAgent.toLowerCase();
-    const isIosDevice = /iphone|ipad|ipod/.test(userAgent);
+    const isIpadOsDesktopUa =
+      window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1;
+    const isIosDevice = /iphone|ipad|ipod/.test(userAgent) || isIpadOsDesktopUa;
     setIsIos(isIosDevice);
 
     if (isIosDevice) {
@@ -80,7 +82,6 @@ export default function PwaInstallPrompt() {
       className="pwa-install-banner no-print animate-fade-in"
       style={{
         position: "fixed",
-        bottom: "80px",
         left: "16px",
         right: "16px",
         maxWidth: "420px",
@@ -97,6 +98,16 @@ export default function PwaInstallPrompt() {
         backdropFilter: "blur(12px)",
       }}
     >
+      <style jsx>{`
+        .pwa-install-banner {
+          bottom: 20px;
+        }
+        @media (max-width: 640px) {
+          .pwa-install-banner {
+            bottom: 80px;
+          }
+        }
+      `}</style>
       <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
         <img
           src="/icon-192x192.png"
@@ -108,11 +119,12 @@ export default function PwaInstallPrompt() {
             Install Aplikasi CekNilai
           </div>
           <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.3 }}>
-            Akses cepat tanpa browser & bekerja lebih nyaman di HP Anda.
+            Akses cepat tanpa browser & bekerja lebih nyaman di HP & Tablet Anda.
           </div>
         </div>
         <button
           onClick={handleDismiss}
+          className="modal-close-btn"
           style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "1.1rem", cursor: "pointer", padding: "4px", lineHeight: 1 }}
           title="Tutup"
         >

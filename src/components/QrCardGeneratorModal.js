@@ -390,7 +390,14 @@ export default function QrCardGeneratorModal({ isOpen, onClose, kelas }) {
 
   return (
     <div style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1100, padding: "16px" }}>
-      <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "650px", display: "flex", flexDirection: "column", gap: "16px", padding: "24px" }}>
+      <style jsx>{`
+        @media (max-width: 680px) {
+          .qr-generator-grid {
+            grid-template-columns: 1fr !important;
+          }
+        }
+      `}</style>
+      <div className="glass-card animate-fade-in" style={{ width: "100%", maxWidth: "650px", maxHeight: "90dvh", overflowY: "auto", display: "flex", flexDirection: "column", gap: "16px", padding: "24px" }}>
         
         {/* Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-color)", paddingBottom: "12px" }}>
@@ -398,7 +405,7 @@ export default function QrCardGeneratorModal({ isOpen, onClose, kelas }) {
             <span style={{ fontSize: "1.3rem" }}>📇</span>
             <h3 style={{ fontSize: "1.15rem", fontWeight: "800", color: "var(--primary)", margin: 0 }}>Cetak Kartu / QR Code Siswa</h3>
           </div>
-          <button onClick={onClose} disabled={isGenerating} style={{ background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)" }}>✕</button>
+          <button onClick={onClose} disabled={isGenerating} className="modal-close-btn" style={{ background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)" }}>✕</button>
         </div>
 
         {isGenerating ? (
@@ -420,7 +427,7 @@ export default function QrCardGeneratorModal({ isOpen, onClose, kelas }) {
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             
             {/* Split layout: Option selectors (left) + student list (right) */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+            <div className="qr-generator-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
               
               {/* Left Column: Export Options */}
               <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>

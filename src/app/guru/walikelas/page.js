@@ -729,7 +729,7 @@ export default function WaliKelasDashboard() {
         .wk-tab-scroll-hint {
           display: none;
         }
-        @media (max-width: 768px) {
+        @media (max-width: 1024px) {
           .wk-sticky-rank,
           .wk-sticky-nisn {
             position: static !important;
@@ -737,9 +737,9 @@ export default function WaliKelasDashboard() {
           }
           .wk-sticky-nama {
             left: 0 !important;
-            width: 155px !important;
-            min-width: 145px !important;
-            max-width: 165px !important;
+            width: 175px !important;
+            min-width: 165px !important;
+            max-width: 185px !important;
             box-shadow: 4px 0 8px rgba(0,0,0,0.08);
           }
           .wk-tab-scroll-hint {
@@ -750,6 +750,13 @@ export default function WaliKelasDashboard() {
             color: var(--text-muted);
             font-weight: 600;
             margin-top: -20px;
+          }
+        }
+        @media (max-width: 640px) {
+          .wk-sticky-nama {
+            width: 150px !important;
+            min-width: 140px !important;
+            max-width: 160px !important;
           }
         }
       `}} />
@@ -1845,16 +1852,18 @@ export default function WaliKelasDashboard() {
           0% { transform: rotate(0deg); }
           100% { transform: rotate(360deg); }
         }
-        .premium-table tr:hover td {
-          background-color: var(--bg-tertiary) !important;
-        }
-        .subject-card:hover {
-          transform: translateY(-4px);
-          border-color: var(--primary) !important;
-          box-shadow: 0 10px 20px rgba(124, 58, 237, 0.08) !important;
-        }
-        .subject-card:hover .view-detail-label {
-          text-decoration: underline;
+        @media (hover: hover) and (pointer: fine) {
+          .premium-table tr:hover td {
+            background-color: var(--bg-tertiary) !important;
+          }
+          .subject-card:hover {
+            transform: translateY(-4px);
+            border-color: var(--primary) !important;
+            box-shadow: 0 10px 20px rgba(124, 58, 237, 0.08) !important;
+          }
+          .subject-card:hover .view-detail-label {
+            text-decoration: underline;
+          }
         }
         .stats-grid {
           display: grid;

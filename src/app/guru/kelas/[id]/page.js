@@ -706,7 +706,7 @@ function DetailKelasContent({ params: paramsPromise }) {
 
   const [panelKontrolExpanded, setPanelKontrolExpanded] = useState(() => {
     if (typeof window !== "undefined") {
-      if (window.innerWidth < 768) return false; // Selalu paksa tertutup di mobile (< 768px)
+      if (window.innerWidth <= 768) return false; // Selalu paksa tertutup di mobile/tablet kecil (<= 768px)
       const saved = sessionStorage.getItem("panelKontrolExpanded");
       if (saved !== null) return saved === "true";
     }
@@ -714,7 +714,7 @@ function DetailKelasContent({ params: paramsPromise }) {
   });
 
   useEffect(() => {
-    if (typeof window !== "undefined" && window.innerWidth < 768) {
+    if (typeof window !== "undefined" && window.innerWidth <= 768) {
       setPanelKontrolExpanded(false);
     }
     return () => {
@@ -742,14 +742,14 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [focusStudentTab, setFocusStudentTab] = useState("nilai"); // "nilai" | "presensi"
   const [returnToColumn, setReturnToColumn] = useState(null);
 
-  // State & handler untuk deteksi mobile screen
+  // State & handler untuk deteksi mobile screen & compact input mode untuk tablet/mobile
   const [isMobile, setIsMobile] = useState(false);
   const compactInputTouchedRef = useRef(false);
   useEffect(() => {
     const handleResize = () => {
-      const mobile = window.innerWidth <= 768;
-      setIsMobile(mobile);
-      if (mobile && !compactInputTouchedRef.current) {
+      const w = window.innerWidth;
+      setIsMobile(w <= 640);
+      if (w <= 1024 && !compactInputTouchedRef.current) {
         setCompactInputMode(true);
       }
     };
@@ -6702,7 +6702,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                 borderRadius: 0, 
                 borderRight: "none", 
                 borderLeft: "none", 
-                maxHeight: isFocusCard ? "none" : "70vh", 
+                maxHeight: isFocusCard ? "none" : "70dvh", 
                 height: isFocusCard ? "100%" : undefined,
                 flex: isFocusCard ? "1 1 auto" : undefined,
                 minHeight: 0,
@@ -6983,6 +6983,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                             <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", flex: 1, minWidth: 0, display: "block" }}>{formatNameForMobile(student.nama, isNamaColumnExpanded)}</span>
                             <button
                               type="button"
+                              className="grade-student-card-btn"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleOpenFocusStudent(student, "nilai");
@@ -7301,27 +7302,36 @@ function DetailKelasContent({ params: paramsPromise }) {
                                     </span>
                                   )}
 
-                                  {/* Corner Marker for Grade Note */}
+                                  {/* Corner Marker for Grade Note & Touch Pill */}
                                   {student.nilai[`${sub.id}_catatan`] && (
-                                    <span
+                                    <button
+                                      type="button"
+                                      className="grade-note-corner-btn"
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         openGradeNoteModal(student, sub);
                                       }}
                                       title={`Catatan: ${student.nilai[`${sub.id}_catatan`]} (Klik untuk edit)`}
+                                      aria-label={`Edit catatan nilai ${maskName(student.nama)}`}
                                       style={{
-                                        position: "absolute",
                                         top: isRemedialTableMode ? "16px" : "2px",
-                                        right: "2px",
-                                        width: 0,
-                                        height: 0,
-                                        borderTop: "9px solid #f59e0b",
-                                        borderLeft: "9px solid transparent",
-                                        cursor: "pointer",
-                                        zIndex: 3,
-                                        filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.2))"
                                       }}
                                     />
+                                  )}
+                                  {!sub.isPresensi && !kelas.archived && !isLocked && !(isRemedialTableMode && isBlank) && (
+                                    <button
+                                      type="button"
+                                      className="grade-note-touch-pill"
+                                      onPointerDown={(e) => e.preventDefault()}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openGradeNoteModal(student, sub);
+                                      }}
+                                      title={student.nilai[`${sub.id}_catatan`] ? `Edit catatan: ${student.nilai[`${sub.id}_catatan`]}` : "Tambah catatan nilai"}
+                                      aria-label={`Catatan nilai ${maskName(student.nama)}`}
+                                    >
+                                      💬
+                                    </button>
                                   )}
 
                                   {/* Small status dots for auto-saving indicator */}
@@ -7348,10 +7358,11 @@ function DetailKelasContent({ params: paramsPromise }) {
                         {/* Optional Dedicated Cell for Star Bonus (Bonus Keaktifan) */}
                         {kelas.skemaPenilaian?.enableBonusStars && (
                           <td data-label="Keaktifan (+)" style={{ textAlign: "center", backgroundColor: "rgba(245, 158, 11, 0.03)", padding: "6px 8px" }}>
-                            <div style={{ display: "inline-flex", alignItems: "center", gap: "2px", justifyContent: "center" }}>
+                            <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", justifyContent: "center" }}>
                               {getStudentTotalStars(student) > 0 && (
                                 <button
                                   type="button"
+                                  className="grade-star-btn"
                                   disabled={kelas.archived || isLocked}
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -7376,6 +7387,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                               )}
                               <button
                                 type="button"
+                                className="grade-star-btn"
                                 disabled={kelas.archived || isLocked}
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -7512,7 +7524,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 const rect = e.currentTarget.getBoundingClientRect();
                                 setStudentActionModal({ student, x: rect.right, y: rect.bottom }); 
                               }} 
-                              className="btn btn-secondary" 
+                              className="btn btn-secondary student-row-action-btn" 
                               style={{ padding: "4px 8px", fontSize: "1.1rem", borderRadius: "6px", lineHeight: 1 }}
                               title="Aksi Siswa"
                             >
@@ -8501,7 +8513,41 @@ function DetailKelasContent({ params: paramsPromise }) {
           z-index: 6 !important;
         }
 
-        @media (max-width: 768px) {
+        @media (min-width: 641px) and (max-width: 1024px) {
+          .col-select,
+          .col-no,
+          .buku-nilai-focus-card .col-select,
+          .buku-nilai-focus-card th.col-select,
+          .buku-nilai-focus-card td.col-select,
+          .buku-nilai-focus-card th[data-col="no"],
+          .buku-nilai-focus-card td[data-col="no"] {
+            position: static !important;
+            left: auto !important;
+          }
+          .sticky-nama,
+          .buku-nilai-focus-card .sticky-nama,
+          .buku-nilai-focus-card th.sticky-nama {
+            left: 0 !important;
+            width: 175px !important;
+            min-width: 175px !important;
+            max-width: 175px !important;
+          }
+          .sticky-nama.expanded-active,
+          .buku-nilai-focus-card .sticky-nama.expanded-active {
+            width: 240px !important;
+            min-width: 240px !important;
+            max-width: 240px !important;
+          }
+          .grade-input-wrap {
+            width: 76px !important;
+          }
+          .col-aksi {
+            width: 72px !important;
+            min-width: 72px !important;
+          }
+        }
+
+        @media (max-width: 640px) {
           .col-select,
           .col-no,
           .buku-nilai-focus-card .col-select,
@@ -10935,8 +10981,8 @@ function DetailKelasContent({ params: paramsPromise }) {
             className="animate-fade-in glass-card"
             style={{ 
               position: "fixed", 
-              top: Math.min(studentActionModal.y + 8, typeof window !== 'undefined' ? window.innerHeight - 300 : studentActionModal.y + 8), 
-              left: typeof window !== 'undefined' ? Math.min(studentActionModal.x - 220, window.innerWidth - 240) : studentActionModal.x - 220, 
+              top: Math.max(12, Math.min(studentActionModal.y + 8, typeof window !== 'undefined' ? window.innerHeight - 320 : studentActionModal.y + 8)), 
+              left: typeof window !== 'undefined' ? Math.max(12, Math.min(studentActionModal.x - 220, window.innerWidth - 236)) : Math.max(12, studentActionModal.x - 220), 
               zIndex: 1050, 
               backgroundColor: "var(--bg-primary)", 
               borderRadius: "var(--radius-md)", 
@@ -11764,7 +11810,7 @@ function DetailKelasContent({ params: paramsPromise }) {
             })()}
             
             {!(focusColumnSettingsOpen && focusColumn.type === 'nilai' && !kelas.archived && !isLocked) && (
-            <div style={{ maxHeight: "55vh", overflowY: "auto" }}>
+            <div style={{ maxHeight: "58dvh", overflowY: "auto" }}>
               <table className="premium-table" style={{ width: "100%", margin: 0 }}>
                 <thead>
                   <tr>
@@ -11807,7 +11853,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                               style={{
                                 background: "transparent",
                                 border: "none",
-                                padding: "2px 4px",
+                                padding: "4px 6px",
                                 color: "var(--text-muted)",
                                 cursor: "pointer",
                                 display: "inline-flex",
@@ -11903,6 +11949,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                             </div>
                             <button
                               type="button"
+                              className="grade-note-inline-btn"
                               onClick={() => openGradeNoteModal(student, focusColumn)}
                               title={student.nilai[`${focusColumn.id}_catatan`] ? `Catatan: ${student.nilai[`${focusColumn.id}_catatan`]}` : "Beri Catatan Nilai"}
                               style={{
@@ -11959,7 +12006,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                               style={{
                                 background: "transparent",
                                 border: "none",
-                                padding: "2px 4px",
+                                padding: "4px 6px",
                                 color: "var(--text-muted)",
                                 cursor: "pointer",
                                 display: "inline-flex",
@@ -12095,7 +12142,7 @@ function DetailKelasContent({ params: paramsPromise }) {
       {/* Modal Jurnal Agenda */}
       {agendaModalOpen && (
         <div className="animate-fade-in" onClick={() => setAgendaModalOpen(false)} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1050, padding: "20px" }}>
-          <div className="glass-card animate-fade-in" onClick={e => e.stopPropagation()} style={{ backgroundColor: "var(--bg-primary)", maxWidth: "600px", width: "100%", padding: 0, maxHeight: "85vh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+          <div className="glass-card animate-fade-in" onClick={e => e.stopPropagation()} style={{ backgroundColor: "var(--bg-primary)", maxWidth: "600px", width: "100%", padding: 0, maxHeight: "85dvh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <div className="modal-header" style={{ padding: "16px 20px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-tertiary)", position: "sticky", top: 0, zIndex: 10 }}>
               <h3 style={{ margin: 0, fontSize: "1.2rem", display: "flex", alignItems: "center", gap: "8px" }}>
                 📖 Jurnal Agenda Pembelajaran
@@ -12157,18 +12204,18 @@ function DetailKelasContent({ params: paramsPromise }) {
 
       {/* RADIAL SPEED-DIAL PRESENSI OVERLAY (Portaled to document.body so it floats above all modals including Mode Fokus) */}
       {presensiRadial && typeof document !== "undefined" && createPortal((() => {
-        const padding = 85;
+        const padding = 104;
         const clampedX = Math.max(padding, Math.min(typeof window !== "undefined" ? window.innerWidth - padding : 400, presensiRadial.x));
         const clampedY = Math.max(padding, Math.min(typeof window !== "undefined" ? window.innerHeight - padding : 400, presensiRadial.y));
-        const R = 64;
+        const R = 76;
 
         const RADIAL_OPTIONS = [
-          { val: "H", label: "Hadir", keyHint: "H", bg: "#10b981", angle: -90 },
-          { val: "I", label: "Izin", keyHint: "I", bg: "#f59e0b", angle: -30 },
-          { val: "S", label: "Sakit", keyHint: "S", bg: "#3b82f6", angle: 30 },
-          { val: "", label: "Kosongkan", keyHint: "Del/X", bg: "#64748b", angle: 90, icon: "✕" },
-          { val: "A", label: "Alpha", keyHint: "A", bg: "#ef4444", angle: 150 },
-          { val: "D", label: "Dispensasi", keyHint: "D", bg: "#8b5cf6", angle: 210 },
+          { val: "H", label: "Hadir", shortLabel: "Hadir", keyHint: "H", bg: "#10b981", angle: -90 },
+          { val: "I", label: "Izin", shortLabel: "Izin", keyHint: "I", bg: "#f59e0b", angle: -30 },
+          { val: "S", label: "Sakit", shortLabel: "Sakit", keyHint: "S", bg: "#3b82f6", angle: 30 },
+          { val: "", label: "Kosongkan", shortLabel: "Hapus", keyHint: "Del/X", bg: "#64748b", angle: 90, icon: "✕" },
+          { val: "A", label: "Alpha", shortLabel: "Alpha", keyHint: "A", bg: "#ef4444", angle: 150 },
+          { val: "D", label: "Dispensasi", shortLabel: "Disp", keyHint: "D", bg: "#8b5cf6", angle: 210 },
         ];
 
         return (
@@ -12253,10 +12300,10 @@ function DetailKelasContent({ params: paramsPromise }) {
                     title={`${opt.label} (Tekan ${opt.keyHint})`}
                     style={{
                       position: "absolute",
-                      left: x - 21,
-                      top: y - 21,
-                      width: 42,
-                      height: 42,
+                      left: x - 24,
+                      top: y - 24,
+                      width: 48,
+                      height: 48,
                       borderRadius: "50%",
                       backgroundColor: opt.bg,
                       color: "#ffffff",
@@ -12265,17 +12312,20 @@ function DetailKelasContent({ params: paramsPromise }) {
                         ? "0 0 0 2px " + opt.bg + ", 0 8px 16px rgba(0,0,0,0.35)" 
                         : "0 4px 12px rgba(0,0,0,0.25)",
                       display: "flex",
+                      flexDirection: "column",
                       alignItems: "center",
                       justifyContent: "center",
+                      gap: "1px",
                       fontWeight: "800",
-                      fontSize: opt.icon ? "1rem" : "1.05rem",
+                      lineHeight: 1,
                       cursor: "pointer",
                       transform: isSelected ? "scale(1.12)" : "scale(1)",
                       transition: "all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1)",
                       animation: "radialPop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1)"
                     }}
                   >
-                    {opt.icon || opt.val}
+                    <span style={{ fontSize: opt.icon ? "0.88rem" : "0.95rem", lineHeight: 1 }}>{opt.icon || opt.val}</span>
+                    <span style={{ fontSize: "0.48rem", fontWeight: "700", opacity: 0.92, lineHeight: 1, letterSpacing: "0.01em" }}>{opt.shortLabel}</span>
                   </button>
                 );
               })}
@@ -12285,7 +12335,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                 style={{
                   position: "absolute",
                   left: 0,
-                  top: clampedY + 105 > (typeof window !== "undefined" ? window.innerHeight : 600) ? -115 : 98,
+                  top: clampedY + 125 > (typeof window !== "undefined" ? window.innerHeight : 600) ? -130 : 112,
                   transform: "translateX(-50%)",
                   backgroundColor: "rgba(15, 23, 42, 0.95)",
                   border: "1px solid rgba(255, 255, 255, 0.15)",
@@ -12320,8 +12370,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                     <span style={{ color: "#ffffff", fontWeight: "600", fontSize: "0.8rem" }}>
                       {presensiRadial.nama ? (isPrivacyMasked ? maskName(presensiRadial.nama) : presensiRadial.nama.split(" ")[0]) : "Siswa"}
                     </span>
-                    <span style={{ color: "rgba(255,255,255,0.45)", fontSize: "0.72rem" }}>
-                      • Tekan H/I/S/A/D/X
+                    <span style={{ color: "rgba(255,255,255,0.55)", fontSize: "0.72rem" }}>
+                      • Ketuk status / H-I-S-A-D-X
                     </span>
                   </>
                 )}

@@ -21,7 +21,7 @@ export default function CetakEksporModal({
             <span style={{ fontSize: "1.2rem" }}>🖨️</span>
             <h3 style={{ fontSize: "clamp(1rem, 3.6vw, 1.15rem)", fontWeight: "800", color: "var(--primary)", margin: 0 }}>Cetak & Ekspor</h3>
           </div>
-          <button onClick={onClose} aria-label="Tutup" style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "8px", width: "32px", height: "32px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1rem", cursor: "pointer", color: "var(--text-muted)" }}>✕</button>
+          <button onClick={onClose} className="modal-close-btn" aria-label="Tutup" style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "8px", width: "32px", height: "32px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1rem", cursor: "pointer", color: "var(--text-muted)" }}>✕</button>
         </div>
 
         {/* Tab Navigation */}
@@ -36,7 +36,7 @@ export default function CetakEksporModal({
               key={tab.id}
               onClick={() => onChangeTab(tab.id)}
               style={{
-                padding: "7px 4px", fontSize: "0.75rem", fontWeight: "700", borderRadius: "6px", border: "none", cursor: "pointer", transition: "all 0.15s",
+                padding: "7px 4px", minHeight: "38px", fontSize: "0.75rem", fontWeight: "700", borderRadius: "6px", border: "none", cursor: "pointer", transition: "all 0.15s",
                 whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
                 backgroundColor: activeTab === tab.id ? "var(--primary)" : "transparent",
                 color: activeTab === tab.id ? "#fff" : "var(--text-secondary)"

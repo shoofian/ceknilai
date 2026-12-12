@@ -555,7 +555,7 @@ export default function PoskoRemedialLintasKelas() {
           display: flex;
           flex-direction: column;
           gap: 6px;
-          max-height: calc(100vh - 270px);
+          max-height: calc(100dvh - 270px);
           min-height: 220px;
           overflow-y: auto;
           padding-right: 2px;
@@ -585,7 +585,7 @@ export default function PoskoRemedialLintasKelas() {
           display: flex;
           flex-direction: column;
           gap: 8px;
-          max-height: calc(100vh - 340px);
+          max-height: calc(100dvh - 340px);
           overflow-y: auto;
           padding-right: 2px;
         }
@@ -688,7 +688,14 @@ export default function PoskoRemedialLintasKelas() {
           display: none;
         }
 
-        @media (max-width: 900px) {
+        @media (min-width: 768px) and (max-width: 1024px) {
+          .posko-workspace {
+            grid-template-columns: minmax(230px, 285px) minmax(0, 1fr);
+            gap: 12px;
+          }
+        }
+
+        @media (max-width: 767px) {
           .posko-page {
             gap: 10px;
             padding-bottom: 76px;
@@ -696,7 +703,7 @@ export default function PoskoRemedialLintasKelas() {
 
           .posko-search-card {
             position: sticky;
-            top: 8px;
+            top: 68px;
             z-index: 30;
             padding: 8px 10px;
             backdrop-filter: blur(12px);
@@ -827,7 +834,7 @@ export default function PoskoRemedialLintasKelas() {
             onChange={(e) => {
               const nextVal = e.target.value;
               setSearchQuery(nextVal);
-              if (typeof window !== "undefined" && window.innerWidth <= 900 && selectedTarget) {
+              if (typeof window !== "undefined" && window.innerWidth <= 767 && selectedTarget) {
                 setSelectedTarget(null);
               }
             }}
@@ -843,7 +850,7 @@ export default function PoskoRemedialLintasKelas() {
               type="button"
               onClick={() => {
                 setSearchQuery("");
-                if (typeof window !== "undefined" && window.innerWidth <= 900) {
+                if (typeof window !== "undefined" && window.innerWidth <= 767) {
                   setSelectedTarget(null);
                 }
                 searchInputRef.current?.focus();

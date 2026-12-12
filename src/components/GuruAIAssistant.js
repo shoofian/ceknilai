@@ -214,7 +214,8 @@ export default function GuruAIAssistant() {
             top: "68px",
             right: "16px",
             width: "min(430px, calc(100vw - 32px))",
-            height: "min(580px, calc(100vh - 150px))",
+            height: "min(580px, calc(100dvh - 88px))",
+            maxHeight: "calc(100dvh - 88px)",
             zIndex: 1250,
             display: "flex",
             flexDirection: "column",
@@ -274,14 +275,15 @@ export default function GuruAIAssistant() {
               </button>
               <button
                 onClick={() => setIsOpen(false)}
+                className="modal-close-btn"
                 title="Tutup Asisten"
                 style={{
                   background: "rgba(255,255,255,0.18)",
                   border: "none",
                   color: "#fff",
                   borderRadius: "8px",
-                  width: "28px",
-                  height: "28px",
+                  width: "34px",
+                  height: "34px",
                   fontSize: "0.95rem",
                   cursor: "pointer"
                 }}

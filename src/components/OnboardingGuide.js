@@ -198,7 +198,7 @@ export default function OnboardingGuide() {
               border-radius: 50%;
               display: inline-block;
             }
-            @media (max-width: 768px) {
+            @media (max-width: 640px) {
               .onboarding-guide-btn {
                 bottom: 76px;
                 right: 16px;
@@ -254,7 +254,7 @@ export default function OnboardingGuide() {
           flexDirection: "column",
           gap: "24px",
           position: "relative",
-          maxHeight: "90vh",
+          maxHeight: "90dvh",
           overflowY: "auto",
         }}
         onClick={(e) => e.stopPropagation()}

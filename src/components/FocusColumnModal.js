@@ -170,7 +170,7 @@ export default function FocusColumnModal({
           </div>
         )}
 
-        <div style={{ maxHeight: "55vh", overflowY: "auto", margin: "0 -16px", padding: "0 16px" }}>
+        <div style={{ maxHeight: "58dvh", overflowY: "auto", margin: "0 -16px", padding: "0 16px" }}>
           <table className="premium-table" style={{ width: "100%", margin: 0 }}>
             <thead>
               <tr>
@@ -213,7 +213,7 @@ export default function FocusColumnModal({
                             style={{
                               background: "transparent",
                               border: "none",
-                              padding: "2px 4px",
+                              padding: "4px 6px",
                               color: "var(--text-muted)",
                               cursor: "pointer",
                               display: "inline-flex",
@@ -309,6 +309,7 @@ export default function FocusColumnModal({
                           </div>
                           <button
                             type="button"
+                            className="grade-note-inline-btn"
                             onClick={() => openGradeNoteModal(student, focusColumn)}
                             title={student.nilai[`${focusColumn.id}_catatan`] ? `Catatan: ${student.nilai[`${focusColumn.id}_catatan`]}` : "Beri Catatan Nilai"}
                             style={{
@@ -364,7 +365,7 @@ export default function FocusColumnModal({
                             style={{
                               background: "transparent",
                               border: "none",
-                              padding: "2px 4px",
+                              padding: "4px 6px",
                               color: "var(--text-muted)",
                               cursor: "pointer",
                               display: "inline-flex",

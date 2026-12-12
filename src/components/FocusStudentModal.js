@@ -85,7 +85,7 @@ export default function FocusStudentModal({
           max-width: 780px;
           width: 100%;
           padding: 0;
-          max-height: 92vh;
+          max-height: 92dvh;
           display: flex;
           flex-direction: column;
           overflow: hidden;
@@ -352,6 +352,7 @@ export default function FocusStudentModal({
 
             <button
               onClick={() => { setFocusStudent(null); setReturnToColumn(null); }}
+              className="modal-close-btn"
               aria-label="Tutup modal fokus siswa"
               style={{
                 background: "none",

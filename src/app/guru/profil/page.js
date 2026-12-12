@@ -880,10 +880,16 @@ export default function ProfilGuru() {
         }
 
         /* Responsive Breakpoints */
-        @media (max-width: 1024px) {
+        @media (max-width: 900px) {
           .profile-grid {
             grid-template-columns: 1fr;
             gap: 20px;
+          }
+        }
+
+        @media (max-width: 768px) {
+          .form-row-3 {
+            grid-template-columns: repeat(2, 1fr);
           }
         }
         

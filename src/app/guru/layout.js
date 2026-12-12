@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import GuruAIAssistant from "@/components/GuruAIAssistant";
@@ -24,11 +24,14 @@ function PrivacyMaskToggle({ variant = "header" }) {
           border: isPrivacyMasked ? "1px solid rgba(245, 158, 11, 0.5)" : "1px solid var(--border-color)",
           borderRadius: "999px",
           cursor: "pointer",
-          padding: "4px 9px",
+          padding: "6px 10px",
+          minWidth: "36px",
+          minHeight: "36px",
           fontSize: "0.95rem",
           color: isPrivacyMasked ? "#d97706" : "var(--text-secondary)",
           display: "flex",
           alignItems: "center",
+          justifyContent: "center",
           gap: "4px",
           lineHeight: 1,
           fontWeight: "700",
@@ -135,7 +138,9 @@ export default function GuruLayout({ children }) {
   const [guru, setGuru] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(false);
+  const [viewportTier, setViewportTier] = useState("desktop");
+  const viewportTierRef = useRef("desktop");
+  const hasUserSidebarPrefRef = useRef(false);
   const [isDark, setIsDark] = useState(false);
   const [isPopup, setIsPopup] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
@@ -145,40 +150,8 @@ export default function GuruLayout({ children }) {
   const router = useRouter();
   const pathname = usePathname();
 
-  // Deteksi ukuran layar desktop dan simpan status minimize sidebar
-  useEffect(() => {
-    const checkDesktop = () => {
-      setIsDesktop(window.innerWidth > 1024);
-    };
-    checkDesktop();
-    window.addEventListener("resize", checkDesktop);
-
-    try {
-      const savedCollapsed = localStorage.getItem("ceknilai_sidebar_collapsed");
-      if (savedCollapsed !== null) {
-        setSidebarCollapsed(savedCollapsed === "true");
-      }
-    } catch (e) {}
-
-    // Shortcut keyboard Ctrl+B / Cmd+B untuk minimize/expand sidebar di PC
-    const handleKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === "b" || e.key === "B")) {
-        const tag = e.target?.tagName?.toLowerCase();
-        if (tag !== "input" && tag !== "textarea" && !e.target?.isContentEditable) {
-          e.preventDefault();
-          toggleSidebarCollapsed();
-        }
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("resize", checkDesktop);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
-
   const toggleSidebarCollapsed = () => {
+    hasUserSidebarPrefRef.current = true;
     setSidebarCollapsed((prev) => {
       const next = !prev;
       try {
@@ -188,7 +161,69 @@ export default function GuruLayout({ children }) {
     });
   };
 
-  const isEffectiveCollapsed = sidebarCollapsed && isDesktop;
+  const handleToggleSidebar = () => {
+    if (viewportTierRef.current === "desktop") {
+      toggleSidebarCollapsed();
+    } else {
+      setSidebarOpen((prev) => !prev);
+    }
+  };
+
+  // Deteksi tier layar (phone <=640, tablet 641..1024, desktop >=1025) & simpan preferensi sidebar
+  useEffect(() => {
+    try {
+      const savedCollapsed = localStorage.getItem("ceknilai_sidebar_collapsed");
+      if (savedCollapsed !== null) {
+        hasUserSidebarPrefRef.current = true;
+        setSidebarCollapsed(savedCollapsed === "true");
+      }
+    } catch (e) {}
+
+    const updateViewportTier = () => {
+      const w = window.innerWidth;
+      const nextTier = w <= 640 ? "phone" : w <= 1024 ? "tablet" : "desktop";
+      viewportTierRef.current = nextTier;
+      setViewportTier(nextTier);
+
+      if (nextTier === "desktop") {
+        setSidebarOpen(false);
+        if (!hasUserSidebarPrefRef.current) {
+          // Default collapsed di iPad Landscape (1025..1279) agar kanvas tabel lapang
+          setSidebarCollapsed(w <= 1279);
+        }
+      }
+    };
+    updateViewportTier();
+    window.addEventListener("resize", updateViewportTier);
+
+    // Shortcut keyboard Ctrl+B / Cmd+B untuk minimize/expand sidebar atau buka/tutup drawer tablet
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === "b" || e.key === "B")) {
+        const tag = e.target?.tagName?.toLowerCase();
+        if (tag !== "input" && tag !== "textarea" && !e.target?.isContentEditable) {
+          e.preventDefault();
+          if (viewportTierRef.current === "desktop") {
+            toggleSidebarCollapsed();
+          } else {
+            setSidebarOpen((prev) => !prev);
+          }
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("resize", updateViewportTier);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  const isEffectiveCollapsed =
+    viewportTier === "desktop"
+      ? sidebarCollapsed
+      : viewportTier === "tablet"
+        ? !sidebarOpen
+        : false;
 
   // Inisialisasi mode dari localStorage saat pertama mount dan cek status popup
   useEffect(() => {
@@ -382,7 +417,7 @@ export default function GuruLayout({ children }) {
             onClick={() => setSidebarOpen(!sidebarOpen)}
             className="mobile-header-menu-btn"
             aria-label={sidebarOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
-            style={{ background: "none", border: "none", fontSize: "1.4rem", cursor: "pointer", color: "var(--text-primary)", padding: "4px", display: "flex", alignItems: "center", flexShrink: 0 }}
+            style={{ background: "none", border: "none", fontSize: "1.4rem", cursor: "pointer", color: "var(--text-primary)", padding: "4px", minWidth: "38px", minHeight: "38px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
           >
             {sidebarOpen ? "✕" : "☰"}
           </button>
@@ -426,13 +461,14 @@ export default function GuruLayout({ children }) {
               border: "none",
               borderRadius: "999px",
               cursor: "pointer",
-              padding: "5px 9px",
+              padding: "7px 11px",
+              minHeight: "36px",
               fontSize: "0.75rem",
               fontWeight: "700",
               color: "#ffffff",
               display: "flex",
               alignItems: "center",
-              gap: "3px",
+              gap: "4px",
               lineHeight: 1,
               whiteSpace: "nowrap",
             }}
@@ -451,11 +487,14 @@ export default function GuruLayout({ children }) {
               border: "1px solid var(--border-color)",
               borderRadius: "999px",
               cursor: "pointer",
-              padding: "4px 8px",
+              padding: "6px 10px",
+              minWidth: "36px",
+              minHeight: "36px",
               fontSize: "0.95rem",
               color: "var(--text-secondary)",
               display: "flex",
               alignItems: "center",
+              justifyContent: "center",
               gap: "4px",
               lineHeight: 1,
             }}
@@ -465,8 +504,8 @@ export default function GuruLayout({ children }) {
           {/* Profile Dropdown - Mobile */}
           <div style={{ position: "relative" }}>
             <div style={{
-              width: "32px",
-              height: "32px",
+              width: "36px",
+              height: "36px",
               borderRadius: "50%",
               backgroundColor: "var(--primary-glow)",
               border: "1px solid var(--primary)",
@@ -527,7 +566,7 @@ export default function GuruLayout({ children }) {
         </div>
       </div>
 
-      {/* Mobile Sidebar Overlay */}
+      {/* Mobile / Tablet Sidebar Overlay */}
       {sidebarOpen && (
         <div
           className="sidebar-overlay no-print"
@@ -539,7 +578,7 @@ export default function GuruLayout({ children }) {
             right: 0,
             bottom: 0,
             backgroundColor: "rgba(0,0,0,0.5)",
-            zIndex: 99,
+            zIndex: 105,
           }}
         />
       )}
@@ -558,7 +597,7 @@ export default function GuruLayout({ children }) {
         }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, overflow: "hidden" }}>
             <div
-              onClick={toggleSidebarCollapsed}
+              onClick={handleToggleSidebar}
               style={{
                 width: "34px",
                 height: "34px",
@@ -575,7 +614,7 @@ export default function GuruLayout({ children }) {
                 cursor: "pointer",
                 transition: "transform 0.2s"
               }}
-              title={isEffectiveCollapsed ? "Perluas Sidebar" : "CekNilai Guru"}
+              title={isEffectiveCollapsed ? "Perluas Sidebar" : "Perkecil Sidebar"}
             >
               N
             </div>
@@ -589,14 +628,16 @@ export default function GuruLayout({ children }) {
 
           {!isEffectiveCollapsed && (
             <button
-              onClick={toggleSidebarCollapsed}
+              onClick={handleToggleSidebar}
               className="hide-on-mobile"
-              title="Perkecil Sidebar (Ctrl+B)"
+              title={viewportTier === "tablet" ? "Tutup Menu" : "Perkecil Sidebar (Ctrl+B)"}
               style={{
                 background: "transparent",
                 border: "none",
                 cursor: "pointer",
                 padding: "6px",
+                minWidth: "34px",
+                minHeight: "34px",
                 borderRadius: "6px",
                 color: "var(--text-muted)",
                 display: "flex",
@@ -881,16 +922,20 @@ export default function GuruLayout({ children }) {
 
       {/* Main Content Pane */}
       <div className={`main-content ${isEffectiveCollapsed ? "sidebar-collapsed" : ""}`} style={{ minWidth: 0 }}>
-        {/* Top Header - Desktop Only */}
-        <header className="header desktop-header no-print" style={{ margin: "-32px -32px 32px -32px", borderTop: "none" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+        {/* Top Header - Desktop & Tablet */}
+        <header className="header desktop-header no-print">
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
             <button
-              onClick={toggleSidebarCollapsed}
-              title={isEffectiveCollapsed ? "Perluas Sidebar (Ctrl+B)" : "Perkecil Sidebar (Ctrl+B)"}
+              onClick={handleToggleSidebar}
+              title={
+                viewportTier === "desktop"
+                  ? (isEffectiveCollapsed ? "Perluas Sidebar (Ctrl+B)" : "Perkecil Sidebar (Ctrl+B)")
+                  : (sidebarOpen ? "Tutup Menu (Ctrl+B)" : "Buka Menu (Ctrl+B)")
+              }
               className="btn btn-secondary"
               style={{
-                width: "36px",
-                height: "36px",
+                width: "38px",
+                height: "38px",
                 padding: 0,
                 display: "flex",
                 alignItems: "center",
@@ -898,7 +943,8 @@ export default function GuruLayout({ children }) {
                 borderRadius: "var(--radius-sm)",
                 color: "var(--text-secondary)",
                 cursor: "pointer",
-                transition: "var(--transition)"
+                transition: "var(--transition)",
+                flexShrink: 0,
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.color = "var(--primary)";
@@ -919,7 +965,9 @@ export default function GuruLayout({ children }) {
                 )}
               </svg>
             </button>
-            <h3 style={{ fontSize: "1.1rem", fontWeight: "700", margin: 0 }}>Panel Guru &bull; Penilaian Digital</h3>
+            <h3 style={{ fontSize: "1.1rem", fontWeight: "700", margin: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              Panel Guru<span className="desktop-header-subtitle"> &bull; Penilaian Digital</span>
+            </h3>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
             {/* AI Assistant trigger - Desktop Header */}
