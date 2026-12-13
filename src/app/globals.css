@@ -516,13 +516,13 @@ a {
 }
 
 .premium-table.table-density-small .grade-subcol-header {
-  min-width: 64px !important;
+  min-width: 68px !important;
   font-size: 0.65rem !important;
   padding: 4px 5px !important;
 }
 
 .premium-table.table-density-small .grade-input-wrap {
-  width: 58px !important;
+  width: 64px !important;
 }
 
 .premium-table.table-density-small .form-input,
@@ -565,8 +565,8 @@ a {
 }
 
 .premium-table.table-density-small .col-bonus {
-  width: 74px !important;
-  min-width: 74px !important;
+  width: 86px !important;
+  min-width: 86px !important;
 }
 
 .premium-table.table-density-small .col-final {

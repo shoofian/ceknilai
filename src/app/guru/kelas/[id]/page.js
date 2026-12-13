@@ -6741,6 +6741,24 @@ function DetailKelasContent({ params: paramsPromise }) {
                           </button>
                         </div>
 
+                        {(!showAddSiswaOnBar ||
+                          !showAddKomponenOnBar ||
+                          !isPhaseAkhir) && (
+                          <div
+                            style={{
+                              padding: "7px 14px 4px",
+                              fontSize: "0.66rem",
+                              fontWeight: "800",
+                              textTransform: "uppercase",
+                              letterSpacing: "0.05em",
+                              color: "var(--text-muted)",
+                              backgroundColor: "var(--bg-secondary)",
+                              borderBottom: "1px solid var(--border-color)",
+                            }}
+                          >
+                            Kelola Kelas
+                          </div>
+                        )}
                         {!showAddSiswaOnBar && (
                           <div
                             onClick={() => {
@@ -6749,7 +6767,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                               setKelolaSiswaModalOpen(true);
                             }}
                             style={{
-                              padding: "11px 16px",
+                              padding: "10px 14px",
                               cursor: "pointer",
                               fontSize: "0.84rem",
                               fontWeight: "600",
@@ -6768,7 +6786,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 "transparent")
                             }
                           >
-                            👤 + Siswa
+                            <span style={{ width: "22px", textAlign: "center", flexShrink: 0 }}>👤</span>
+                            <span>+ Siswa</span>
                           </div>
                         )}
                         {!showAddKomponenOnBar && (
@@ -6778,7 +6797,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                               handleOpenKolomModal();
                             }}
                             style={{
-                              padding: "11px 16px",
+                              padding: "10px 14px",
                               cursor: "pointer",
                               fontSize: "0.84rem",
                               fontWeight: "600",
@@ -6797,7 +6816,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 "transparent")
                             }
                           >
-                            📊 + Komponen
+                            <span style={{ width: "22px", textAlign: "center", flexShrink: 0 }}>📊</span>
+                            <span>+ Komponen</span>
                           </div>
                         )}
                         {!isPhaseAkhir && (
@@ -6809,7 +6829,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 setCetakEksporModalOpen(true);
                               }}
                               style={{
-                                padding: "11px 16px",
+                                padding: "10px 14px",
                                 cursor: "pointer",
                                 fontSize: "0.84rem",
                                 fontWeight: "600",
@@ -6828,7 +6848,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                                   "transparent")
                               }
                             >
-                              🖨️ Cetak &amp; Ekspor
+                              <span style={{ width: "22px", textAlign: "center", flexShrink: 0 }}>🖨️</span>
+                              <span>Cetak &amp; Ekspor</span>
                             </div>
                             <div
                               onClick={() => {
@@ -6836,7 +6857,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 if (!kelas.archived) setNormModalOpen(true);
                               }}
                               style={{
-                                padding: "11px 16px",
+                                padding: "10px 14px",
                                 cursor: kelas.archived
                                   ? "not-allowed"
                                   : "pointer",
@@ -6859,7 +6880,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                                   "transparent")
                               }
                             >
-                              ⚖️ Normalisasi Nilai
+                              <span style={{ width: "22px", textAlign: "center", flexShrink: 0 }}>⚖️</span>
+                              <span>Normalisasi Nilai</span>
                             </div>
                             <div
                               onClick={() => {
@@ -6867,7 +6889,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 setClosingWizardOpen(true);
                               }}
                               style={{
-                                padding: "11px 16px",
+                                padding: "10px 14px",
                                 cursor: "pointer",
                                 fontSize: "0.84rem",
                                 fontWeight: "600",
@@ -6886,18 +6908,33 @@ function DetailKelasContent({ params: paramsPromise }) {
                                   "transparent")
                               }
                             >
-                              🧭 Alur Akhir Semester
+                              <span style={{ width: "22px", textAlign: "center", flexShrink: 0 }}>🧭</span>
+                              <span>Alur Akhir Semester</span>
                             </div>
                           </>
                         )}
 
+                        <div
+                          style={{
+                            padding: "7px 14px 4px",
+                            fontSize: "0.66rem",
+                            fontWeight: "800",
+                            textTransform: "uppercase",
+                            letterSpacing: "0.05em",
+                            color: "var(--text-muted)",
+                            backgroundColor: "var(--bg-secondary)",
+                            borderBottom: "1px solid var(--border-color)",
+                          }}
+                        >
+                          Komunikasi &amp; Alat
+                        </div>
                         <div
                           onClick={() => {
                             setSettingsDropdownOpen(false);
                             openAnnouncementModal();
                           }}
                           style={{
-                            padding: "11px 16px",
+                            padding: "10px 14px",
                             cursor: "pointer",
                             fontSize: "0.84rem",
                             fontWeight: "600",
@@ -6917,7 +6954,10 @@ function DetailKelasContent({ params: paramsPromise }) {
                               "transparent")
                           }
                         >
-                          <span>📢 Info / Pengumuman Kelas</span>
+                          <span style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                            <span style={{ width: "22px", textAlign: "center", flexShrink: 0 }}>📢</span>
+                            <span>Info / Pengumuman Kelas</span>
+                          </span>
                           {hasActiveAnnouncement && (
                             <span
                               style={{
@@ -6933,121 +6973,39 @@ function DetailKelasContent({ params: paramsPromise }) {
                             </span>
                           )}
                         </div>
-                        <div
-                          onClick={() => {
-                            setSettingsDropdownOpen(false);
-                            setPhotoManagerOpen(true);
-                          }}
-                          style={{
-                            padding: "11px 16px",
-                            cursor: "pointer",
-                            fontSize: "0.84rem",
-                            fontWeight: "600",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "10px",
-                            borderBottom: "1px solid var(--border-color)",
-                            color: "var(--text-primary)",
-                          }}
-                          onMouseOver={(e) =>
-                            (e.currentTarget.style.backgroundColor =
-                              "var(--bg-secondary)")
-                          }
-                          onMouseOut={(e) =>
-                            (e.currentTarget.style.backgroundColor =
-                              "transparent")
-                          }
-                        >
-                          <span>📷 Foto Profil Siswa</span>
-                          {studentPhotoInsights.studentUploaded > 0 && (
-                            <span
-                              style={{
-                                fontSize: "0.68rem",
-                                fontWeight: "800",
-                                padding: "1px 6px",
-                                borderRadius: "999px",
-                                backgroundColor: "rgba(16, 185, 129, 0.14)",
-                                color: "#059669",
-                              }}
-                            >
-                              {studentPhotoInsights.studentUploaded} baru
+                        {!showPhotoOnBar && (
+                          <div
+                            onClick={() => {
+                              setSettingsDropdownOpen(false);
+                              setPhotoManagerOpen(true);
+                            }}
+                            style={{
+                              padding: "10px 14px",
+                              cursor: "pointer",
+                              fontSize: "0.84rem",
+                              fontWeight: "600",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "10px",
+                              borderBottom: "1px solid var(--border-color)",
+                              color: "var(--text-primary)",
+                            }}
+                            onMouseOver={(e) =>
+                              (e.currentTarget.style.backgroundColor =
+                                "var(--bg-secondary)")
+                            }
+                            onMouseOut={(e) =>
+                              (e.currentTarget.style.backgroundColor =
+                                "transparent")
+                            }
+                          >
+                            <span style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                              <span style={{ width: "22px", textAlign: "center", flexShrink: 0 }}>📷</span>
+                              <span>Foto Profil Siswa</span>
                             </span>
-                          )}
-                        </div>
-                        <div
-                          onClick={() => {
-                            setSettingsDropdownOpen(false);
-                            setClarificationModalOpen(true);
-                          }}
-                          style={{
-                            padding: "11px 16px",
-                            cursor: "pointer",
-                            fontSize: "0.84rem",
-                            fontWeight: "600",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "10px",
-                            borderBottom: "1px solid var(--border-color)",
-                            color: "var(--text-primary)",
-                          }}
-                          onMouseOver={(e) =>
-                            (e.currentTarget.style.backgroundColor =
-                              "var(--bg-secondary)")
-                          }
-                          onMouseOut={(e) =>
-                            (e.currentTarget.style.backgroundColor =
-                              "transparent")
-                          }
-                        >
-                          <span>📩 Tiket Klarifikasi</span>
-                          {pendingClarificationCount > 0 && (
-                            <span
-                              style={{
-                                fontSize: "0.68rem",
-                                fontWeight: "800",
-                                padding: "1px 6px",
-                                borderRadius: "999px",
-                                backgroundColor: "#d97706",
-                                color: "#fff",
-                              }}
-                            >
-                              {pendingClarificationCount}
-                            </span>
-                          )}
-                        </div>
-                        <div
-                          onClick={() => {
-                            setSettingsDropdownOpen(false);
-                            setFocusCardMode((prev) => !prev);
-                          }}
-                          style={{
-                            padding: "11px 16px",
-                            cursor: "pointer",
-                            fontSize: "0.84rem",
-                            fontWeight: "600",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "10px",
-                            borderBottom: "1px solid var(--border-color)",
-                            color: isFocusCard
-                              ? "var(--primary)"
-                              : "var(--text-primary)",
-                          }}
-                          onMouseOver={(e) =>
-                            (e.currentTarget.style.backgroundColor =
-                              "var(--bg-secondary)")
-                          }
-                          onMouseOut={(e) =>
-                            (e.currentTarget.style.backgroundColor =
-                              "transparent")
-                          }
-                        >
-                          {isFocusCard
-                            ? "🗗 Keluar Mode Fokus"
-                            : "⛶ Mode Fokus Layar Penuh"}
-                        </div>
+                          </div>
+                        )}
                         <div
                           onClick={() => {
                             setSettingsDropdownOpen(false);
@@ -7056,7 +7014,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                             );
                           }}
                           style={{
-                            padding: "11px 16px",
+                            padding: "10px 14px",
                             cursor: "pointer",
                             fontSize: "0.84rem",
                             fontWeight: "600",
@@ -7075,7 +7033,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                               "transparent")
                           }
                         >
-                          🤖 Asisten AI &amp; Panduan
+                          <span style={{ width: "22px", textAlign: "center", flexShrink: 0 }}>🤖</span>
+                          <span>Asisten AI &amp; Panduan</span>
                         </div>
                         <div
                           onClick={() => {
@@ -7083,7 +7042,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                             setAdvancedToolsModalOpen(true);
                           }}
                           style={{
-                            padding: "11px 16px",
+                            padding: "10px 14px",
                             cursor: "pointer",
                             fontSize: "0.84rem",
                             fontWeight: "600",
@@ -7101,7 +7060,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                               "transparent")
                           }
                         >
-                          🧪 Fitur Lanjutan (Eksperimental)
+                          <span style={{ width: "22px", textAlign: "center", flexShrink: 0 }}>🧪</span>
+                          <span>Fitur Lanjutan (Eksperimental)</span>
                         </div>
                       </div>
 
@@ -8278,9 +8238,21 @@ function DetailKelasContent({ params: paramsPromise }) {
  
                       {/* Optional Dedicated Column for Star Bonus */}
                       {kelas.skemaPenilaian?.enableBonusStars && (
-                        <th className="col-bonus" rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "95px", minWidth: "95px", backgroundColor: "var(--bg-tertiary)" }}>
-                          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-                            <span style={{ fontWeight: "700", color: "#d97706" }}>⭐ Bonus</span>
+                        <th className="col-bonus" rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "98px", minWidth: "98px", backgroundColor: "var(--bg-tertiary)" }}>
+                          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "2px" }}>
+                            <span style={{ fontWeight: "700", color: "#d97706", lineHeight: 1.15 }}>⭐ Bonus</span>
+                            <span
+                              style={{ fontSize: "0.6rem", fontWeight: "700", color: "var(--text-muted)", lineHeight: 1.1, whiteSpace: "nowrap" }}
+                              title={
+                                kelas.skemaPenilaian?.bonusStarsAddToFinal !== false
+                                  ? `1 ⭐ menambah +${getBonusStarWeight(kelas.skemaPenilaian)} poin ke Nilai Akhir`
+                                  : "Bintang catatan keaktifan siswa (tidak menambah Nilai Akhir)"
+                              }
+                            >
+                              {kelas.skemaPenilaian?.bonusStarsAddToFinal !== false
+                                ? `+1 ⭐ = +${getBonusStarWeight(kelas.skemaPenilaian)} pt`
+                                : "Catatan saja"}
+                            </span>
                           </div>
                         </th>
                       )}
@@ -8695,6 +8667,7 @@ function DetailKelasContent({ params: paramsPromise }) {
 
                                   {!isRemedialTableMode && !sub.isPresensi && activeRemedial && (
                                     <span
+                                      className="grade-remedial-pill"
                                       style={{
                                         position: "absolute",
                                         bottom: "-7px",
@@ -8774,8 +8747,8 @@ function DetailKelasContent({ params: paramsPromise }) {
 
                         {/* Optional Dedicated Cell for Star Bonus (Bonus Keaktifan) */}
                         {kelas.skemaPenilaian?.enableBonusStars && (
-                          <td data-label="Keaktifan (+)" style={{ textAlign: "center", backgroundColor: "rgba(245, 158, 11, 0.03)", padding: "6px 8px" }}>
-                            <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", justifyContent: "center" }}>
+                          <td data-label="Keaktifan (+)" className="col-bonus" style={{ textAlign: "center", backgroundColor: "rgba(245, 158, 11, 0.03)", padding: "6px 8px" }}>
+                            <div style={{ display: "inline-flex", alignItems: "center", gap: "5px", justifyContent: "center" }}>
                               {getStudentTotalStars(student) > 0 && (
                                 <button
                                   type="button"
@@ -8789,7 +8762,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                     background: "rgba(239, 68, 68, 0.12)",
                                     border: "1px solid rgba(239, 68, 68, 0.4)",
                                     borderRadius: "6px",
-                                    padding: "1px 5px",
+                                    padding: "2px 6px",
                                     cursor: (kelas.archived || isLocked) ? "not-allowed" : "pointer",
                                     opacity: (kelas.archived || isLocked) ? 0.5 : 1,
                                     fontSize: "0.75rem",
@@ -8797,9 +8770,9 @@ function DetailKelasContent({ params: paramsPromise }) {
                                     color: "#dc2626",
                                     lineHeight: "1"
                                   }}
-                                  title="Kurangi 1 Bonus (-1 ⭐)"
+                                  aria-label={`Kurangi 1 bonus ${maskName(student.nama)}`}
                                 >
-                                  -
+                                  −
                                 </button>
                               )}
                               <button
@@ -8814,7 +8787,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                   background: "rgba(245, 158, 11, 0.15)",
                                   border: "1px solid rgba(245, 158, 11, 0.4)",
                                   borderRadius: "6px",
-                                  padding: "2px 8px",
+                                  padding: "2px 7px",
                                   cursor: (kelas.archived || isLocked) ? "not-allowed" : "pointer",
                                   opacity: (kelas.archived || isLocked) ? 0.6 : 1,
                                   fontSize: "0.75rem",
@@ -8822,17 +8795,21 @@ function DetailKelasContent({ params: paramsPromise }) {
                                   color: "#d97706",
                                   display: "inline-flex",
                                   alignItems: "center",
-                                  gap: "3px"
+                                  gap: "3px",
+                                  whiteSpace: "nowrap",
                                 }}
-                                title={
+                                aria-label={
                                   (kelas.archived || isLocked)
                                     ? "Kelas terkunci / diarsipkan"
                                     : kelas.skemaPenilaian?.bonusStarsAddToFinal !== false
-                                      ? `Tambah 1 Bonus (+1 ⭐ = +${getBonusStarWeight(kelas.skemaPenilaian)} Poin)`
-                                      : "Tambah 1 Bintang (⭐)"
+                                      ? `Tambah 1 Bonus untuk ${maskName(student.nama)} (+1 bintang = +${getBonusStarWeight(kelas.skemaPenilaian)} Poin)`
+                                      : `Tambah 1 Bintang untuk ${maskName(student.nama)}`
                                 }
                               >
-                                ⭐ {getStudentTotalStars(student) > 0 ? getStudentTotalStars(student) : "+"}
+                                <span>⭐ {getStudentTotalStars(student) > 0 ? getStudentTotalStars(student) : "+"}</span>
+                                {getStudentTotalStars(student) > 0 && (
+                                  <span aria-hidden="true" style={{ fontSize: "0.7rem", fontWeight: "800", opacity: 0.72 }}>+</span>
+                                )}
                               </button>
                             </div>
                           </td>
@@ -8860,10 +8837,10 @@ function DetailKelasContent({ params: paramsPromise }) {
                           title={(!kelas.archived && !isLocked) ? "Klik untuk penyesuaian nilai akhir (Katrol Rahasia)" : ""}
                         >
                           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }} className="final-score-cell">
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", lineHeight: 1.15 }}>
-                              {formatScore(finalScore)}
+                            <span style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 1.15 }}>
+                              <span>{formatScore(finalScore)}</span>
                               {!student.nilai?._katrol && !kelas.archived && !isLocked && (
-                                <span style={{ fontSize: "0.66rem", opacity: 0.6 }} title="Klik untuk atur katrol nilai akhir">🎛️</span>
+                                <span className="katrol-hint-icon" aria-hidden="true">🎛️</span>
                               )}
                             </span>
 
@@ -10017,8 +9994,8 @@ function DetailKelasContent({ params: paramsPromise }) {
             padding: 6px 4px !important;
           }
           .col-bonus {
-            width: 70px !important;
-            min-width: 70px !important;
+            width: 82px !important;
+            min-width: 82px !important;
           }
           .col-final {
             width: 82px !important;
@@ -10029,6 +10006,27 @@ function DetailKelasContent({ params: paramsPromise }) {
             width: 86px !important;
             min-width: 86px !important;
           }
+        }
+
+        .katrol-hint-icon {
+          position: absolute;
+          left: 100%;
+          margin-left: 4px;
+          font-size: 0.66rem;
+          opacity: 0;
+          pointer-events: none;
+          transition: opacity 0.15s ease;
+        }
+
+        .col-final:hover .katrol-hint-icon,
+        .col-final:focus-within .katrol-hint-icon {
+          opacity: 0.72;
+        }
+
+        .premium-table.table-density-small .grade-remedial-pill {
+          font-size: 0.5rem !important;
+          padding: 0 3px !important;
+          letter-spacing: -0.02em;
         }
 
         @keyframes focusFadeIn {
