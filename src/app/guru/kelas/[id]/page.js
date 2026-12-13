@@ -937,6 +937,8 @@ function DetailKelasContent({ params: paramsPromise }) {
 
   // State untuk Navigasi Panel Mobile di Modal Atur Komponen
   const [mobileActiveView, setMobileActiveView] = useState("list"); // "list" atau "detail"
+  const [mobileKomponenTab, setMobileKomponenTab] = useState("komponen"); // "komponen" | "aturan"
+  const [groupSelectMode, setGroupSelectMode] = useState(false);
 
   useEffect(() => {
     if (kolomModalOpen && kelas) {
@@ -1011,6 +1013,9 @@ function DetailKelasContent({ params: paramsPromise }) {
     setShowUnsavedConfirm(false);
     setFabOpen(false);
     setDeletedKolomIds([]);
+    setMobileKomponenTab("komponen");
+    setGroupSelectMode(false);
+    setSelectedForGroup(new Set());
     fetchClassDetail(); // Restore original database state
   };
 
@@ -11390,20 +11395,30 @@ function DetailKelasContent({ params: paramsPromise }) {
 
       {/* ===== MODAL: Atur Komponen, Bobot & KKM ===== */}
       {kolomModalOpen && (
-        <div style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: "12px" }}>
-          <div className="glass-card aspect-modal-card animate-fade-in">
+        <div
+          onClick={handleCloseKolomModal}
+          style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: "12px" }}
+        >
+          <div onClick={(e) => e.stopPropagation()} className="glass-card aspect-modal-card animate-fade-in">
             <div className="aspect-modal-header">
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <h3>⚙️ Pengaturan Komponen & KKM</h3>
               </div>
-              <button onClick={handleCloseKolomModal} style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "1.4rem", cursor: "pointer", lineHeight: 1, padding: "4px" }}>✕</button>
+              <button
+                type="button"
+                onClick={handleCloseKolomModal}
+                className="aspect-close-btn"
+                aria-label="Tutup pengaturan komponen dan KKM"
+              >
+                ✕
+              </button>
             </div>
 
             {kelas?.skemaPenilaian?.presensi?.digunakan && (
-              <div style={{ padding: "12px", backgroundColor: "rgba(239, 68, 68, 0.1)", borderBottom: "1px solid #ef4444", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+              <div style={{ padding: "10px 14px", backgroundColor: "rgba(239, 68, 68, 0.1)", borderBottom: "1px solid #ef4444", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", flexShrink: 0 }}>
                 <div>
-                  <strong style={{ color: "#ef4444", fontSize: "0.9rem", display: "block" }}>⚠️ Komponen Presensi Versi Lama Terdeteksi ({kelas.skemaPenilaian.presensi.bobot}%)</strong>
-                  <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>Sistem presensi lama ini membuat total bobot berlebih dan fiturnya telah diganti. Hapus untuk mereset bobot.</span>
+                  <strong style={{ color: "#ef4444", fontSize: "0.86rem", display: "block" }}>⚠️ Komponen Presensi Versi Lama Terdeteksi ({kelas.skemaPenilaian.presensi.bobot}%)</strong>
+                  <span style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>Sistem presensi lama ini membuat total bobot berlebih dan fiturnya telah diganti. Hapus untuk mereset bobot.</span>
                 </div>
                 <button 
                   onClick={async () => {
@@ -11432,273 +11447,386 @@ function DetailKelasContent({ params: paramsPromise }) {
               {/* --- PANEL KIRI: DAFTAR ASPEK --- */}
               <div className={`aspect-sidebar-panel ${mobileActiveView === "list" ? "show-mobile" : "hide-mobile"}`}>
                 <div className="aspect-sidebar-header">
-                  <span style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--text-secondary)", textTransform: "uppercase" }}>Daftar Komponen ({kelas.kolomNilai.length + newAspects.filter(a => a.nama.trim() !== "").length})</span>
-                  <input
-                    type="checkbox"
-                    title="Pilih semua komponen mandiri"
-                    style={{ accentColor: "var(--primary)", width: "14px", height: "14px", cursor: "pointer" }}
-                    checked={kelas.kolomNilai.filter(c => !c.isGroup).length > 0 && kelas.kolomNilai.filter(c => !c.isGroup).every(c => selectedForGroup.has(c.id))}
-                    onChange={(e) => {
-                      const eligibleIds = kelas.kolomNilai.filter(c => !c.isGroup).map(c => c.id);
-                      if (e.target.checked) {
-                        setSelectedForGroup(new Set(eligibleIds));
-                      } else {
-                        setSelectedForGroup(new Set());
-                      }
-                    }}
-                  />
+                  <span style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--text-secondary)", textTransform: "uppercase" }}>
+                    Komponen ({kelas.kolomNilai.length + newAspects.filter(a => a.nama.trim() !== "").length})
+                  </span>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    {kelas.kolomNilai.filter(c => !c.isGroup).length >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGroupSelectMode((prev) => {
+                            const next = !prev;
+                            if (!next) setSelectedForGroup(new Set());
+                            return next;
+                          });
+                        }}
+                        className={`aspect-header-chip-btn ${groupSelectMode ? "is-active" : ""}`}
+                        title="Pilih beberapa komponen mandiri untuk digabung menjadi 1 kelompok"
+                      >
+                        🔗 {groupSelectMode ? "Selesai" : "Gabung"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileKomponenTab("komponen");
+                        handleAddBlankAspect();
+                        setMobileActiveView("detail");
+                      }}
+                      className="btn btn-primary mobile-quick-add-btn"
+                      style={{ padding: "5px 10px", fontSize: "0.74rem", fontWeight: "700", minHeight: "34px", display: "none" }}
+                    >
+                      ➕ Baru
+                    </button>
+                  </div>
                 </div>
+
+                {/* Mobile Sub-Tabs: Pisahkan Daftar Komponen vs Aturan & Template Kelas */}
+                <div className="mobile-komponen-tabs" role="tablist" aria-label="Kategori pengaturan komponen">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mobileKomponenTab === "komponen"}
+                    onClick={() => setMobileKomponenTab("komponen")}
+                    className={`mobile-komponen-tab-btn ${mobileKomponenTab === "komponen" ? "is-active" : ""}`}
+                  >
+                    📊 Komponen ({kelas.kolomNilai.length + newAspects.filter(a => a.nama.trim() !== "").length})
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mobileKomponenTab === "aturan"}
+                    onClick={() => setMobileKomponenTab("aturan")}
+                    className={`mobile-komponen-tab-btn ${mobileKomponenTab === "aturan" ? "is-active" : ""}`}
+                  >
+                    🎯 KKM &amp; Template
+                  </button>
+                </div>
+
+                {/* Group Select Action Strip (muncul saat mode Gabung aktif) */}
+                {groupSelectMode && (
+                  <div style={{ padding: "8px 12px", backgroundColor: "rgba(59, 130, 246, 0.08)", borderBottom: "1px solid rgba(59, 130, 246, 0.2)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexShrink: 0 }}>
+                    <span style={{ fontSize: "0.74rem", fontWeight: "700", color: "var(--primary)" }}>
+                      Pilih min. 2 komponen tunggal
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const eligibleIds = kelas.kolomNilai.filter(c => !c.isGroup).map(c => c.id);
+                        const allSelected = eligibleIds.length > 0 && eligibleIds.every(id => selectedForGroup.has(id));
+                        setSelectedForGroup(allSelected ? new Set() : new Set(eligibleIds));
+                      }}
+                      style={{ background: "none", border: "none", fontSize: "0.74rem", fontWeight: "700", color: "var(--primary)", cursor: "pointer", padding: "4px 6px" }}
+                    >
+                      {kelas.kolomNilai.filter(c => !c.isGroup).every(c => selectedForGroup.has(c.id)) ? "Batal Semua" : "Pilih Semua"}
+                    </button>
+                  </div>
+                )}
                 
                 <div className="aspect-sidebar-list">
-                  {/* Existing Aspects */}
-                  {kelas.kolomNilai.map((col, idx) => {
-                    const isActive = col.id === activeAspectId;
-                    return (
-                      <div
-                        key={col.id}
-                        className={`aspect-item-card ${isActive ? "active" : ""}`}
-                        onClick={() => {
-                          setActiveAspectId(col.id);
-                          setMobileActiveView("detail");
-                        }}
-                      >
-                        <div className="aspect-item-card-header">
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px", overflow: "hidden" }}>
-                            {!col.isGroup && (
-                              <input
-                                type="checkbox"
-                                checked={selectedForGroup.has(col.id)}
-                                onClick={(e) => e.stopPropagation()}
-                                onChange={(e) => {
-                                  const next = new Set(selectedForGroup);
-                                  if (e.target.checked) next.add(col.id);
-                                  else next.delete(col.id);
-                                  setSelectedForGroup(next);
-                                }}
-                                style={{ accentColor: "var(--primary)", width: "14px", height: "14px", cursor: "pointer", flexShrink: 0 }}
-                                title="Pilih untuk digabung ke kelompok"
-                              />
-                            )}
-                            <span className="aspect-item-card-title">{col.nama || <span style={{ fontStyle: "italic", color: "var(--text-muted)" }}>(Tanpa Nama)</span>}</span>
-                          </div>
-                          
-                          <div style={{ display: "flex", alignItems: "center", gap: "4px", marginLeft: "auto", flexShrink: 0 }}>
-                            {idx > 0 && (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleMoveKolom(idx, 'up');
-                                }}
-                                style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", fontSize: "0.85rem", padding: "2px" }}
-                                title="Pindahkan Ke Atas"
-                              >
-                                ▲
-                              </button>
-                            )}
-                            {idx < kelas.kolomNilai.length - 1 && (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleMoveKolom(idx, 'down');
-                                }}
-                                style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", fontSize: "0.85rem", padding: "2px" }}
-                                title="Pindahkan Ke Bawah"
-                              >
-                                ▼
-                              </button>
-                            )}
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteKolom(col.id, col.nama);
-                              }}
-                              style={{ background: "none", border: "none", color: "var(--danger)", cursor: "pointer", fontSize: "0.85rem", padding: "2px" }}
-                              title="Hapus aspek"
-                            >
-                              🗑️
-                            </button>
-                          </div>
-                        </div>
-                        
-                        <div className="aspect-item-card-meta">
-                          <span className="badge badge-primary" style={{ fontSize: "0.6rem", padding: "1px 6px" }}>
-                            {col.bobot || 0}%
-                          </span>
-                          {col.isGroup ? (
-                            <span className="badge badge-warning" style={{ fontSize: "0.6rem", padding: "1px 6px" }}>
-                              Kelompok ({col.subKomom?.length || col.subKolom?.length || 0})
-                            </span>
-                          ) : (
-                            <span className="badge badge-success" style={{ fontSize: "0.6rem", padding: "1px 6px", backgroundColor: "rgba(16,185,129,0.04)" }}>
-                              Tunggal
-                            </span>
-                          )}
-                          <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginLeft: "auto" }}>
-                            {kelas.skemaPenilaian?.hiddenAspek?.includes(col.id) ? "🔒" : "👁️"}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                  
-                  {/* New Aspects */}
-                  {newAspects.map((aspect, idx) => {
-                    const isActive = aspect.id === activeAspectId;
-                    return (
-                      <div
-                        key={aspect.id}
-                        className={`aspect-item-card ${isActive ? "active" : ""}`}
-                        style={{ borderStyle: "dashed", borderColor: isActive ? "var(--primary)" : "var(--success)" }}
-                        onClick={() => {
-                          setActiveAspectId(aspect.id);
-                          setMobileActiveView("detail");
-                        }}
-                      >
-                        <div className="aspect-item-card-header">
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px", overflow: "hidden" }}>
-                            <span className="badge badge-success" style={{ fontSize: "0.6rem", padding: "1px 4px", flexShrink: 0 }}>BARU</span>
-                            <span className="aspect-item-card-title">{aspect.nama || <span style={{ fontStyle: "italic", color: "var(--text-muted)" }}>+ Komponen Baru</span>}</span>
-                          </div>
-                          
-                          <div style={{ display: "flex", alignItems: "center", gap: "4px", marginLeft: "auto", flexShrink: 0 }}>
-                            {(idx > 0 || (kelas?.kolomNilai?.length > 0)) && (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleMoveNewAspect(idx, 'up');
-                                }}
-                                style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", fontSize: "0.85rem", padding: "2px" }}
-                                title="Pindahkan Ke Atas"
-                              >
-                                ▲
-                              </button>
-                            )}
-                            {idx < newAspects.length - 1 && (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleMoveNewAspect(idx, 'down');
-                                }}
-                                style={{ background: "none", border: "none", color: "var(--text-secondary)", cursor: "pointer", fontSize: "0.85rem", padding: "2px" }}
-                                title="Pindahkan Ke Bawah"
-                              >
-                                ▼
-                              </button>
-                            )}
-                            <button
-                              onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleRemoveNewAspect(aspect.id);
-                              }}
-                              style={{ background: "none", border: "none", color: "var(--danger)", cursor: "pointer", fontSize: "0.85rem", padding: "2px" }}
-                              title="Hapus komponen baru"
-                            >
-                              ✖
-                            </button>
-                          </div>
-                        </div>
-                        
-                        <div className="aspect-item-card-meta">
-                          <span className="badge badge-primary" style={{ fontSize: "0.6rem", padding: "1px 6px" }}>
-                            {aspect.bobot || 0}%
-                          </span>
-                          {aspect.isGroup ? (
-                            <span className="badge badge-warning" style={{ fontSize: "0.6rem", padding: "1px 6px" }}>
-                              Kelompok ({aspect.subKolom?.length || 0})
-                            </span>
-                          ) : (
-                            <span className="badge badge-success" style={{ fontSize: "0.6rem", padding: "1px 6px", backgroundColor: "rgba(16,185,129,0.04)" }}>
-                              Tunggal
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  
-                  {/* --- KKM Menu Item (Inline Form) --- */}
-                  <div
-                    className="aspect-item-card"
-                    style={{ border: "1px dashed var(--primary)", backgroundColor: "rgba(59,130,246,0.05)", marginTop: "12px", marginBottom: "8px", cursor: "default" }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", width: "100%", padding: "4px" }}>
-                      <span className="aspect-item-card-title" style={{ fontWeight: "700" }}>🎯 KKM (Lulus ≥)</span>
-                      <input 
-                        type="number" 
-                        className="form-input" 
-                        value={kkm} 
-                        min={0} 
-                        max={100} 
-                        onChange={e => {
-                          const kkmValue = e.target.value === "" ? "" : Number(e.target.value);
-                          setKkm(kkmValue);
-                          if (typeof kkmValue === "number" && kkmValue > 0) {
-                            const interval = Math.round((100 - kkmValue) / 3);
-                            setGradeC(kkmValue);
-                            setGradeB(kkmValue + interval);
-                            setGradeA(kkmValue + (interval * 2));
-                            setGradeD(0);
-                          }
-                        }} 
-                        style={{ padding: "4px 8px", fontSize: "0.85rem", maxWidth: "70px", textAlign: "center" }} 
-                      />
-                    </div>
-                  </div>
-
-                  {/* --- Batas Nilai Akhir (MaxCap) Inline Form --- */}
-                  <div
-                    className="aspect-item-card"
-                    style={{ border: "1px dashed #3b82f6", backgroundColor: "rgba(59,130,246,0.04)", marginBottom: "8px", cursor: "default", display: "flex", flexDirection: "column", gap: "6px" }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", width: "100%", padding: "4px 4px 0 4px" }}>
-                      <span className="aspect-item-card-title" style={{ fontWeight: "700" }}>🔒 Batas Nilai Akhir</span>
-                      <input
-                        type="number"
-                        className="form-input"
-                        value={maxCap}
-                        min={50}
-                        max={100}
-                        onChange={e => setMaxCap(e.target.value === "" ? "" : Number(e.target.value))}
-                        style={{ padding: "4px 8px", fontSize: "0.85rem", maxWidth: "70px", textAlign: "center" }}
-                      />
-                    </div>
-                    <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", padding: "0 4px" }}>
-                      {[100, 95, 90, 85].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setMaxCap(preset)}
-                          style={{
-                            padding: "2px 7px",
-                            fontSize: "0.7rem",
-                            borderRadius: "5px",
-                            fontWeight: "700",
-                            border: Number(maxCap) === preset ? "1px solid var(--primary)" : "1px solid var(--border-color)",
-                            backgroundColor: Number(maxCap) === preset ? "var(--primary)" : "var(--bg-secondary)",
-                            color: Number(maxCap) === preset ? "#fff" : "var(--text-secondary)",
-                            cursor: "pointer"
+                  <div className={`aspect-list-section ${mobileKomponenTab === "komponen" ? "is-mobile-visible" : "is-mobile-hidden"}`}>
+                    {/* Existing Aspects */}
+                    {kelas.kolomNilai.map((col, idx) => {
+                      const isActive = col.id === activeAspectId;
+                      return (
+                        <div
+                          key={col.id}
+                          className={`aspect-item-card ${isActive ? "active" : ""}`}
+                          onClick={() => {
+                            if (groupSelectMode && !col.isGroup) {
+                              const next = new Set(selectedForGroup);
+                              if (next.has(col.id)) next.delete(col.id);
+                              else next.add(col.id);
+                              setSelectedForGroup(next);
+                              return;
+                            }
+                            setActiveAspectId(col.id);
+                            setMobileActiveView("detail");
                           }}
                         >
-                          {preset}
-                        </button>
-                      ))}
-                    </div>
-                    <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", padding: "0 4px 2px 4px", lineHeight: 1.35 }}>
-                      Maksimal N. AKHIR kelas (50–100). Input nilai tiap kolom tetap 0–100.
-                    </span>
+                          <div className="aspect-item-card-header">
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", overflow: "hidden", minWidth: 0 }}>
+                              {groupSelectMode && !col.isGroup && (
+                                <input
+                                  type="checkbox"
+                                  checked={selectedForGroup.has(col.id)}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => {
+                                    const next = new Set(selectedForGroup);
+                                    if (e.target.checked) next.add(col.id);
+                                    else next.delete(col.id);
+                                    setSelectedForGroup(next);
+                                  }}
+                                  style={{ accentColor: "var(--primary)", width: "18px", height: "18px", cursor: "pointer", flexShrink: 0 }}
+                                  aria-label={`Pilih ${col.nama} untuk digabung ke kelompok`}
+                                />
+                              )}
+                              <span className="aspect-item-card-title">{col.nama || <span style={{ fontStyle: "italic", color: "var(--text-muted)" }}>(Tanpa Nama)</span>}</span>
+                            </div>
+                            
+                            {!groupSelectMode && (
+                              <div style={{ display: "flex", alignItems: "center", gap: "4px", marginLeft: "auto", flexShrink: 0 }}>
+                                {idx > 0 && (
+                                  <button
+                                    type="button"
+                                    className="aspect-card-action-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleMoveKolom(idx, 'up');
+                                    }}
+                                    title="Pindahkan Ke Atas"
+                                    aria-label={`Naikkan urutan ${col.nama}`}
+                                  >
+                                    ▲
+                                  </button>
+                                )}
+                                {idx < kelas.kolomNilai.length - 1 && (
+                                  <button
+                                    type="button"
+                                    className="aspect-card-action-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleMoveKolom(idx, 'down');
+                                    }}
+                                    title="Pindahkan Ke Bawah"
+                                    aria-label={`Turunkan urutan ${col.nama}`}
+                                  >
+                                    ▼
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="aspect-card-action-btn is-danger"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteKolom(col.id, col.nama);
+                                  }}
+                                  title="Hapus aspek"
+                                  aria-label={`Hapus komponen ${col.nama}`}
+                                >
+                                  🗑️
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          
+                          <div className="aspect-item-card-meta">
+                            <span className="badge badge-primary" style={{ fontSize: "0.65rem", padding: "2px 7px" }}>
+                              {col.bobot || 0}%
+                            </span>
+                            {col.isGroup ? (
+                              <span className="badge badge-warning" style={{ fontSize: "0.65rem", padding: "2px 7px" }}>
+                                Kelompok ({col.subKomom?.length || col.subKolom?.length || 0})
+                              </span>
+                            ) : (
+                              <span className="badge badge-success" style={{ fontSize: "0.65rem", padding: "2px 7px", backgroundColor: "rgba(16,185,129,0.04)" }}>
+                                Tunggal
+                              </span>
+                            )}
+                            <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginLeft: "auto" }}>
+                              {kelas.skemaPenilaian?.hiddenAspek?.includes(col.id) ? "🔒" : "👁️"}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    
+                    {/* New Aspects */}
+                    {newAspects.map((aspect, idx) => {
+                      const isActive = aspect.id === activeAspectId;
+                      return (
+                        <div
+                          key={aspect.id}
+                          className={`aspect-item-card ${isActive ? "active" : ""}`}
+                          style={{ borderStyle: "dashed", borderColor: isActive ? "var(--primary)" : "var(--success)" }}
+                          onClick={() => {
+                            setActiveAspectId(aspect.id);
+                            setMobileActiveView("detail");
+                          }}
+                        >
+                          <div className="aspect-item-card-header">
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", overflow: "hidden", minWidth: 0 }}>
+                              <span className="badge badge-success" style={{ fontSize: "0.6rem", padding: "1px 5px", flexShrink: 0 }}>BARU</span>
+                              <span className="aspect-item-card-title">{aspect.nama || <span style={{ fontStyle: "italic", color: "var(--text-muted)" }}>+ Komponen Baru</span>}</span>
+                            </div>
+                            
+                            <div style={{ display: "flex", alignItems: "center", gap: "4px", marginLeft: "auto", flexShrink: 0 }}>
+                              {(idx > 0 || (kelas?.kolomNilai?.length > 0)) && (
+                                <button
+                                  type="button"
+                                  className="aspect-card-action-btn"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleMoveNewAspect(idx, 'up');
+                                  }}
+                                  title="Pindahkan Ke Atas"
+                                  aria-label="Naikkan urutan komponen baru"
+                                >
+                                  ▲
+                                </button>
+                              )}
+                              {idx < newAspects.length - 1 && (
+                                <button
+                                  type="button"
+                                  className="aspect-card-action-btn"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleMoveNewAspect(idx, 'down');
+                                  }}
+                                  title="Pindahkan Ke Bawah"
+                                  aria-label="Turunkan urutan komponen baru"
+                                >
+                                  ▼
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="aspect-card-action-btn is-danger"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleRemoveNewAspect(aspect.id);
+                                }}
+                                title="Hapus komponen baru"
+                                aria-label="Hapus komponen baru"
+                              >
+                                ✖
+                              </button>
+                            </div>
+                          </div>
+                          
+                          <div className="aspect-item-card-meta">
+                            <span className="badge badge-primary" style={{ fontSize: "0.65rem", padding: "2px 7px" }}>
+                              {aspect.bobot || 0}%
+                            </span>
+                            {aspect.isGroup ? (
+                              <span className="badge badge-warning" style={{ fontSize: "0.65rem", padding: "2px 7px" }}>
+                                Kelompok ({aspect.subKolom?.length || 0})
+                              </span>
+                            ) : (
+                              <span className="badge badge-success" style={{ fontSize: "0.65rem", padding: "2px 7px", backgroundColor: "rgba(16,185,129,0.04)" }}>
+                                Tunggal
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {/* Button Add New Aspect */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleAddBlankAspect();
+                        setMobileActiveView("detail");
+                      }}
+                      className="btn btn-secondary"
+                      style={{ borderStyle: "dashed", borderColor: "var(--primary)", color: "var(--primary)", padding: "10px", fontSize: "0.84rem", fontWeight: "700", width: "100%", marginTop: "4px", minHeight: "42px" }}
+                    >
+                      ➕ Tambah Komponen Baru
+                    </button>
                   </div>
-                  
-                  {/* Button Add New Aspect */}
-                  <button
-                    onClick={() => {
-                      handleAddBlankAspect();
-                      setMobileActiveView("detail");
-                    }}
-                    className="btn btn-secondary"
-                    style={{ borderStyle: "dashed", borderColor: "var(--primary)", color: "var(--primary)", padding: "10px", fontSize: "0.82rem", fontWeight: "700", width: "100%", marginTop: "10px" }}
-                  >
-                    ➕ Tambah Komponen Baru
-                  </button>
+
+                  {/* Aturan & Template Kelas Section (terpisah di tab mobile, tetap tampil di sidebar desktop) */}
+                  <div className={`aspect-aturan-section ${mobileKomponenTab === "aturan" ? "is-mobile-visible" : "is-mobile-hidden"}`}>
+                    {/* --- KKM Menu Item (Inline Form) --- */}
+                    <div
+                      className="aspect-item-card"
+                      style={{ border: "1px dashed var(--primary)", backgroundColor: "rgba(59,130,246,0.05)", cursor: "default" }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", width: "100%", padding: "4px" }}>
+                        <span className="aspect-item-card-title" style={{ fontWeight: "700" }}>🎯 KKM (Lulus ≥)</span>
+                        <input 
+                          type="number" 
+                          className="form-input" 
+                          value={kkm} 
+                          min={0} 
+                          max={100} 
+                          onChange={e => {
+                            const kkmValue = e.target.value === "" ? "" : Number(e.target.value);
+                            setKkm(kkmValue);
+                            if (typeof kkmValue === "number" && kkmValue > 0) {
+                              const interval = Math.round((100 - kkmValue) / 3);
+                              setGradeC(kkmValue);
+                              setGradeB(kkmValue + interval);
+                              setGradeA(kkmValue + (interval * 2));
+                              setGradeD(0);
+                            }
+                          }} 
+                          style={{ padding: "6px 8px", fontSize: "0.88rem", maxWidth: "78px", textAlign: "center" }} 
+                        />
+                      </div>
+                    </div>
+
+                    {/* --- Batas Nilai Akhir (MaxCap) Inline Form --- */}
+                    <div
+                      className="aspect-item-card"
+                      style={{ border: "1px dashed #3b82f6", backgroundColor: "rgba(59,130,246,0.04)", cursor: "default", display: "flex", flexDirection: "column", gap: "8px" }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", width: "100%", padding: "4px 4px 0 4px" }}>
+                        <span className="aspect-item-card-title" style={{ fontWeight: "700" }}>🔒 Batas Nilai Akhir</span>
+                        <input
+                          type="number"
+                          className="form-input"
+                          value={maxCap}
+                          min={50}
+                          max={100}
+                          onChange={e => setMaxCap(e.target.value === "" ? "" : Number(e.target.value))}
+                          style={{ padding: "6px 8px", fontSize: "0.88rem", maxWidth: "78px", textAlign: "center" }}
+                        />
+                      </div>
+                      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", padding: "0 4px" }}>
+                        {[100, 95, 90, 85].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setMaxCap(preset)}
+                            style={{
+                              padding: "4px 10px",
+                              minHeight: "32px",
+                              fontSize: "0.75rem",
+                              borderRadius: "6px",
+                              fontWeight: "700",
+                              border: Number(maxCap) === preset ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                              backgroundColor: Number(maxCap) === preset ? "var(--primary)" : "var(--bg-secondary)",
+                              color: Number(maxCap) === preset ? "#fff" : "var(--text-secondary)",
+                              cursor: "pointer"
+                            }}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                      <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", padding: "0 4px 2px 4px", lineHeight: 1.4 }}>
+                        Maksimal N. AKHIR kelas (50–100). Input nilai tiap kolom tetap 0–100.
+                      </span>
+                    </div>
+
+                    {/* Template Class Actions (ditampilkan khusus di Tab Aturan mobile agar footer mobile ramping) */}
+                    <div className="mobile-template-actions" style={{ display: "none", flexDirection: "column", gap: "8px", marginTop: "4px" }}>
+                      <div style={{ fontSize: "0.74rem", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--text-muted)", padding: "4px 2px 0" }}>
+                        Salin / Terapkan Template Kelas
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleOpenDuplicate}
+                        className="btn btn-secondary"
+                        style={{ width: "100%", padding: "11px 14px", fontSize: "0.84rem", fontWeight: "700", justifyContent: "flex-start" }}
+                        disabled={isSavingBobot || isApplyingToOther}
+                      >
+                        📋 Salin Komponen dari Kelas Lain
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleOpenApplyToOther}
+                        className="btn btn-secondary"
+                        style={{ width: "100%", padding: "11px 14px", fontSize: "0.84rem", fontWeight: "700", justifyContent: "flex-start" }}
+                        disabled={isSavingBobot || isApplyingToOther}
+                      >
+                        📤 Terapkan Struktur ke Kelas Lain
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Merge Toolbar — muncul jika 2+ komponen mandiri dipilih */}
@@ -11706,12 +11834,22 @@ function DetailKelasContent({ params: paramsPromise }) {
                   <div className="animate-fade-in" style={{ padding: "12px", backgroundColor: "rgba(59,130,246,0.08)", borderTop: "1px solid rgba(59,130,246,0.2)", display: "flex", flexDirection: "column", gap: "8px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <span style={{ fontSize: "0.78rem", fontWeight: "700", color: "var(--primary)" }}>🔲 {selectedForGroup.size} Terpilih</span>
-                      <button onClick={() => setSelectedForGroup(new Set())} style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "0.75rem", cursor: "pointer", textDecoration: "underline" }}>Batal</button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedForGroup(new Set());
+                          setGroupSelectMode(false);
+                        }}
+                        style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "0.78rem", cursor: "pointer", textDecoration: "underline", padding: "4px" }}
+                      >
+                        Batal
+                      </button>
                     </div>
                     <button
+                      type="button"
                       onClick={() => { setMergeGroupName(""); setMergeModalOpen(true); }}
                       className="btn btn-primary"
-                      style={{ padding: "6px 10px", fontSize: "0.75rem", fontWeight: "700", width: "100%" }}
+                      style={{ padding: "8px 12px", minHeight: "38px", fontSize: "0.8rem", fontWeight: "700", width: "100%" }}
                     >
                       🔗 Gabung ke Kelompok
                     </button>
@@ -11721,44 +11859,90 @@ function DetailKelasContent({ params: paramsPromise }) {
 
               {/* --- PANEL KANAN: CONFIG DETAIL --- */}
               <div className={`aspect-content-panel ${mobileActiveView === "detail" ? "show-mobile" : "hide-mobile"}`}>
-                <button 
-                  onClick={() => setMobileActiveView("list")}
-                  className="mobile-back-btn"
-                  style={{
-                    display: "none",
-                    alignItems: "center",
-                    gap: "6px",
-                    background: "none",
-                    border: "none",
-                    color: "var(--primary)",
-                    fontWeight: "700",
-                    fontSize: "0.85rem",
-                    cursor: "pointer",
-                    padding: "8px 0",
-                    textAlign: "left",
-                    marginBottom: "12px",
-                    width: "fit-content"
-                  }}
-                >
-                  ← Kembali ke Daftar Komponen
-                </button>
                 {(() => {
-                  const activeAspect = kelas.kolomNilai.find(c => c.id === activeAspectId) || newAspects.find(a => a.id === activeAspectId);
+                  const allAspectsList = [...(kelas.kolomNilai || []), ...newAspects];
+                  const activeAspect = allAspectsList.find(c => c.id === activeAspectId);
+                  const currentActiveIndex = activeAspect ? allAspectsList.findIndex(c => c.id === activeAspect.id) : -1;
+                  const hasPrevAspect = currentActiveIndex > 0;
+                  const hasNextAspect = currentActiveIndex >= 0 && currentActiveIndex < allAspectsList.length - 1;
                   
                   if (!activeAspect) {
                     return (
-                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyItems: "center", justifyContent: "center", flex: 1, color: "var(--text-muted)", padding: "40px", textAlign: "center" }}>
-                        <span style={{ fontSize: "3rem", marginBottom: "16px" }}>⚖️</span>
-                        <h4 style={{ fontWeight: "700", color: "var(--text-primary)", marginBottom: "8px" }}>Belum Ada Komponen Terpilih</h4>
-                        <p style={{ fontSize: "0.82rem", maxWidth: "300px" }}>Pilih salah satu komponen nilai di sebelah kiri untuk dikonfigurasi, atau buat komponen baru.</p>
-                      </div>
+                      <>
+                        <div className="mobile-detail-topbar" style={{ display: "none" }}>
+                          <button
+                            type="button"
+                            onClick={() => setMobileActiveView("list")}
+                            className="mobile-back-chip"
+                          >
+                            ← Daftar
+                          </button>
+                        </div>
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyItems: "center", justifyContent: "center", flex: 1, color: "var(--text-muted)", padding: "40px", textAlign: "center" }}>
+                          <span style={{ fontSize: "3rem", marginBottom: "16px" }}>⚖️</span>
+                          <h4 style={{ fontWeight: "700", color: "var(--text-primary)", marginBottom: "8px" }}>Belum Ada Komponen Terpilih</h4>
+                          <p style={{ fontSize: "0.82rem", maxWidth: "300px" }}>Pilih salah satu komponen nilai di sebelah kiri untuk dikonfigurasi, atau buat komponen baru.</p>
+                        </div>
+                      </>
                     );
                   }
 
                   const isNew = newAspects.some(a => a.id === activeAspectId);
+                  const presensiLegacyBobot = kelas?.skemaPenilaian?.presensi?.digunakan
+                    ? (Number(kelas.skemaPenilaian.presensi.bobot) || 0)
+                    : 0;
+                  const otherAspectsBobot =
+                    (kelas.kolomNilai || [])
+                      .filter(c => c.id !== activeAspect.id)
+                      .reduce((sum, c) => sum + (Number(c.bobot) || 0), 0) +
+                    newAspects
+                      .filter(a => a.id !== activeAspect.id && a.nama.trim() !== "")
+                      .reduce((sum, a) => sum + (Number(a.bobot) || 0), 0) +
+                    presensiLegacyBobot;
+                  const remainingBobot = Math.max(0, 100 - otherAspectsBobot);
 
                   return (
-                    <div className="animate-fade-in aspect-content-detail">
+                    <>
+                      {/* Mobile Top Navigation Bar in Detail View */}
+                      <div className="mobile-detail-topbar" style={{ display: "none" }}>
+                        <button
+                          type="button"
+                          onClick={() => setMobileActiveView("list")}
+                          className="mobile-back-chip"
+                        >
+                          ← Daftar
+                        </button>
+                        <span
+                          className={`badge ${totalBobot === 100 ? "badge-success" : "badge-warning"}`}
+                          style={{ fontSize: "0.72rem", fontWeight: "800", padding: "4px 9px" }}
+                        >
+                          Total: {totalBobot}%
+                        </span>
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                          <button
+                            type="button"
+                            disabled={!hasPrevAspect}
+                            onClick={() => hasPrevAspect && setActiveAspectId(allAspectsList[currentActiveIndex - 1].id)}
+                            className="mobile-step-btn"
+                            title="Komponen sebelumnya"
+                            aria-label="Komponen sebelumnya"
+                          >
+                            ‹
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!hasNextAspect}
+                            onClick={() => hasNextAspect && setActiveAspectId(allAspectsList[currentActiveIndex + 1].id)}
+                            className="mobile-step-btn"
+                            title="Komponen berikutnya"
+                            aria-label="Komponen berikutnya"
+                          >
+                            ›
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="animate-fade-in aspect-content-detail">
                       {/* Name & Weight Row */}
                       <div className="aspect-form-row" style={{ display: "grid", gridTemplateColumns: "3fr 1fr", gap: "12px" }}>
                         <div className="form-group" style={{ margin: 0 }}>
@@ -11792,6 +11976,29 @@ function DetailKelasContent({ params: paramsPromise }) {
                             }}
                             style={{ padding: "10px 14px", textAlign: "center", width: "100%" }}
                           />
+                          {remainingBobot > 0 && Number(activeAspect.bobot || 0) !== remainingBobot && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isNew) handleNewAspectChange(activeAspect.id, 'bobot', String(remainingBobot));
+                                else handleBobotChange(activeAspect.id, String(remainingBobot));
+                              }}
+                              style={{
+                                marginTop: "6px",
+                                padding: "3px 8px",
+                                borderRadius: "999px",
+                                border: "1px solid rgba(59, 130, 246, 0.35)",
+                                backgroundColor: "rgba(59, 130, 246, 0.08)",
+                                color: "var(--primary)",
+                                fontSize: "0.72rem",
+                                fontWeight: "700",
+                                cursor: "pointer",
+                                width: "fit-content",
+                              }}
+                            >
+                              ⚡ Isi sisa: {remainingBobot}%
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -11880,14 +12087,13 @@ function DetailKelasContent({ params: paramsPromise }) {
                             checked={activeAspect.isPresensi || false}
                             onChange={(e) => {
                               if (isNew) {
-                                // If turning on, we might want to turn off others, but for new it's fine since it's just one array
                                 handleNewAspectChange(activeAspect.id, 'isPresensi', e.target.checked);
                               } else {
                                 handleIsPresensiChange(activeAspect.id, e.target.checked);
                               }
                             }}
                             disabled={!activeAspect.isPresensi && [...(kelas.kolomNilai || []), ...newAspects].some(c => c.isPresensi && c.id !== activeAspect.id)}
-                            style={{ marginTop: "4px", accentColor: "var(--primary)", width: "16px", height: "16px", cursor: "pointer" }}
+                            style={{ marginTop: "4px", accentColor: "var(--primary)", width: "18px", height: "18px", cursor: "pointer", flexShrink: 0 }}
                           />
                           <div>
                             <label style={{ fontSize: "0.9rem", fontWeight: "700", cursor: "pointer", color: "var(--text-primary)" }}>
@@ -11912,10 +12118,12 @@ function DetailKelasContent({ params: paramsPromise }) {
                           <span className="badge badge-success" style={{ fontSize: "0.7rem", backgroundColor: "rgba(16,185,129,0.08)" }}>Otomatis Tampil</span>
                         ) : (
                           <button
+                            type="button"
                             onClick={() => toggleAspectVisibility(activeAspect.id)}
                             className="btn btn-secondary"
                             style={{
-                              padding: "6px 12px",
+                              padding: "8px 12px",
+                              minHeight: "38px",
                               fontSize: "0.78rem",
                               fontWeight: "700",
                               borderColor: kelas.skemaPenilaian?.hiddenAspek?.includes(activeAspect.id) ? "var(--danger)" : "var(--success)",
@@ -11995,11 +12203,11 @@ function DetailKelasContent({ params: paramsPromise }) {
 
                             <div className="sub-aspect-list">
                               {(activeAspect.subKolom || []).map((sub, sIdx) => (
-                                <div key={sub.id} className="sub-aspect-row" style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: "6px" }}>
-                                  <div style={{ display: "flex", alignItems: "center", gap: "10px", width: "100%" }}>
+                                <div key={sub.id} className="sub-aspect-row">
+                                  <div className="sub-aspect-top-row">
                                     <input
                                       type="text"
-                                      className="form-input"
+                                      className="form-input sub-aspect-name-input"
                                       placeholder="Contoh: Tugas 1, Kuis 1, KD 3.1..."
                                       value={sub.nama}
                                       onChange={(e) => {
@@ -12011,7 +12219,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                           setKelas({ ...kelas, kolomNilai: newCols });
                                         }
                                       }}
-                                      style={{ padding: "6px 12px", fontSize: "0.85rem", flex: 1 }}
+                                      style={{ padding: "8px 12px", fontSize: "0.85rem" }}
                                     />
 
                                     {activeAspect.hitungMetode === "persentase" && (
@@ -12019,7 +12227,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                         type="text"
                                         inputMode="numeric"
                                         pattern="[0-9]*"
-                                        className="form-input"
+                                        className="form-input sub-aspect-weight-input"
                                         placeholder="%"
                                         value={sub.bobot !== null && sub.bobot !== undefined ? sub.bobot : ""}
                                         onChange={(e) => {
@@ -12034,67 +12242,57 @@ function DetailKelasContent({ params: paramsPromise }) {
                                             }
                                           }
                                         }}
-                                        style={{ padding: "6px 8px", fontSize: "0.85rem", width: "55px", textAlign: "center" }}
+                                        style={{ padding: "8px 8px", fontSize: "0.85rem", textAlign: "center" }}
                                       />
                                     )}
 
-                                    {/* Arrow Buttons to move up/down */}
-                                    <div style={{ display: "flex", gap: "2px", marginLeft: "4px" }}>
+                                    <div className="sub-aspect-actions">
                                       <button
+                                        type="button"
+                                        className="sub-aspect-action-btn"
                                         disabled={sIdx === 0}
                                         onClick={() => handleMoveSubAspect(sub.id, 'up')}
-                                        style={{
-                                          background: "none",
-                                          border: "none",
-                                          color: sIdx === 0 ? "var(--text-muted)" : "var(--text-primary)",
-                                          cursor: sIdx === 0 ? "not-allowed" : "pointer",
-                                          fontSize: "0.85rem",
-                                          padding: "4px"
-                                        }}
                                         title="Pindahkan Ke Atas"
+                                        aria-label="Naikkan sub-komponen"
                                       >
                                         ▲
                                       </button>
                                       <button
+                                        type="button"
+                                        className="sub-aspect-action-btn"
                                         disabled={sIdx === (activeAspect.subKolom || []).length - 1}
                                         onClick={() => handleMoveSubAspect(sub.id, 'down')}
-                                        style={{
-                                          background: "none",
-                                          border: "none",
-                                          color: sIdx === (activeAspect.subKolom || []).length - 1 ? "var(--text-muted)" : "var(--text-primary)",
-                                          cursor: sIdx === (activeAspect.subKolom || []).length - 1 ? "not-allowed" : "pointer",
-                                          fontSize: "0.85rem",
-                                          padding: "4px"
-                                        }}
                                         title="Pindahkan Ke Bawah"
+                                        aria-label="Turunkan sub-komponen"
                                       >
                                         ▼
                                       </button>
-                                    </div>
-
-                                    <button
-                                      onClick={() => {
-                                        if (isNew) {
-                                          const newSub = activeAspect.subKolom.filter(s => s.id !== sub.id);
-                                          handleNewAspectChange(activeAspect.id, 'subKolom', newSub);
-                                        } else {
-                                          const hasData = kelas.siswa.some(s => s.nilai && s.nilai[sub.id] !== undefined && s.nilai[sub.id] !== null && s.nilai[sub.id] !== "");
-                                          const deleteAction = () => {
-                                            const newCols = kelas.kolomNilai.map(c => c.id === activeAspect.id ? { ...c, subKolom: c.subKolom.filter(s => s.id !== sub.id) } : c);
-                                            setKelas({ ...kelas, kolomNilai: newCols });
-                                          };
-                                          if (hasData) {
-                                            triggerConfirm(`⚠️ PERINGATAN!\nsub-komponen "${sub.nama}" sudah memiliki data nilai siswa yang terisi!\n\nJika dihapus, nilai siswa di sub-komponen ini akan terhapus secara permanen saat Anda menekan Simpan.\n\nApakah Anda benar-benar yakin ingin menghapusnya?`, deleteAction, { confirmText: "Ya, Hapus Permanen", isDanger: true });
+                                      <button
+                                        type="button"
+                                        className="sub-aspect-action-btn is-danger"
+                                        onClick={() => {
+                                          if (isNew) {
+                                            const newSub = activeAspect.subKolom.filter(s => s.id !== sub.id);
+                                            handleNewAspectChange(activeAspect.id, 'subKolom', newSub);
                                           } else {
-                                            triggerConfirm(`Hapus sub-komponen ${sub.nama}?`, deleteAction, { confirmText: "Ya, Hapus", isDanger: true });
+                                            const hasData = kelas.siswa.some(s => s.nilai && s.nilai[sub.id] !== undefined && s.nilai[sub.id] !== null && s.nilai[sub.id] !== "");
+                                            const deleteAction = () => {
+                                              const newCols = kelas.kolomNilai.map(c => c.id === activeAspect.id ? { ...c, subKolom: c.subKolom.filter(s => s.id !== sub.id) } : c);
+                                              setKelas({ ...kelas, kolomNilai: newCols });
+                                            };
+                                            if (hasData) {
+                                              triggerConfirm(`⚠️ PERINGATAN!\nsub-komponen "${sub.nama}" sudah memiliki data nilai siswa yang terisi!\n\nJika dihapus, nilai siswa di sub-komponen ini akan terhapus secara permanen saat Anda menekan Simpan.\n\nApakah Anda benar-benar yakin ingin menghapusnya?`, deleteAction, { confirmText: "Ya, Hapus Permanen", isDanger: true });
+                                            } else {
+                                              triggerConfirm(`Hapus sub-komponen ${sub.nama}?`, deleteAction, { confirmText: "Ya, Hapus", isDanger: true });
+                                            }
                                           }
-                                        }
-                                      }}
-                                      style={{ background: "none", border: "none", color: "var(--danger)", cursor: "pointer", fontSize: "1rem", padding: "4px" }}
-                                      title="Hapus sub-komponen"
-                                    >
-                                      ✖
-                                    </button>
+                                        }}
+                                        title="Hapus sub-komponen"
+                                        aria-label="Hapus sub-komponen"
+                                      >
+                                        ✖
+                                      </button>
+                                    </div>
                                   </div>
 
                                   {/* TP Input Row */}
@@ -12123,7 +12321,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                           });
                                         }
                                       }}
-                                      style={{ padding: "4px 8px", fontSize: "0.78rem", flex: 1 }}
+                                      style={{ padding: "6px 10px", fontSize: "0.78rem", flex: 1 }}
                                     />
                                   </div>
                                 </div>
@@ -12131,6 +12329,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                             </div>
 
                             <button
+                              type="button"
                               onClick={() => {
                                 const newSubObj = { id: `${activeAspect.id}-sub-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`, nama: "", bobot: "", tp: "" };
                                 if (isNew) {
@@ -12142,14 +12341,15 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 }
                               }}
                               className="btn btn-secondary"
-                              style={{ fontSize: "0.78rem", padding: "6px 12px", color: "var(--primary)", width: "max-content", marginTop: "8px" }}
+                              style={{ fontSize: "0.8rem", padding: "8px 14px", minHeight: "38px", color: "var(--primary)", width: "max-content", marginTop: "8px" }}
                             >
                               ➕ Tambah sub-komponen
                             </button>
                           </div>
                         </div>
                       )}
-                    </div>
+                      </div>
+                    </>
                   );
                 })()}
               </div>
@@ -12167,7 +12367,7 @@ function DetailKelasContent({ params: paramsPromise }) {
               </div>
               <div className="aspect-modal-footer-buttons">
                 <button onClick={handleCloseKolomModal} className="btn btn-secondary" style={{ padding: "8px 16px", fontSize: "0.82rem" }} disabled={isSavingBobot}>
-                  Batal & Tutup
+                  Batal &amp; Tutup
                 </button>
                 <button onClick={handleOpenDuplicate} className="btn btn-secondary btn-salin-kelas" style={{ padding: "8px 16px", fontSize: "0.82rem" }} title="Salin Komponen & Bobot dari Kelas Lain" disabled={isSavingBobot || isApplyingToOther}>
                   📋 Salin dari Kelas Lain

@@ -2068,10 +2068,56 @@ input[type="date"].form-input {
 
 .sub-aspect-row {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   position: relative;
   padding-left: 24px;
+}
+
+.sub-aspect-top-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.sub-aspect-name-input {
+  flex: 1 1 170px;
+  min-width: 0;
+}
+
+.sub-aspect-weight-input {
+  width: 60px;
+  flex-shrink: 0;
+}
+
+.sub-aspect-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sub-aspect-action-btn {
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 4px;
+  border-radius: 6px;
+}
+
+.sub-aspect-action-btn:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.sub-aspect-action-btn.is-danger {
+  color: var(--danger);
+  font-size: 0.95rem;
 }
 
 .sub-aspect-row::before {
@@ -2089,6 +2135,69 @@ input[type="date"].form-input {
 .sub-aspect-row:last-child::before {
   height: 24px;
   bottom: auto;
+}
+
+.aspect-close-btn {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 1.05rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.aspect-header-chip-btn {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.aspect-header-chip-btn.is-active {
+  border-color: var(--primary);
+  background-color: var(--primary-glow);
+  color: var(--primary);
+}
+
+.mobile-komponen-tabs {
+  display: none;
+}
+
+.aspect-list-section,
+.aspect-aturan-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aspect-card-action-btn {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 4px;
+  border-radius: 6px;
+}
+
+.aspect-card-action-btn.is-danger {
+  color: var(--danger);
 }
 
 /* Help text styling */
@@ -2266,23 +2375,35 @@ input[type="date"].form-input {
 /* Responsive Modal Atur Aspek (Mobile) */
 @media (max-width: 640px) {
   .aspect-modal-card {
-    width: 95vw !important;
+    width: 96vw !important;
     height: 94dvh !important;
     max-height: 94dvh !important;
     min-height: 0 !important;
     margin: auto !important;
   }
 
+  .aspect-modal-card .form-input {
+    font-size: 16px !important;
+  }
+
   .aspect-modal-header {
-    padding: 16px 16px 10px 16px !important;
+    padding: 12px 14px !important;
+    align-items: center !important;
   }
 
   .aspect-modal-header h3 {
-    font-size: 1.15rem !important;
+    font-size: 1.05rem !important;
   }
 
   .aspect-modal-header p {
     font-size: 0.72rem !important;
+  }
+
+  .aspect-close-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
   }
 
   .aspect-sidebar-header {
@@ -2290,7 +2411,49 @@ input[type="date"].form-input {
   }
 
   .aspect-sidebar-header span {
-    font-size: 0.7rem !important;
+    font-size: 0.72rem !important;
+  }
+
+  .mobile-quick-add-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+  }
+
+  .mobile-komponen-tabs {
+    display: flex !important;
+    gap: 6px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-color);
+    background-color: var(--bg-secondary);
+    flex-shrink: 0;
+  }
+
+  .mobile-komponen-tab-btn {
+    flex: 1;
+    min-height: 38px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-primary);
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .mobile-komponen-tab-btn.is-active {
+    border-color: var(--primary);
+    background-color: rgba(59, 130, 246, 0.12);
+    color: var(--primary);
+  }
+
+  .aspect-list-section.is-mobile-hidden,
+  .aspect-aturan-section.is-mobile-hidden {
+    display: none !important;
+  }
+
+  .mobile-template-actions {
+    display: flex !important;
   }
 
   .aspect-modal-container {
@@ -2326,6 +2489,52 @@ input[type="date"].form-input {
   .mobile-back-btn {
     display: flex !important;
   }
+
+  .mobile-detail-topbar {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+  }
+
+  .mobile-back-chip {
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-primary);
+    color: var(--primary);
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .mobile-step-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 1.1rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mobile-step-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
   
   .aspect-sidebar-list {
     flex: 1 !important;
@@ -2336,27 +2545,32 @@ input[type="date"].form-input {
   }
   
   .aspect-item-card {
-    padding: 8px 10px !important;
-    gap: 4px !important;
+    padding: 10px 12px !important;
+    gap: 6px !important;
   }
 
   .aspect-item-card-title {
-    font-size: 0.82rem !important;
+    font-size: 0.88rem !important;
   }
 
   .aspect-item-card-meta {
-    gap: 4px !important;
+    gap: 6px !important;
   }
 
-  .aspect-item-card-meta .badge {
-    font-size: 0.55rem !important;
-    padding: 1px 4px !important;
+  .aspect-card-action-btn {
+    min-width: 34px;
+    min-height: 34px;
+    border: 1px solid var(--border-color) !important;
+    background-color: var(--bg-primary) !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
   
   .aspect-content-panel {
     flex: 1 !important;
     overflow-y: auto !important;
-    padding: 16px !important;
+    padding: 14px !important;
   }
 
   .aspect-content-detail {
@@ -2370,7 +2584,7 @@ input[type="date"].form-input {
 
   .selection-card-grid {
     grid-template-columns: 1fr !important;
-    gap: 12px !important;
+    gap: 10px !important;
   }
 
   .selection-card {
@@ -2386,6 +2600,33 @@ input[type="date"].form-input {
     gap: 10px !important;
   }
 
+  .sub-aspect-row {
+    padding-left: 0 !important;
+    padding: 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background-color: var(--bg-primary);
+  }
+
+  .sub-aspect-row::before {
+    display: none !important;
+  }
+
+  .sub-aspect-actions {
+    margin-left: auto;
+    gap: 6px;
+  }
+
+  .sub-aspect-action-btn {
+    min-width: 36px;
+    min-height: 36px;
+    border: 1px solid var(--border-color) !important;
+    background-color: var(--bg-secondary) !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
   .aspect-visibility-row {
     flex-direction: column !important;
     align-items: stretch !important;
@@ -2399,10 +2640,10 @@ input[type="date"].form-input {
   }
 
   .aspect-modal-footer {
-    padding: 12px 16px !important;
+    padding: 10px 14px !important;
     flex-direction: column !important;
     align-items: stretch !important;
-    gap: 12px !important;
+    gap: 8px !important;
   }
 
   .aspect-modal-footer > div:first-child {
@@ -2410,21 +2651,23 @@ input[type="date"].form-input {
     width: 100% !important;
   }
 
+  .btn-salin-kelas,
+  .btn-terapkan-kelas {
+    display: none !important;
+  }
+
   .aspect-modal-footer-buttons {
     display: grid !important;
-    grid-template-columns: 1fr 1fr !important;
+    grid-template-columns: 1fr 1.4fr !important;
     gap: 8px !important;
     width: 100% !important;
   }
 
   .aspect-modal-footer-buttons button {
     width: 100% !important;
-    padding: 10px 8px !important;
-    font-size: 0.8rem !important;
-  }
-
-  .btn-salin-kelas {
-    grid-column: span 2 !important;
+    min-height: 40px !important;
+    padding: 9px 10px !important;
+    font-size: 0.82rem !important;
   }
 }
 
