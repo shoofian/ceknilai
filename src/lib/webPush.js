@@ -1,5 +1,38 @@
 import * as webpush from 'web-push';
 import { supabase } from './db';
+import { isTemporaryNisn } from './studentIdentity';
+import {
+  extractNotifiableGradeChanges,
+  buildDailyPushPayload,
+  parseRetryCount,
+  formatRetryError,
+  isTransientPushError,
+} from './webPushHelpers';
+
+export { extractNotifiableGradeChanges, buildDailyPushPayload };
+
+const MAX_IN_CLAUSE = 200;
+const STUCK_PROCESSING_MS = 15 * 60 * 1000;
+const RETRY_DELAY_MS = 10 * 60 * 1000;
+const MAX_RETRY_ATTEMPTS = 2;
+const RETENTION_DAYS = 30;
+const DISPATCH_BATCH_SIZE = 500;
+const DISPATCH_MAX_ITEMS = 2000;
+const DISPATCH_TIME_BUDGET_MS = 45_000;
+const SEND_CONCURRENCY = 20;
+
+function chunkArray(arr, size) {
+  const chunks = [];
+  for (let i = 0; i < arr.length; i += size) {
+    chunks.push(arr.slice(i, i + size));
+  }
+  return chunks;
+}
+
+function dedupeCols(cols) {
+  if (!Array.isArray(cols)) return [];
+  return Array.from(new Set(cols.map((c) => String(c || '').trim()).filter(Boolean)));
+}
 
 export function ensureVapidConfig() {
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
@@ -30,48 +63,56 @@ try {
  * Menyimpan / memperbarui langganan Push Subscription siswa
  */
 export async function savePushSubscription({ nisn, subscription, userAgent = '' }) {
-  if (!supabase || !subscription?.endpoint) return { success: false, error: 'Invalid subscription' };
+  const cleanNisn = String(nisn || '').trim();
+  if (!supabase || !cleanNisn || !subscription?.endpoint) {
+    return { success: false, error: 'Invalid subscription' };
+  }
 
   try {
     const { endpoint, keys } = subscription;
-    const p256dh = keys?.p256dh || '';
-    const auth = keys?.auth || '';
+    const p256dh = String(keys?.p256dh || '').trim();
+    const auth = String(keys?.auth || '').trim();
+    if (!p256dh || !auth) {
+      return { success: false, error: 'Kunci enkripsi push subscription tidak lengkap.' };
+    }
 
-    // Cek apakah endpoint sudah ada
-    const { data: existing } = await supabase
+    const { data: existing, error: findErr } = await supabase
       .from('push_subscriptions')
       .select('id')
       .eq('endpoint', endpoint)
       .maybeSingle();
 
+    if (findErr) throw findErr;
+
+    const nowIso = new Date().toISOString();
     if (existing) {
       const { error: updateErr } = await supabase
         .from('push_subscriptions')
         .update({
-          nisn,
+          nisn: cleanNisn,
           p256dh,
           auth,
           user_agent: userAgent,
-          updated_at: new Date().toISOString()
+          updated_at: nowIso,
         })
         .eq('id', existing.id);
 
       if (updateErr) throw updateErr;
       return { success: true, updated: true };
-    } else {
-      const { error: insertErr } = await supabase
-        .from('push_subscriptions')
-        .insert({
-          nisn,
-          endpoint,
-          p256dh,
-          auth,
-          user_agent: userAgent
-        });
-
-      if (insertErr) throw insertErr;
-      return { success: true, created: true };
     }
+
+    const { error: insertErr } = await supabase
+      .from('push_subscriptions')
+      .insert({
+        nisn: cleanNisn,
+        endpoint,
+        p256dh,
+        auth,
+        user_agent: userAgent,
+      });
+
+    if (insertErr) throw insertErr;
+    return { success: true, created: true };
   } catch (err) {
     console.error('Error saving push subscription:', err);
     return { success: false, error: err.message };
@@ -79,14 +120,271 @@ export async function savePushSubscription({ nisn, subscription, userAgent = '' 
 }
 
 /**
- * Menambahkan atau memperpanjang antrean notifikasi nilai siswa (Debounce 5 menit)
- * @param {Object} params
- * @param {string} params.nisn
- * @param {string} params.kelasId
- * @param {string} params.namaKelas
- * @param {string} params.mataPelajaran
- * @param {string} params.namaSiswa
- * @param {Array<string>} params.kolomDiubah - Daftar nama kolom nilai yang baru saja diinput/diubah
+ * Mengecek status langganan perangkat di server untuk NISN tertentu tanpa membocorkan pemilik lain
+ */
+export async function getPushSubscriptionStatus({ nisn, endpoint }) {
+  if (!supabase || !endpoint) {
+    return { subscribed: false, ownedByOtherStudent: false };
+  }
+
+  try {
+    const cleanNisn = String(nisn || '').trim();
+    const { data, error } = await supabase
+      .from('push_subscriptions')
+      .select('nisn')
+      .eq('endpoint', endpoint)
+      .maybeSingle();
+
+    if (error || !data) {
+      return { subscribed: false, ownedByOtherStudent: false };
+    }
+
+    if (cleanNisn && String(data.nisn) === cleanNisn) {
+      return { subscribed: true, ownedByOtherStudent: false };
+    }
+
+    return { subscribed: false, ownedByOtherStudent: true };
+  } catch (err) {
+    console.error('Error checking push subscription status:', err);
+    return { subscribed: false, ownedByOtherStudent: false };
+  }
+}
+
+/**
+ * Menghapus langganan perangkat di server (berdasarkan endpoint dan opsional NISN)
+ */
+export async function deletePushSubscription({ nisn = null, endpoint }) {
+  if (!supabase || !endpoint) {
+    return { success: false, error: 'Endpoint tidak valid.' };
+  }
+
+  try {
+    let query = supabase
+      .from('push_subscriptions')
+      .delete()
+      .eq('endpoint', endpoint);
+
+    const cleanNisn = String(nisn || '').trim();
+    if (cleanNisn) {
+      query = query.eq('nisn', cleanNisn);
+    }
+
+    const { error } = await query;
+    if (error) throw error;
+    return { success: true };
+  } catch (err) {
+    console.error('Error deleting push subscription:', err);
+    return { success: false, error: err.message };
+  }
+}
+
+async function mergeAndSaveQueueEntry(entry, existingRows, nowIso) {
+  const rows = Array.isArray(existingRows) ? existingRows : [];
+
+  const mergedColsFromRows = rows.flatMap((r) => (Array.isArray(r.kolom_diubah) ? r.kolom_diubah : []));
+  const mergedKolom = dedupeCols([...mergedColsFromRows, ...entry.kolomDiubah]);
+
+  if (rows.length > 0) {
+    const primaryRow = rows[0];
+    const extraIds = rows.slice(1).map((r) => r.id).filter(Boolean);
+
+    const { error: updateErr } = await supabase
+      .from('antrean_notifikasi_nilai')
+      .update({
+        nama_kelas: entry.namaKelas,
+        mata_pelajaran: entry.mataPelajaran,
+        nama_siswa: entry.namaSiswa,
+        kolom_diubah: mergedKolom,
+        kirim_pada: nowIso,
+        updated_at: nowIso,
+      })
+      .eq('id', primaryRow.id);
+
+    if (updateErr) {
+      console.error('Error updating notification queue:', updateErr);
+      return false;
+    }
+
+    if (extraIds.length > 0) {
+      await supabase.from('antrean_notifikasi_nilai').delete().in('id', extraIds);
+    }
+    return true;
+  }
+
+  const { error: insertErr } = await supabase
+    .from('antrean_notifikasi_nilai')
+    .insert({
+      nisn: entry.nisn,
+      kelas_id: entry.kelasId,
+      nama_kelas: entry.namaKelas,
+      mata_pelajaran: entry.mataPelajaran,
+      nama_siswa: entry.namaSiswa,
+      kolom_diubah: entry.kolomDiubah,
+      kirim_pada: nowIso,
+      status: 'pending',
+    });
+
+  if (!insertErr) return true;
+
+  // Handle race condition jika index unik partial idx_antrean_unique_pending memicu 23505
+  if (insertErr.code === '23505') {
+    const { data: concurrentRows, error: refetchErr } = await supabase
+      .from('antrean_notifikasi_nilai')
+      .select('id, kolom_diubah')
+      .eq('nisn', entry.nisn)
+      .eq('kelas_id', entry.kelasId)
+      .eq('status', 'pending')
+      .order('created_at', { ascending: true });
+
+    if (!refetchErr && concurrentRows && concurrentRows.length > 0) {
+      const retryMerged = dedupeCols([
+        ...concurrentRows.flatMap((r) => (Array.isArray(r.kolom_diubah) ? r.kolom_diubah : [])),
+        ...entry.kolomDiubah,
+      ]);
+      const { error: retryUpdateErr } = await supabase
+        .from('antrean_notifikasi_nilai')
+        .update({
+          nama_kelas: entry.namaKelas,
+          mata_pelajaran: entry.mataPelajaran,
+          nama_siswa: entry.namaSiswa,
+          kolom_diubah: retryMerged,
+          kirim_pada: nowIso,
+          updated_at: nowIso,
+        })
+        .eq('id', concurrentRows[0].id);
+
+      if (!retryUpdateErr) {
+        if (concurrentRows.length > 1) {
+          await supabase
+            .from('antrean_notifikasi_nilai')
+            .delete()
+            .in('id', concurrentRows.slice(1).map((r) => r.id));
+        }
+        return true;
+      }
+    }
+  }
+
+  console.error('Error inserting notification queue:', insertErr);
+  return false;
+}
+
+/**
+ * Mengantrekan notifikasi nilai secara massal (hanya untuk siswa yang berlangganan push,
+ * bebas duplikasi per (nisn, kelas_id), siap dikirim pada jadwal ringkasan pagi 07.00 WITA).
+ */
+export async function enqueueGradeNotificationsBulk(entries = []) {
+  if (!supabase || !Array.isArray(entries) || entries.length === 0) {
+    return { enqueued: 0, skippedNoSub: 0 };
+  }
+
+  try {
+    const groupedMap = new Map();
+
+    for (const raw of entries) {
+      const cleanNisn = String(raw?.nisn || '').trim();
+      const cleanKelasId = String(raw?.kelasId || '').trim();
+      const cleanCols = dedupeCols(raw?.kolomDiubah);
+
+      if (!cleanNisn || !cleanKelasId || isTemporaryNisn(cleanNisn) || cleanCols.length === 0) {
+        continue;
+      }
+
+      const key = `${cleanNisn}::${cleanKelasId}`;
+      if (!groupedMap.has(key)) {
+        groupedMap.set(key, {
+          key,
+          nisn: cleanNisn,
+          kelasId: cleanKelasId,
+          namaKelas: String(raw?.namaKelas || ''),
+          mataPelajaran: String(raw?.mataPelajaran || ''),
+          namaSiswa: String(raw?.namaSiswa || ''),
+          kolomDiubah: cleanCols,
+        });
+      } else {
+        const existing = groupedMap.get(key);
+        existing.kolomDiubah = dedupeCols([...existing.kolomDiubah, ...cleanCols]);
+        if (raw?.namaKelas) existing.namaKelas = String(raw.namaKelas);
+        if (raw?.mataPelajaran) existing.mataPelajaran = String(raw.mataPelajaran);
+        if (raw?.namaSiswa) existing.namaSiswa = String(raw.namaSiswa);
+      }
+    }
+
+    const groupedEntries = Array.from(groupedMap.values());
+    if (groupedEntries.length === 0) {
+      return { enqueued: 0, skippedNoSub: 0 };
+    }
+
+    // Pre-check push_subscriptions dalam batch agar siswa tanpa langganan tidak memenuhi antrean
+    const uniqueNisns = Array.from(new Set(groupedEntries.map((e) => e.nisn)));
+    const subscribedNisnSet = new Set();
+
+    for (const nisnChunk of chunkArray(uniqueNisns, MAX_IN_CLAUSE)) {
+      const { data: subRows, error: subErr } = await supabase
+        .from('push_subscriptions')
+        .select('nisn')
+        .in('nisn', nisnChunk);
+
+      if (subErr) {
+        console.error('Error pre-checking push subscriptions:', subErr);
+        return { enqueued: 0, skippedNoSub: 0, error: subErr.message };
+      }
+
+      (subRows || []).forEach((r) => {
+        if (r?.nisn) subscribedNisnSet.add(String(r.nisn).trim());
+      });
+    }
+
+    const subscribedEntries = groupedEntries.filter((e) => subscribedNisnSet.has(e.nisn));
+    const skippedNoSub = groupedEntries.length - subscribedEntries.length;
+
+    if (subscribedEntries.length === 0) {
+      return { enqueued: 0, skippedNoSub };
+    }
+
+    // Ambil seluruh antrean pending yang sudah ada untuk siswa berlangganan (hindari .maybeSingle)
+    const subscribedNisns = Array.from(new Set(subscribedEntries.map((e) => e.nisn)));
+    const existingByKey = new Map();
+
+    for (const nisnChunk of chunkArray(subscribedNisns, MAX_IN_CLAUSE)) {
+      const { data: pendingRows, error: pendingErr } = await supabase
+        .from('antrean_notifikasi_nilai')
+        .select('id, nisn, kelas_id, kolom_diubah, created_at')
+        .in('nisn', nisnChunk)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true });
+
+      if (pendingErr) {
+        console.error('Error fetching pending queue rows:', pendingErr);
+        return { enqueued: 0, skippedNoSub, error: pendingErr.message };
+      }
+
+      (pendingRows || []).forEach((row) => {
+        const key = `${String(row.nisn).trim()}::${String(row.kelas_id).trim()}`;
+        if (!existingByKey.has(key)) existingByKey.set(key, []);
+        existingByKey.get(key).push(row);
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    let enqueued = 0;
+
+    for (const chunk of chunkArray(subscribedEntries, 10)) {
+      const results = await Promise.all(
+        chunk.map((entry) => mergeAndSaveQueueEntry(entry, existingByKey.get(entry.key), nowIso))
+      );
+      enqueued += results.filter(Boolean).length;
+    }
+
+    return { enqueued, skippedNoSub };
+  } catch (err) {
+    console.error('Unexpected error in enqueueGradeNotificationsBulk:', err);
+    return { enqueued: 0, skippedNoSub: 0, error: err.message };
+  }
+}
+
+/**
+ * Mengantrekan notifikasi nilai untuk 1 siswa
  */
 export async function enqueueGradeNotification({
   nisn,
@@ -94,245 +392,430 @@ export async function enqueueGradeNotification({
   namaKelas = '',
   mataPelajaran = '',
   namaSiswa = '',
-  kolomDiubah = []
+  kolomDiubah = [],
 }) {
-  if (!supabase || !nisn || !kelasId || !kolomDiubah.length) return false;
+  const res = await enqueueGradeNotificationsBulk([
+    { nisn, kelasId, namaKelas, mataPelajaran, namaSiswa, kolomDiubah },
+  ]);
+  return res.enqueued > 0;
+}
 
-  try {
-    // 5 menit dari sekarang
-    const delayMinutes = 5;
-    const kirimPada = new Date(Date.now() + delayMinutes * 60 * 1000).toISOString();
+/**
+ * Mengembalikan baris menjadi pending dengan aman meski index unik idx_antrean_unique_pending aktif
+ */
+async function requeueRowSafely(row, kirimPadaIso, errorMessage = null) {
+  const updatePayload = {
+    status: 'pending',
+    kirim_pada: kirimPadaIso,
+    updated_at: new Date().toISOString(),
+  };
+  if (errorMessage !== null) {
+    updatePayload.error_message = errorMessage;
+  }
 
-    // Cek apakah siswa ini sudah memiliki antrean pending di kelas ini
-    const { data: existingQueue } = await supabase
+  const { error } = await supabase
+    .from('antrean_notifikasi_nilai')
+    .update(updatePayload)
+    .eq('id', row.id);
+
+  if (!error) return true;
+
+  if (error.code === '23505') {
+    const { data: existingRows } = await supabase
       .from('antrean_notifikasi_nilai')
       .select('id, kolom_diubah')
-      .eq('nisn', nisn)
-      .eq('kelas_id', kelasId)
+      .eq('nisn', row.nisn)
+      .eq('kelas_id', row.kelas_id)
       .eq('status', 'pending')
-      .maybeSingle();
+      .order('created_at', { ascending: true });
 
-    if (existingQueue) {
-      // Gabungkan daftar kolom tanpa duplikasi
-      const prevKolom = Array.isArray(existingQueue.kolom_diubah) ? existingQueue.kolom_diubah : [];
-      const mergedKolom = Array.from(new Set([...prevKolom, ...kolomDiubah]));
-
-      const { error: updateErr } = await supabase
+    if (existingRows && existingRows.length > 0) {
+      const mergedCols = dedupeCols([
+        ...existingRows.flatMap((r) => (Array.isArray(r.kolom_diubah) ? r.kolom_diubah : [])),
+        ...(Array.isArray(row.kolom_diubah) ? row.kolom_diubah : []),
+      ]);
+      await supabase
         .from('antrean_notifikasi_nilai')
         .update({
-          nama_kelas: namaKelas,
-          mata_pelajaran: mataPelajaran,
-          nama_siswa: namaSiswa,
-          kolom_diubah: mergedKolom,
-          kirim_pada: kirimPada, // Reset timer 5 menit lagi
-          updated_at: new Date().toISOString()
+          kolom_diubah: mergedCols,
+          kirim_pada: kirimPadaIso,
+          updated_at: new Date().toISOString(),
         })
-        .eq('id', existingQueue.id);
-
-      if (updateErr) {
-        console.error('Error updating notification queue:', updateErr);
-        return false;
-      }
-      return true;
-    } else {
-      // Buat antrean baru
-      const { error: insertErr } = await supabase
-        .from('antrean_notifikasi_nilai')
-        .insert({
-          nisn,
-          kelas_id: kelasId,
-          nama_kelas: namaKelas,
-          mata_pelajaran: mataPelajaran,
-          nama_siswa: namaSiswa,
-          kolom_diubah: kolomDiubah,
-          kirim_pada: kirimPada,
-          status: 'pending'
-        });
-
-      if (insertErr) {
-        console.error('Error inserting notification queue:', insertErr);
-        return false;
-      }
+        .eq('id', existingRows[0].id);
+      await supabase.from('antrean_notifikasi_nilai').delete().eq('id', row.id);
       return true;
     }
-  } catch (err) {
-    console.error('Unexpected error in enqueueGradeNotification:', err);
-    return false;
+  }
+
+  console.error('Error requeuing notification row:', error);
+  return false;
+}
+
+/**
+ * Memulihkan baris 'processing' yang menggantung > 15 menit (akibat fungsi timeout/crash)
+ */
+async function recoverStuckProcessingRows() {
+  const cutoffIso = new Date(Date.now() - STUCK_PROCESSING_MS).toISOString();
+  const nowIso = new Date().toISOString();
+
+  const { data: stuckRows, error } = await supabase
+    .from('antrean_notifikasi_nilai')
+    .select('id, nisn, kelas_id, kolom_diubah')
+    .eq('status', 'processing')
+    .lt('updated_at', cutoffIso)
+    .limit(200);
+
+  if (error || !stuckRows || stuckRows.length === 0) return;
+
+  const { error: bulkErr } = await supabase
+    .from('antrean_notifikasi_nilai')
+    .update({ status: 'pending', kirim_pada: nowIso, updated_at: nowIso })
+    .in('id', stuckRows.map((r) => r.id))
+    .eq('status', 'processing');
+
+  if (bulkErr && bulkErr.code === '23505') {
+    for (const row of stuckRows) {
+      await requeueRowSafely(row, nowIso, null);
+    }
   }
 }
 
 /**
- * Memproses dan mengirim notifikasi yang masa tunggunya (5 menit) sudah tercapai
+ * Membersihkan riwayat antrean terminal (> 30 hari) agar tabel tetap ringan
+ */
+async function cleanupOldQueueRows() {
+  const cutoffIso = new Date(Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  await supabase
+    .from('antrean_notifikasi_nilai')
+    .delete()
+    .in('status', ['sent', 'no_subscription', 'failed'])
+    .lt('updated_at', cutoffIso);
+}
+
+/**
+ * Memproses dan mengirim notifikasi nilai harian (dikelompokkan 1 notifikasi per siswa per eksekusi)
  */
 export async function processPendingNotifications({ force = false } = {}) {
-  if (!supabase) return { processed: 0, sent: 0, error: 'Database not configured' };
+  if (!supabase) {
+    return { processed: 0, sent: 0, error: 'Database not configured' };
+  }
+
+  const startedAt = Date.now();
+  let totalProcessed = 0;
+  let totalGroupedStudents = 0;
+  let totalSent = 0;
+  let totalRetried = 0;
+  let totalFailed = 0;
+  let totalNoSubscription = 0;
+  let totalExpiredCleaned = 0;
 
   try {
-    const nowIso = new Date().toISOString();
+    await recoverStuckProcessingRows();
 
-    // Ambil antrean pending yang kirim_pada <= sekarang (atau semua pending jika force=true)
-    let query = supabase
-      .from('antrean_notifikasi_nilai')
-      .select('*')
-      .eq('status', 'pending');
+    while (
+      Date.now() - startedAt < DISPATCH_TIME_BUDGET_MS &&
+      totalProcessed < DISPATCH_MAX_ITEMS
+    ) {
+      const nowIso = new Date().toISOString();
+      const batchLimit = Math.min(DISPATCH_BATCH_SIZE, DISPATCH_MAX_ITEMS - totalProcessed);
 
-    if (!force) {
-      query = query.lte('kirim_pada', nowIso);
-    }
+      let candidateQuery = supabase
+        .from('antrean_notifikasi_nilai')
+        .select('id')
+        .eq('status', 'pending');
 
-    const { data: readyItems, error: fetchErr } = await query.limit(500);
+      if (!force) {
+        candidateQuery = candidateQuery.lte('kirim_pada', nowIso);
+      }
 
-    if (fetchErr) {
-      console.error('Error fetching ready notification queue:', fetchErr);
-      return { processed: 0, sent: 0, error: fetchErr.message };
-    }
+      const { data: candidates, error: fetchErr } = await candidateQuery
+        .order('kirim_pada', { ascending: true })
+        .limit(batchLimit);
 
-    if (!readyItems || readyItems.length === 0) {
-      return { processed: 0, sent: 0, message: 'Tidak ada antrean siap kirim' };
-    }
+      if (fetchErr) {
+        console.error('Error fetching ready notification queue:', fetchErr);
+        return {
+          processed: totalProcessed,
+          groupedStudents: totalGroupedStudents,
+          sent: totalSent,
+          retried: totalRetried,
+          failed: totalFailed,
+          noSubscription: totalNoSubscription,
+          expiredCleaned: totalExpiredCleaned,
+          error: fetchErr.message,
+        };
+      }
 
-    // Pastikan VAPID terkonfigurasi sebelum memproses
-    ensureVapidConfig();
+      if (!candidates || candidates.length === 0) {
+        break;
+      }
 
-    // Batch-fetch seluruh push_subscriptions untuk semua NISN dalam 1 query (hindari N+1)
-    const uniqueNisns = Array.from(new Set(readyItems.map(item => item.nisn).filter(Boolean)));
-    const subsByNisn = new Map();
-    if (uniqueNisns.length > 0) {
-      const { data: allSubs, error: subErr } = await supabase
-        .from('push_subscriptions')
-        .select('*')
-        .in('nisn', uniqueNisns);
+      // Validasi VAPID sebelum mengklaim baris ke status 'processing'
+      ensureVapidConfig();
 
-      if (subErr) {
-        console.error('Error batch-fetching push subscriptions:', subErr);
-      } else {
-        (allSubs || []).forEach(sub => {
-          if (!subsByNisn.has(sub.nisn)) subsByNisn.set(sub.nisn, []);
-          subsByNisn.get(sub.nisn).push(sub);
+      const candidateIds = candidates.map((c) => c.id);
+      const claimIso = new Date().toISOString();
+
+      // Atomic claim: mencegah eksekusi cron/force ganda mengirim notifikasi 2x
+      const claimedItems = [];
+      for (const idChunk of chunkArray(candidateIds, MAX_IN_CLAUSE)) {
+        const { data: chunkClaimed, error: claimErr } = await supabase
+          .from('antrean_notifikasi_nilai')
+          .update({ status: 'processing', updated_at: claimIso })
+          .in('id', idChunk)
+          .eq('status', 'pending')
+          .select('*');
+
+        if (claimErr) {
+          console.error('Error claiming notification rows:', claimErr);
+          throw claimErr;
+        }
+        if (chunkClaimed) {
+          claimedItems.push(...chunkClaimed);
+        }
+      }
+
+      if (claimedItems.length === 0) {
+        break;
+      }
+
+      totalProcessed += claimedItems.length;
+
+      // Batch-fetch seluruh push_subscriptions untuk semua NISN dalam batch
+      const uniqueNisns = Array.from(
+        new Set(claimedItems.map((item) => String(item.nisn || '').trim()).filter(Boolean))
+      );
+      const subsByNisn = new Map();
+
+      for (const nisnChunk of chunkArray(uniqueNisns, MAX_IN_CLAUSE)) {
+        const { data: chunkSubs, error: subErr } = await supabase
+          .from('push_subscriptions')
+          .select('*')
+          .in('nisn', nisnChunk);
+
+        if (subErr) {
+          console.error('Error batch-fetching push subscriptions:', subErr);
+          const rollbackIso = new Date().toISOString();
+          for (const item of claimedItems) {
+            await requeueRowSafely(item, rollbackIso, null);
+          }
+          return {
+            processed: totalProcessed,
+            groupedStudents: totalGroupedStudents,
+            sent: totalSent,
+            retried: totalRetried,
+            failed: totalFailed,
+            noSubscription: totalNoSubscription,
+            expiredCleaned: totalExpiredCleaned,
+            error: subErr.message,
+          };
+        }
+
+        (chunkSubs || []).forEach((sub) => {
+          const cleanNisn = String(sub.nisn || '').trim();
+          if (!subsByNisn.has(cleanNisn)) subsByNisn.set(cleanNisn, []);
+          subsByNisn.get(cleanNisn).push(sub);
         });
       }
-    }
 
-    const nowDoneIso = new Date().toISOString();
-    const noSubIds = [];
-    const sentIds = [];
-    const failedUpdates = [];
-    const expiredSubIds = [];
-    let sentTotal = 0;
+      // Kelompokkan baris antrean per siswa agar siswa mendapat maksimal 1 digest gabungan
+      const itemsByNisn = new Map();
+      for (const item of claimedItems) {
+        const cleanNisn = String(item.nisn || '').trim();
+        if (!itemsByNisn.has(cleanNisn)) itemsByNisn.set(cleanNisn, []);
+        itemsByNisn.get(cleanNisn).push(item);
+      }
 
-    const itemsWithSubs = [];
-    for (const item of readyItems) {
-      const subs = subsByNisn.get(item.nisn);
-      if (!subs || subs.length === 0) {
-        noSubIds.push(item.id);
-      } else {
-        itemsWithSubs.push({ item, subs });
+      const noSubIds = [];
+      const sentIds = [];
+      const retryJobs = [];
+      const failedJobs = [];
+      const expiredSubIds = [];
+      const studentDispatchJobs = [];
+
+      for (const [nisn, studentItems] of itemsByNisn.entries()) {
+        const subs = subsByNisn.get(nisn);
+        if (!subs || subs.length === 0) {
+          studentItems.forEach((it) => noSubIds.push(it.id));
+        } else {
+          studentDispatchJobs.push({ nisn, items: studentItems, subs });
+        }
+      }
+
+      totalGroupedStudents += studentDispatchJobs.length;
+
+      for (const dispatchBatch of chunkArray(studentDispatchJobs, SEND_CONCURRENCY)) {
+        await Promise.allSettled(
+          dispatchBatch.map(async ({ nisn, items, subs }) => {
+            const payloadObj = buildDailyPushPayload({ nisn, items });
+            const payloadJson = JSON.stringify(payloadObj);
+
+            let sentForStudent = 0;
+            let lastPushError = null;
+            let hasTransientError = false;
+            let hasPermanentOnlyFailure = true;
+
+            await Promise.allSettled(
+              subs.map(async (sub) => {
+                try {
+                  await webpush.sendNotification(
+                    {
+                      endpoint: sub.endpoint,
+                      keys: { p256dh: sub.p256dh, auth: sub.auth },
+                    },
+                    payloadJson,
+                    {
+                      TTL: 43200,
+                      urgency: 'normal',
+                    }
+                  );
+                  sentForStudent++;
+                } catch (pushErr) {
+                  lastPushError =
+                    pushErr?.body ||
+                    pushErr?.message ||
+                    (typeof pushErr === 'object' ? JSON.stringify(pushErr) : String(pushErr));
+                  console.error(
+                    `Gagal kirim Web Push ke endpoint (${String(sub.endpoint || '').slice(0, 30)}...):`,
+                    lastPushError
+                  );
+                  if (pushErr?.statusCode === 410 || pushErr?.statusCode === 404) {
+                    expiredSubIds.push(sub.id);
+                  }
+                  if (isTransientPushError(pushErr)) {
+                    hasTransientError = true;
+                    hasPermanentOnlyFailure = false;
+                  }
+                }
+              })
+            );
+
+            totalSent += sentForStudent;
+            if (sentForStudent > 0) {
+              items.forEach((it) => sentIds.push(it.id));
+              return;
+            }
+
+            const maxRetry = items.reduce(
+              (max, it) => Math.max(max, parseRetryCount(it.error_message)),
+              0
+            );
+
+            if (hasTransientError && !hasPermanentOnlyFailure && maxRetry < MAX_RETRY_ATTEMPTS) {
+              const retryAtIso = new Date(Date.now() + RETRY_DELAY_MS).toISOString();
+              const retryErrorMsg = formatRetryError(
+                maxRetry + 1,
+                lastPushError || 'Kegagalan jaringan sementara'
+              );
+              items.forEach((it) => {
+                retryJobs.push({ row: it, retryAtIso, errorMessage: retryErrorMsg });
+              });
+              totalRetried += items.length;
+            } else {
+              const finalError = lastPushError || 'Semua endpoint push gagal dihubungi';
+              items.forEach((it) => {
+                failedJobs.push({ id: it.id, error: finalError });
+              });
+              totalFailed += items.length;
+            }
+          })
+        );
+      }
+
+      const doneIso = new Date().toISOString();
+      const dbOps = [];
+
+      if (expiredSubIds.length > 0) {
+        totalExpiredCleaned += expiredSubIds.length;
+        chunkArray(expiredSubIds, MAX_IN_CLAUSE).forEach((chunk) => {
+          dbOps.push(supabase.from('push_subscriptions').delete().in('id', chunk));
+        });
+      }
+
+      if (noSubIds.length > 0) {
+        totalNoSubscription += noSubIds.length;
+        chunkArray(noSubIds, MAX_IN_CLAUSE).forEach((chunk) => {
+          dbOps.push(
+            supabase
+              .from('antrean_notifikasi_nilai')
+              .update({
+                status: 'no_subscription',
+                error_message: 'Siswa belum mengaktifkan notifikasi di HP',
+                updated_at: doneIso,
+              })
+              .in('id', chunk)
+          );
+        });
+      }
+
+      if (sentIds.length > 0) {
+        chunkArray(sentIds, MAX_IN_CLAUSE).forEach((chunk) => {
+          dbOps.push(
+            supabase
+              .from('antrean_notifikasi_nilai')
+              .update({
+                status: 'sent',
+                error_message: null,
+                updated_at: doneIso,
+              })
+              .in('id', chunk)
+          );
+        });
+      }
+
+      if (failedJobs.length > 0) {
+        failedJobs.forEach((f) => {
+          dbOps.push(
+            supabase
+              .from('antrean_notifikasi_nilai')
+              .update({
+                status: 'failed',
+                error_message: String(f.error).slice(0, 500),
+                updated_at: doneIso,
+              })
+              .eq('id', f.id)
+          );
+        });
+      }
+
+      if (retryJobs.length > 0) {
+        retryJobs.forEach(({ row, retryAtIso, errorMessage }) => {
+          dbOps.push(requeueRowSafely(row, retryAtIso, errorMessage));
+        });
+      }
+
+      if (dbOps.length > 0) {
+        await Promise.allSettled(dbOps);
+      }
+
+      if (candidates.length < batchLimit) {
+        break;
       }
     }
 
-    // Kirim notifikasi secara paralel dalam batch berukuran 20
-    const CONCURRENCY = 20;
-    for (let i = 0; i < itemsWithSubs.length; i += CONCURRENCY) {
-      const batch = itemsWithSubs.slice(i, i + CONCURRENCY);
-      await Promise.allSettled(
-        batch.map(async ({ item, subs }) => {
-          const kolomList = Array.isArray(item.kolom_diubah) ? item.kolom_diubah.join(', ') : 'Tugas';
-          const mapelOrKelas = item.mata_pelajaran ? `${item.mata_pelajaran} (${item.nama_kelas || ''})` : (item.nama_kelas || 'Kelas');
+    await cleanupOldQueueRows();
 
-          const payload = JSON.stringify({
-            title: `📊 Nilai Baru: ${mapelOrKelas}`,
-            body: `Halo ${item.nama_siswa || ''}! Nilai ${kolomList} Anda telah selesai diinput oleh guru.`,
-            url: `/?nisn=${encodeURIComponent(item.nisn)}`
-          });
-
-          let sentCountForItem = 0;
-          let lastPushError = null;
-
-          await Promise.allSettled(
-            subs.map(async (sub) => {
-              try {
-                await webpush.sendNotification(
-                  {
-                    endpoint: sub.endpoint,
-                    keys: { p256dh: sub.p256dh, auth: sub.auth }
-                  },
-                  payload
-                );
-                sentCountForItem++;
-              } catch (pushErr) {
-                lastPushError = pushErr.body || pushErr.message || (typeof pushErr === 'object' ? JSON.stringify(pushErr) : String(pushErr));
-                console.error(`Gagal kirim Web Push ke endpoint (${sub.endpoint.slice(0, 30)}...):`, lastPushError);
-                if (pushErr.statusCode === 410 || pushErr.statusCode === 404) {
-                  expiredSubIds.push(sub.id);
-                }
-              }
-            })
-          );
-
-          sentTotal += sentCountForItem;
-          if (sentCountForItem > 0) {
-            sentIds.push(item.id);
-          } else {
-            failedUpdates.push({
-              id: item.id,
-              error: lastPushError || 'Semua endpoint push gagal dihubungi'
-            });
-          }
-        })
-      );
-    }
-
-    // Batch DB updates & cleanup
-    const dbOps = [];
-    if (expiredSubIds.length > 0) {
-      dbOps.push(supabase.from('push_subscriptions').delete().in('id', expiredSubIds));
-    }
-    if (noSubIds.length > 0) {
-      dbOps.push(
-        supabase
-          .from('antrean_notifikasi_nilai')
-          .update({
-            status: 'no_subscription',
-            error_message: 'Siswa belum mengaktifkan notifikasi di HP',
-            updated_at: nowDoneIso
-          })
-          .in('id', noSubIds)
-      );
-    }
-    if (sentIds.length > 0) {
-      dbOps.push(
-        supabase
-          .from('antrean_notifikasi_nilai')
-          .update({
-            status: 'sent',
-            error_message: null,
-            updated_at: nowDoneIso
-          })
-          .in('id', sentIds)
-      );
-    }
-    if (failedUpdates.length > 0) {
-      failedUpdates.forEach(f => {
-        dbOps.push(
-          supabase
-            .from('antrean_notifikasi_nilai')
-            .update({
-              status: 'failed',
-              error_message: f.error,
-              updated_at: nowDoneIso
-            })
-            .eq('id', f.id)
-        );
-      });
-    }
-
-    if (dbOps.length > 0) {
-      await Promise.allSettled(dbOps);
-    }
-
-    return { processed: readyItems.length, sent: sentTotal };
+    return {
+      processed: totalProcessed,
+      groupedStudents: totalGroupedStudents,
+      sent: totalSent,
+      retried: totalRetried,
+      failed: totalFailed,
+      noSubscription: totalNoSubscription,
+      expiredCleaned: totalExpiredCleaned,
+      ...(totalProcessed === 0 ? { message: 'Tidak ada antrean siap kirim' } : {}),
+    };
   } catch (err) {
     console.error('Error in processPendingNotifications:', err);
-    return { processed: 0, sent: 0, error: err.message };
+    return {
+      processed: totalProcessed,
+      groupedStudents: totalGroupedStudents,
+      sent: totalSent,
+      retried: totalRetried,
+      failed: totalFailed,
+      noSubscription: totalNoSubscription,
+      expiredCleaned: totalExpiredCleaned,
+      error: err.message,
+    };
   }
 }

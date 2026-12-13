@@ -8,8 +8,22 @@ import Link from "next/link";
 import html2canvas from "html2canvas";
 import PushNotificationManager from "@/components/PushNotificationManager";
 import PinDigitInput from "@/components/PinDigitInput";
+import UserAvatar from "@/components/UserAvatar";
+import PhotoCropUploadModal from "@/components/PhotoCropUploadModal";
+import { canStudentUpdatePhoto } from "@/lib/avatarHelpers";
 import { getBonusStarWeight } from "@/lib/bonusStars";
 import { roundScore, formatScore } from "@/lib/gradeFormat";
+import {
+  TICKET_TYPES,
+  TICKET_CONTEXT_OPTIONS,
+  MAX_ACTIVE_TICKETS_PER_STUDENT,
+  getTicketStatusMeta,
+} from "@/lib/klarifikasi";
+import {
+  computeRemedialOrPengayaanFinal,
+  getRemedialConfig,
+  REMEDIAL_POLICY_LABELS,
+} from "@/lib/remedial";
 
 function StudentPortalContent() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
@@ -31,8 +45,9 @@ function StudentPortalContent() {
   const [expandedGroups, setExpandedGroups] = useState({});
 
   // Tiket Klarifikasi & Tautan Pantau Orang Tua
-  const [klarifikasiModal, setKlarifikasiModal] = useState(null); // { kelasId, kolomId, subId, kolomNama, existingTicket }
+  const [klarifikasiModal, setKlarifikasiModal] = useState(null); // { kelasId, kolomId, subId, kolomNama, existingTicket, ... }
   const [klarifikasiJenis, setKlarifikasiJenis] = useState("sudah_kumpul");
+  const [klarifikasiKonteks, setKlarifikasiKonteks] = useState("");
   const [klarifikasiAlasan, setKlarifikasiAlasan] = useState("");
   const [klarifikasiSubmitting, setKlarifikasiSubmitting] = useState(false);
   const [klarifikasiError, setKlarifikasiError] = useState("");
@@ -75,6 +90,16 @@ function StudentPortalContent() {
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const [hideStudentPrivacy, setHideStudentPrivacy] = useState(false);
+  const [pendingNotifKelasId, setPendingNotifKelasId] = useState("");
+  const [fromNotifBanner, setFromNotifBanner] = useState(false);
+  const [showPushBanner, setShowPushBanner] = useState(false);
+  const [pushStatus, setPushStatus] = useState({
+    supported: false,
+    subscribed: false,
+    isIosNeedsPwa: false,
+  });
+  const [studentProfile, setStudentProfile] = useState(null);
+  const [studentPhotoCropOpen, setStudentPhotoCropOpen] = useState(false);
 
   const maskStudentName = (fullName) => {
     const clean = String(fullName || "").trim();
@@ -85,12 +110,7 @@ function StudentPortalContent() {
       .join(" ");
   };
 
-  const getTicketBadgeMeta = (status) => {
-    if (status === "disetujui") return { label: "✅ Disetujui Guru", bg: "rgba(16,185,129,0.12)", color: "#059669", border: "rgba(16,185,129,0.3)" };
-    if (status === "diproses") return { label: "⏳ Diproses Guru", bg: "rgba(59,130,246,0.12)", color: "#2563eb", border: "rgba(59,130,246,0.3)" };
-    if (status === "ditolak") return { label: "❌ Ditolak Guru", bg: "rgba(239,68,68,0.12)", color: "#dc2626", border: "rgba(239,68,68,0.3)" };
-    return { label: "📩 Menunggu Guru", bg: "rgba(245,158,11,0.12)", color: "#b45309", border: "rgba(245,158,11,0.3)" };
-  };
+  const getTicketBadgeMeta = (status) => getTicketStatusMeta(status);
 
   const openKlarifikasiForItem = (kelasId, item) => {
     const classRes = (results || []).find((r) => r.kelasId === kelasId);
@@ -101,8 +121,17 @@ function StudentPortalContent() {
       tickets.find(
         (t) => String(t.kolomId) === String(targetColId) && String(t.subId || "") === String(targetSubId || "")
       ) || null;
+    const kkmVal = Number(classRes?.kkm ?? 75);
+    const activePendingCount = tickets.filter((t) => t.status === "menunggu").length;
 
-    setKlarifikasiJenis(item.isMayoritasSudah ? "sudah_kumpul" : "minta_susulan");
+    if (item.isMayoritasSudah) {
+      setKlarifikasiJenis("sudah_kumpul");
+    } else if (typeof item.nilaiAsli === "number" && item.nilaiAsli < kkmVal) {
+      setKlarifikasiJenis("minta_susulan");
+    } else {
+      setKlarifikasiJenis("dugaan_salah_input");
+    }
+    setKlarifikasiKonteks("");
     setKlarifikasiAlasan("");
     setKlarifikasiError("");
     setKlarifikasiModal({
@@ -110,6 +139,13 @@ function StudentPortalContent() {
       kolomId: targetColId,
       subId: targetSubId,
       kolomNama: item.parentName ? `${item.parentName} › ${item.namaKolom || item.nama}` : (item.namaKolom || item.nama),
+      nilaiAsli: item.nilaiAsli ?? null,
+      remedial: item.remedial || null,
+      catatan: item.catatan || null,
+      kkm: kkmVal,
+      remedialPolicy: classRes?.skema?.remedialPolicy || "max_kkm",
+      isMayoritasSudah: Boolean(item.isMayoritasSudah),
+      activePendingCount,
       existingTicket,
     });
   };
@@ -138,6 +174,7 @@ function StudentPortalContent() {
           subId: klarifikasiModal.subId,
           kolomNama: klarifikasiModal.kolomNama,
           jenis: klarifikasiJenis,
+          konteks: klarifikasiKonteks,
           alasan: klarifikasiAlasan.trim(),
         }),
       });
@@ -152,8 +189,17 @@ function StudentPortalContent() {
         )
       );
       setKlarifikasiModal((prev) =>
-        prev ? { ...prev, existingTicket: data.ticket } : null
+        prev
+          ? {
+              ...prev,
+              existingTicket: data.ticket,
+              activePendingCount: Array.isArray(data.klarifikasiTiket)
+                ? data.klarifikasiTiket.filter((t) => t.status === "menunggu").length
+                : (prev.activePendingCount || 0) + 1,
+            }
+          : null
       );
+      setKlarifikasiKonteks("");
       setKlarifikasiAlasan("");
     } catch (err) {
       setKlarifikasiError(err.message || "Gagal mengirim laporan.");
@@ -242,18 +288,35 @@ function StudentPortalContent() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const kelas = params.get("kelas");
+      const nisnParam = params.get("nisn");
+      const kelasIdParam = params.get("kelasId");
+      const fromParam = params.get("from");
       queueMicrotask(() => {
+        let shouldCleanUrl = false;
         if (kelas) {
           setJoinKodeKelas(kelas);
           setJoinModalOpen(true);
-          // Remove parameter from URL to prevent reopening on manual refresh
+          shouldCleanUrl = true;
+        }
+        if (nisnParam && nisnParam.trim()) {
+          setNisn(nisnParam.trim());
+          setPendingNotifKelasId(kelasIdParam ? kelasIdParam.trim() : "");
+          if (fromParam === "notif") {
+            setFromNotifBanner(true);
+          }
+          shouldCleanUrl = true;
+        }
+        if (shouldCleanUrl) {
+          // Remove parameters from URL to prevent reopening on manual refresh
           window.history.replaceState({}, document.title, window.location.pathname);
         }
         try {
-          const savedNisn = localStorage.getItem("ceknilai_saved_nisn");
-          if (savedNisn) {
-            setNisn(savedNisn);
-            setRememberNisn(true);
+          if (!nisnParam || !nisnParam.trim()) {
+            const savedNisn = localStorage.getItem("ceknilai_saved_nisn");
+            if (savedNisn) {
+              setNisn(savedNisn);
+              setRememberNisn(true);
+            }
           }
           const savedTheme = localStorage.getItem("theme");
           const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -469,8 +532,22 @@ function StudentPortalContent() {
             localStorage.removeItem("ceknilai_saved_nisn");
           }
         } catch (_) {}
+        setStudentProfile(data.studentProfile || null);
         setResults(data.hasil);
-        setActiveClassId(data.hasil.length === 1 ? data.hasil[0].kelasId : null);
+        const matchedNotifClass =
+          pendingNotifKelasId &&
+          data.hasil.find((r) => String(r.kelasId) === String(pendingNotifKelasId));
+        setActiveClassId(
+          matchedNotifClass
+            ? matchedNotifClass.kelasId
+            : data.hasil.length === 1
+              ? data.hasil[0].kelasId
+              : null
+        );
+        if (pendingNotifKelasId || fromNotifBanner) {
+          setPendingNotifKelasId("");
+          setFromNotifBanner(false);
+        }
         setSimulationScores({});
 
         if (!data.hasPin) {
@@ -609,6 +686,8 @@ function StudentPortalContent() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Gagal menyimpan PIN.");
       setHasPin(true);
+      setPinInput(setupNewPin.trim());
+      setQuickPin(setupNewPin.trim());
       setPinSecurityQuestion(setupQuestion.trim());
       setPinModalOpen(false);
       setSetupCurrentPin("");
@@ -643,6 +722,8 @@ function StudentPortalContent() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Gagal menonaktifkan PIN.");
       setHasPin(false);
+      setPinInput("");
+      setQuickPin("");
       setPinModalOpen(false);
       setSetupCurrentPin("");
       await alertAsync(data.message || "PIN pengaman dinonaktifkan.");
@@ -834,6 +915,46 @@ function StudentPortalContent() {
               </div>
             ) : (
             <div className="glass-card shadow-lg animate-fade-in" style={{ width: "100%", padding: "24px", border: "1px solid var(--border-color)" }}>
+              {fromNotifBanner && (
+                <div
+                  style={{
+                    marginBottom: "12px",
+                    padding: "8px 11px",
+                    borderRadius: "8px",
+                    backgroundColor: "rgba(59, 130, 246, 0.08)",
+                    border: "1px solid rgba(59, 130, 246, 0.25)",
+                    color: "var(--primary)",
+                    fontSize: "0.76rem",
+                    fontWeight: "600",
+                    lineHeight: 1.4,
+                    display: "flex",
+                    alignItems: "flex-start",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                  }}
+                >
+                  <span>
+                    🔔 Anda membuka dari notifikasi nilai baru — NISN sudah terisi, silakan
+                    masukkan Tanggal Lahir atau PIN.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFromNotifBanner(false)}
+                    aria-label="Tutup info notifikasi"
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: "var(--primary)",
+                      cursor: "pointer",
+                      padding: "0 2px",
+                      fontSize: "0.85rem",
+                      lineHeight: 1,
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
               <div style={{ marginBottom: "14px", textAlign: "center" }}>
                 <h3 style={{ fontSize: "1.4rem", fontWeight: "800", color: "var(--text-primary)", letterSpacing: "-0.02em" }}>Cari Nilai Siswa</h3>
                 <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "4px" }}>Pilih metode masuk untuk mengakses nilai rapor.</p>
@@ -1100,8 +1221,14 @@ function StudentPortalContent() {
             
             {/* Banner Notifikasi Push Web PWA */}
             <PushNotificationManager
-              nisn={nisn}
+              nisn={results[0]?.siswa?.nisn || nisn.trim()}
               studentName={hideStudentPrivacy ? maskStudentName(results[0]?.siswa?.nama) : (results[0]?.siswa?.nama || "")}
+              tanggalLahir={loginMode === "dob" ? tanggalLahir : null}
+              pin={(loginMode === "pin" ? quickPin.trim() : pinInput.trim()) || null}
+              loginMode={loginMode}
+              forceShow={showPushBanner}
+              onForceShowHandled={() => setShowPushBanner(false)}
+              onStatusChange={setPushStatus}
             />
 
             {/* Header pencarian */}
@@ -1116,6 +1243,33 @@ function StudentPortalContent() {
                 </span>
               </h3>
               <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                {(pushStatus.supported || pushStatus.isIosNeedsPwa) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPushBanner(true)}
+                    className="btn btn-secondary"
+                    title={
+                      pushStatus.isIosNeedsPwa
+                        ? "Lihat panduan notifikasi iPhone/iPad"
+                        : pushStatus.subscribed
+                          ? "Notifikasi nilai harian pukul 07.00 aktif — klik untuk kelola"
+                          : "Aktifkan notifikasi nilai harian pukul 07.00"
+                    }
+                    style={{
+                      padding: "6px 10px",
+                      fontSize: "0.76rem",
+                      fontWeight: "700",
+                      borderColor: pushStatus.subscribed
+                        ? "var(--success, #10b981)"
+                        : "var(--border-color)",
+                      color: pushStatus.subscribed
+                        ? "var(--success, #10b981)"
+                        : "var(--text-primary)",
+                    }}
+                  >
+                    {pushStatus.subscribed ? "🔔 Notif 07.00" : "🔕 Notif"}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setHideStudentPrivacy((prev) => !prev)}
@@ -1154,19 +1308,71 @@ function StudentPortalContent() {
                   {hasPin ? "🔐 PIN Aktif" : "🔓 Pasang PIN"}
                 </button>
                 {activeClassId === null && (
-                  <span className="badge badge-primary" style={{ fontSize: "0.82rem", padding: "5px 12px" }}>
-                    👤 {hideStudentPrivacy ? maskStudentName(results[0].siswa.nama) : results[0].siswa.nama}
+                  <span
+                    className="badge badge-primary"
+                    style={{
+                      fontSize: "0.82rem",
+                      padding: "4px 10px 4px 6px",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "7px",
+                    }}
+                  >
+                    <UserAvatar
+                      src={studentProfile?.fotoUrl ?? results[0]?.siswa?.fotoUrl}
+                      name={results[0].siswa.nama}
+                      size={24}
+                      masked={hideStudentPrivacy}
+                    />
+                    <span>{hideStudentPrivacy ? maskStudentName(results[0].siswa.nama) : results[0].siswa.nama}</span>
                   </span>
                 )}
+                {results.some((r) => !r.archived && r.skema?.allowStudentPhotoUpload === true) && (() => {
+                  const uploadPerm = canStudentUpdatePhoto({
+                    profile: studentProfile,
+                    allowStudentUpload: true,
+                  });
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!uploadPerm.allowed) {
+                          alertAsync(uploadPerm.message || "Unggah foto tidak tersedia saat ini.");
+                          return;
+                        }
+                        setStudentPhotoCropOpen(true);
+                      }}
+                      className="btn btn-secondary"
+                      title={
+                        uploadPerm.allowed
+                          ? "Unggah atau ubah foto profil Anda"
+                          : uploadPerm.message
+                      }
+                      style={{
+                        padding: "6px 10px",
+                        fontSize: "0.76rem",
+                        fontWeight: "700",
+                        opacity: uploadPerm.allowed ? 1 : 0.72,
+                      }}
+                    >
+                      {studentProfile?.fotoLocked ? "🔒 Foto Resmi" : "📷 Foto Profil"}
+                    </button>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={() => {
                     setResults(null);
+                    setStudentProfile(null);
+                    setStudentPhotoCropOpen(false);
                     setActiveClassId(null);
                     setHideStudentPrivacy(false);
                     setPinRequired(false);
                     setPinInput("");
                     setQuickPin("");
+                    setPendingNotifKelasId("");
+                    setFromNotifBanner(false);
+                    setShowPushBanner(false);
                     setError("");
                   }}
                   className="btn btn-secondary"
@@ -1177,6 +1383,125 @@ function StudentPortalContent() {
               </div>
             </div>
 
+            {results.every((r) => r.requiresPhotoUpload === true) ? (
+              <div
+                className="glass-card animate-fade-in"
+                style={{
+                  padding: "28px 22px",
+                  borderTop: "4px solid var(--primary)",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  textAlign: "center",
+                  gap: "14px",
+                }}
+              >
+                <UserAvatar
+                  src={studentProfile?.fotoUrl ?? results[0]?.siswa?.fotoUrl}
+                  name={results[0]?.siswa?.nama || ""}
+                  size={88}
+                  rounded="md"
+                  masked={hideStudentPrivacy}
+                  border="2px solid var(--primary)"
+                />
+                <div style={{ maxWidth: "540px" }}>
+                  <span
+                    style={{
+                      display: "inline-block",
+                      fontSize: "0.72rem",
+                      fontWeight: "800",
+                      padding: "4px 10px",
+                      borderRadius: "999px",
+                      backgroundColor: "rgba(245, 158, 11, 0.14)",
+                      color: "#b45309",
+                      border: "1px solid rgba(245, 158, 11, 0.35)",
+                      marginBottom: "8px",
+                    }}
+                  >
+                    🔐 Unggah Foto Profil Diperlukan
+                  </span>
+                  <h4 style={{ margin: "0 0 6px 0", fontSize: "1.25rem", fontWeight: "800", color: "var(--text-primary)" }}>
+                    Lengkapi Pas Foto Formal untuk Melihat Nilai
+                  </h4>
+                  <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--text-secondary)", lineHeight: 1.55 }}>
+                    Guru kelas ({results.map((r) => `${r.mataPelajaran} — ${r.namaKelas}`).slice(0, 3).join(", ")}
+                    {results.length > 3 ? `, +${results.length - 3} kelas lainnya` : ""}) mewajibkan siswa mengunggah pas foto formal sebelum nilai rapor dapat dibuka.
+                  </p>
+                </div>
+
+                <div
+                  style={{
+                    maxWidth: "520px",
+                    width: "100%",
+                    padding: "12px 14px",
+                    borderRadius: "10px",
+                    backgroundColor: "var(--bg-secondary)",
+                    border: "1px solid var(--border-color)",
+                    textAlign: "left",
+                    fontSize: "0.78rem",
+                    color: "var(--text-secondary)",
+                    lineHeight: 1.5,
+                  }}
+                >
+                  <div style={{ fontWeight: "800", color: "var(--text-primary)", marginBottom: "4px" }}>
+                    📋 Ketentuan Foto Formal:
+                  </div>
+                  <ul style={{ margin: 0, paddingLeft: "18px" }}>
+                    <li>Tepat 1 wajah manusia jelas menghadap kamera, sopan, dan tanpa masker/kacamata hitam.</li>
+                    <li>Anda dapat langsung mengambil foto via kamera dan mengganti warna latar belakang (merah/biru/putih) secara otomatis.</li>
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setStudentPhotoCropOpen(true)}
+                  className="btn btn-primary"
+                  style={{
+                    padding: "11px 22px",
+                    fontSize: "0.9rem",
+                    fontWeight: "800",
+                    boxShadow: "0 6px 18px var(--primary-glow)",
+                  }}
+                >
+                  📸 Unggah / Ambil Foto Formal Sekarang
+                </button>
+              </div>
+            ) : (
+              <>
+                {results.some((r) => r.requiresPhotoUpload === true) && (
+                  <div
+                    className="glass-card no-print animate-fade-in"
+                    style={{
+                      marginBottom: "14px",
+                      padding: "12px 16px",
+                      borderLeft: "4px solid #d97706",
+                      backgroundColor: "rgba(245, 158, 11, 0.08)",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "12px",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div style={{ fontSize: "0.82rem", color: "var(--text-primary)", lineHeight: 1.45, flex: "1 1 260px" }}>
+                      <strong>🔐 Beberapa kelas mewajibkan foto profil formal</strong> sebelum nilai dapat dibuka (
+                      {results
+                        .filter((r) => r.requiresPhotoUpload === true)
+                        .map((r) => r.namaKelas)
+                        .slice(0, 3)
+                        .join(", ")}
+                      ).
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStudentPhotoCropOpen(true)}
+                      className="btn btn-primary"
+                      style={{ padding: "7px 14px", fontSize: "0.8rem", fontWeight: "700" }}
+                    >
+                      📸 Unggah Foto Sekarang
+                    </button>
+                  </div>
+                )}
              {activeClassId === null ? (
               /* CARD GRID VIEW */
               <>
@@ -1279,6 +1604,7 @@ function StudentPortalContent() {
                       res.predikat === "B";
                     const isMidPred = res.predikat === (res.skema?.statusC || "C") || res.predikat === "C";
                     
+                    const isGated = res.requiresPhotoUpload === true;
                     return (
                       <div
                         key={res.kelasId}
@@ -1287,8 +1613,12 @@ function StudentPortalContent() {
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
-                            setActiveClassId(res.kelasId);
-                            setSimulationScores({});
+                            if (isGated) {
+                              setStudentPhotoCropOpen(true);
+                            } else {
+                              setActiveClassId(res.kelasId);
+                              setSimulationScores({});
+                            }
                           }
                         }}
                         className="glass-card animate-fade-in portal-class-card"
@@ -1302,7 +1632,14 @@ function StudentPortalContent() {
                           transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
                           opacity: isArchived ? 0.85 : 1,
                         }}
-                        onClick={() => { setActiveClassId(res.kelasId); setSimulationScores({}); }}
+                        onClick={() => {
+                          if (isGated) {
+                            setStudentPhotoCropOpen(true);
+                          } else {
+                            setActiveClassId(res.kelasId);
+                            setSimulationScores({});
+                          }
+                        }}
                       >
                         {/* Accent Header */}
                         <div style={{ background: cardGradient, padding: "12px 16px", color: "#ffffff", position: "relative" }}>
@@ -1332,10 +1669,13 @@ function StudentPortalContent() {
 
                         {/* Content */}
                         <div style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: "14px", flex: 1 }}>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                            <div>
-                              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase" }}>Guru Pengampu</span>
-                              <p style={{ fontSize: "0.88rem", fontWeight: "700", color: "var(--text-primary)", marginTop: "2px" }}>{res.guruNama}</p>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "9px", minWidth: 0 }}>
+                              <UserAvatar src={res.guruFotoUrl} name={res.guruNama} size={30} />
+                              <div style={{ minWidth: 0 }}>
+                                <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase", display: "block" }}>Guru Pengampu</span>
+                                <p style={{ fontSize: "0.88rem", fontWeight: "700", color: "var(--text-primary)", margin: "1px 0 0 0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{res.guruNama}</p>
+                              </div>
                             </div>
                             
                             {/* Predikat Circle */}
@@ -1380,70 +1720,105 @@ function StudentPortalContent() {
                             )}
                           </div>
 
-                          <div style={{ borderTop: "1px dashed var(--border-color)", paddingTop: "12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                            <div>
-                              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase" }}>Nilai Akhir</span>
-                              {res.isNilaiAkhirGenerated ? (
-                                <p style={{ fontSize: "1.5rem", fontWeight: "800", color: hideStudentPrivacy ? "var(--text-muted)" : "var(--primary)", margin: 0 }}>
-                                  {hideStudentPrivacy ? "••" : formatScore(res.nilaiAkhir)}
-                                </p>
-                              ) : (
-                                <p style={{ fontSize: "1rem", fontWeight: "700", color: "var(--text-muted)", margin: 0 }}>🔒 Menunggu</p>
-                              )}
-                            </div>
-                            
-                            {res.isNilaiAkhirGenerated ? (
-                              hideStudentPrivacy ? (
-                                <span
-                                  className="badge"
-                                  style={{
-                                    fontSize: "0.72rem",
-                                    padding: "5px 10px",
-                                    borderRadius: "6px",
-                                    backgroundColor: "var(--bg-tertiary)",
-                                    color: "var(--text-muted)",
-                                    border: "1px solid var(--border-color)",
-                                  }}
-                                >
-                                  TERSEMBUNYI
-                                </span>
-                              ) : (
-                                <span
-                                  className={`badge ${res.statusKelulusan === "LULUS" ? "badge-success" : "badge-danger"}`}
-                                  style={{ fontSize: "0.72rem", padding: "5px 10px", borderRadius: "6px" }}
-                                >
-                                  {res.statusKelulusan}
-                                </span>
-                              )
-                            ) : null}
-                          </div>
-
-                          {/* Progress (hanya ditampilkan jika nilai akhir sudah dipublikasi) */}
-                          {res.isNilaiAkhirGenerated && (
-                            <div style={{ width: "100%", height: "6px", backgroundColor: "var(--bg-tertiary)", borderRadius: "99px", overflow: "hidden", marginTop: "4px" }}>
-                              <div
+                          {isGated ? (
+                            <div
+                              style={{
+                                borderTop: "1px dashed var(--border-color)",
+                                paddingTop: "12px",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "6px",
+                              }}
+                            >
+                              <span
                                 style={{
-                                  width: hideStudentPrivacy ? "100%" : `${Math.min(res.nilaiAkhir, 100)}%`,
-                                  height: "100%",
-                                  backgroundColor: hideStudentPrivacy
-                                    ? "var(--border-color)"
-                                    : res.nilaiAkhir >= res.kkm
-                                    ? "var(--success)"
-                                    : "var(--danger)",
-                                  borderRadius: "99px",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "6px",
+                                  width: "max-content",
+                                  padding: "4px 10px",
+                                  borderRadius: "8px",
+                                  backgroundColor: "rgba(245, 158, 11, 0.14)",
+                                  border: "1px solid rgba(245, 158, 11, 0.35)",
+                                  color: "#b45309",
+                                  fontSize: "0.78rem",
+                                  fontWeight: "800",
                                 }}
-                              ></div>
-                            </div>
-                          )}
-
-                          {/* Progress Komponen Terisi */}
-                          {res.totalAspekCount > 0 && (
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "4px" }}>
-                              <span>Progres Komponen Terisi:</span>
-                              <span style={{ fontWeight: "700", color: res.jumlahAspekTerisi === res.totalAspekCount ? "var(--success)" : "var(--text-secondary)" }}>
-                                {res.jumlahAspekTerisi} / {res.totalAspekCount} ({res.totalBobotTerisi}% Bobot)
+                              >
+                                🔒 Wajib Foto Profil Formal
                               </span>
+                              <p style={{ margin: 0, fontSize: "0.75rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
+                                Unggah pas foto formal terlebih dahulu untuk membuka nilai kelas ini.
+                              </p>
                             </div>
+                          ) : (
+                            <>
+                              <div style={{ borderTop: "1px dashed var(--border-color)", paddingTop: "12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                <div>
+                                  <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700", textTransform: "uppercase" }}>Nilai Akhir</span>
+                                  {res.isNilaiAkhirGenerated ? (
+                                    <p style={{ fontSize: "1.5rem", fontWeight: "800", color: hideStudentPrivacy ? "var(--text-muted)" : "var(--primary)", margin: 0 }}>
+                                      {hideStudentPrivacy ? "••" : formatScore(res.nilaiAkhir)}
+                                    </p>
+                                  ) : (
+                                    <p style={{ fontSize: "1rem", fontWeight: "700", color: "var(--text-muted)", margin: 0 }}>🔒 Menunggu</p>
+                                  )}
+                                </div>
+                                
+                                {res.isNilaiAkhirGenerated ? (
+                                  hideStudentPrivacy ? (
+                                    <span
+                                      className="badge"
+                                      style={{
+                                        fontSize: "0.72rem",
+                                        padding: "5px 10px",
+                                        borderRadius: "6px",
+                                        backgroundColor: "var(--bg-tertiary)",
+                                        color: "var(--text-muted)",
+                                        border: "1px solid var(--border-color)",
+                                      }}
+                                    >
+                                      TERSEMBUNYI
+                                    </span>
+                                  ) : (
+                                    <span
+                                      className={`badge ${res.statusKelulusan === "LULUS" ? "badge-success" : "badge-danger"}`}
+                                      style={{ fontSize: "0.72rem", padding: "5px 10px", borderRadius: "6px" }}
+                                    >
+                                      {res.statusKelulusan}
+                                    </span>
+                                  )
+                                ) : null}
+                              </div>
+
+                              {/* Progress (hanya ditampilkan jika nilai akhir sudah dipublikasi) */}
+                              {res.isNilaiAkhirGenerated && (
+                                <div style={{ width: "100%", height: "6px", backgroundColor: "var(--bg-tertiary)", borderRadius: "99px", overflow: "hidden", marginTop: "4px" }}>
+                                  <div
+                                    style={{
+                                      width: hideStudentPrivacy ? "100%" : `${Math.min(res.nilaiAkhir, 100)}%`,
+                                      height: "100%",
+                                      backgroundColor: hideStudentPrivacy
+                                        ? "var(--border-color)"
+                                        : res.nilaiAkhir >= res.kkm
+                                        ? "var(--success)"
+                                        : "var(--danger)",
+                                      borderRadius: "99px",
+                                    }}
+                                  ></div>
+                                </div>
+                              )}
+
+                              {/* Progress Komponen Terisi */}
+                              {res.totalAspekCount > 0 && (
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "4px" }}>
+                                  <span>Progres Komponen Terisi:</span>
+                                  <span style={{ fontWeight: "700", color: res.jumlahAspekTerisi === res.totalAspekCount ? "var(--success)" : "var(--text-secondary)" }}>
+                                    {res.jumlahAspekTerisi} / {res.totalAspekCount} ({res.totalBobotTerisi}% Bobot)
+                                  </span>
+                                </div>
+                              )}
+                            </>
                           )}
                         </div>
 
@@ -1458,8 +1833,12 @@ function StudentPortalContent() {
                             alignItems: "center" 
                           }}
                         >
-                          <span style={{ fontSize: "0.82rem", fontWeight: "700", color: "var(--primary)" }}>Buka Rincian Nilai</span>
-                          <span style={{ fontSize: "0.95rem", color: "var(--primary)" }}>➔</span>
+                          <span style={{ fontSize: "0.82rem", fontWeight: "700", color: isGated ? "#b45309" : "var(--primary)" }}>
+                            {isGated ? "📸 Unggah Foto untuk Buka Nilai" : "Buka Rincian Nilai"}
+                          </span>
+                          <span style={{ fontSize: "0.95rem", color: isGated ? "#b45309" : "var(--primary)" }}>
+                            {isGated ? "🔒" : "➔"}
+                          </span>
                         </div>
                       </div>
                     );
@@ -1519,6 +1898,51 @@ function StudentPortalContent() {
                 {results.map((res) => {
                   if (res.kelasId !== activeClassId) return null;
 
+                  if (res.requiresPhotoUpload === true) {
+                    return (
+                      <div key={res.kelasId} className="glass-card animate-fade-in" style={{ padding: "24px 20px", borderTop: "4px solid #d97706", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
+                        <UserAvatar
+                          src={studentProfile?.fotoUrl ?? res.siswa?.fotoUrl}
+                          name={res.siswa?.nama || ""}
+                          size={76}
+                          rounded="md"
+                          masked={hideStudentPrivacy}
+                        />
+                        <div>
+                          <div style={{ fontSize: "0.74rem", fontWeight: "800", color: "#b45309", textTransform: "uppercase" }}>
+                            {res.mataPelajaran} • {res.namaKelas}
+                          </div>
+                          <h4 style={{ margin: "4px 0 6px 0", fontSize: "1.15rem", fontWeight: "800", color: "var(--text-primary)" }}>
+                            🔐 Wajib Unggah Foto Formal Terlebih Dahulu
+                          </h4>
+                          <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--text-secondary)", maxWidth: "460px" }}>
+                            Guru kelas mewajibkan siswa memiliki pas foto profil formal sebelum nilai kelas ini dapat dibuka.
+                          </p>
+                        </div>
+                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "center", marginTop: "4px" }}>
+                          {results.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => { setActiveClassId(null); setSimulationScores({}); }}
+                              className="btn btn-secondary"
+                              style={{ padding: "8px 14px", fontSize: "0.82rem" }}
+                            >
+                              ⬅️ Daftar Kelas
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setStudentPhotoCropOpen(true)}
+                            className="btn btn-primary"
+                            style={{ padding: "9px 18px", fontSize: "0.85rem", fontWeight: "800" }}
+                          >
+                            📸 Unggah / Ambil Foto Sekarang
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
                   const notesCount = (res.detailNilai || []).reduce((acc, col) => {
                     let count = col.catatan ? 1 : 0;
                     if (col.isGroup && col.subDetail) {
@@ -1547,7 +1971,19 @@ function StudentPortalContent() {
                   };
 
                   const predStyle = getPredikatColor(res.predikat);
-                  const showSimBtn = !res.isLengkap || res.jumlahAspekTerisi < res.totalAspekCount;
+                  const hasBelowKkmInRes = (res.detailNilai || []).some((col) => {
+                    if (col.isPresensi || col.isTersembunyi) return false;
+                    if (col.isGroup && col.subDetail?.length > 0) {
+                      return col.subDetail.some(
+                        (sub) => typeof sub.nilaiAsli === "number" && sub.nilaiAsli < res.kkm
+                      );
+                    }
+                    return typeof col.nilaiAsli === "number" && col.nilaiAsli < res.kkm;
+                  });
+                  const showSimBtn =
+                    !res.isLengkap ||
+                    res.jumlahAspekTerisi < res.totalAspekCount ||
+                    hasBelowKkmInRes;
 
                   return (
                     <Fragment key={res.kelasId}>
@@ -1619,36 +2055,89 @@ function StudentPortalContent() {
                               <h4 style={{ fontSize: "1.38rem", fontWeight: "800", margin: 0, color: "var(--text-primary)", lineHeight: 1.25 }}>
                                 {res.namaKelas}
                               </h4>
-                              <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem", margin: "6px 0 0 0" }}>
-                                Guru Pengampu: <strong style={{ color: "var(--text-primary)" }}>{res.guruNama}</strong>
-                                <span style={{ margin: "0 8px", opacity: 0.45 }}>|</span>
-                                KKM: <strong style={{ color: "var(--text-primary)" }}>{res.kkm}</strong>
-                              </p>
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", color: "var(--text-secondary)", fontSize: "0.85rem", margin: "6px 0 0 0" }}>
+                                <UserAvatar src={res.guruFotoUrl} name={res.guruNama} size={24} />
+                                <span>
+                                  Guru Pengampu: <strong style={{ color: "var(--text-primary)" }}>{res.guruNama}</strong>
+                                  <span style={{ margin: "0 8px", opacity: 0.45 }}>|</span>
+                                  KKM: <strong style={{ color: "var(--text-primary)" }}>{res.kkm}</strong>
+                                </span>
+                              </div>
                             </div>
 
                             <div className="portal-student-badge-box" style={{
                               display: "flex",
-                              flexDirection: "column",
-                              alignItems: "flex-end",
-                              gap: "4px",
+                              alignItems: "center",
+                              gap: "10px",
                               padding: "8px 12px",
-                              borderRadius: "8px",
+                              borderRadius: "10px",
                               backgroundColor: "var(--bg-secondary)",
                               border: "1px solid var(--border-color)",
                             }}>
-                              <span style={{ fontSize: "0.9rem", fontWeight: "800", color: "var(--text-primary)" }}>
-                                {hideStudentPrivacy ? maskStudentName(res.siswa.nama) : res.siswa.nama}
-                              </span>
-                              <span style={{ fontSize: "0.76rem", fontFamily: "monospace", color: "var(--text-secondary)", fontWeight: "600" }}>
-                                NISN: {hideStudentPrivacy && String(res.siswa.nisn || "").length > 4 ? `${"•".repeat(Math.max(4, String(res.siswa.nisn).length - 4))}${String(res.siswa.nisn).slice(-4)}` : res.siswa.nisn}
-                              </span>
-                              {!res.isLengkap && (
-                                <span style={{ fontSize: "0.7rem", fontWeight: "700", color: "#d97706", marginTop: "2px" }}>
-                                  ⚠️ Bobot kelas {res.totalBobotTerisi ?? 0}% (belum 100%)
+                              <UserAvatar
+                                src={studentProfile?.fotoUrl ?? res.siswa.fotoUrl}
+                                name={res.siswa.nama}
+                                size={40}
+                                rounded="md"
+                                masked={hideStudentPrivacy}
+                              />
+                              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "2px" }}>
+                                <span style={{ fontSize: "0.9rem", fontWeight: "800", color: "var(--text-primary)" }}>
+                                  {hideStudentPrivacy ? maskStudentName(res.siswa.nama) : res.siswa.nama}
                                 </span>
-                              )}
+                                <span style={{ fontSize: "0.76rem", fontFamily: "monospace", color: "var(--text-secondary)", fontWeight: "600" }}>
+                                  NISN: {hideStudentPrivacy && String(res.siswa.nisn || "").length > 4 ? `${"•".repeat(Math.max(4, String(res.siswa.nisn).length - 4))}${String(res.siswa.nisn).slice(-4)}` : res.siswa.nisn}
+                                </span>
+                                {!res.isLengkap && (
+                                  <span style={{ fontSize: "0.7rem", fontWeight: "700", color: "#d97706", marginTop: "1px" }}>
+                                    ⚠️ Bobot kelas {res.totalBobotTerisi ?? 0}% (belum 100%)
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
+
+                          {/* Papan Pengumuman Kelas Singkat */}
+                          {(() => {
+                            const infoKelas = res.pengumumanKelas?.teks
+                              ? res.pengumumanKelas
+                              : (res.skema?.pengumumanKelas?.teks ? res.skema.pengumumanKelas : null);
+                            if (!infoKelas) return null;
+                            return (
+                              <div
+                                style={{
+                                  marginBottom: "14px",
+                                  padding: "10px 14px",
+                                  borderRadius: "10px",
+                                  backgroundColor: "rgba(59, 130, 246, 0.08)",
+                                  border: "1px solid rgba(59, 130, 246, 0.28)",
+                                  borderLeft: "4px solid var(--primary)",
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  gap: "4px",
+                                }}
+                              >
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                  <span style={{ fontSize: "0.75rem", fontWeight: "800", color: "var(--primary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                                    📢 Info dari Guru Kelas
+                                  </span>
+                                  {infoKelas.updatedAt && (
+                                    <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                                      Diperbarui{" "}
+                                      {new Date(infoKelas.updatedAt).toLocaleDateString("id-ID", {
+                                        day: "numeric",
+                                        month: "short",
+                                        year: "numeric",
+                                      })}
+                                    </span>
+                                  )}
+                                </div>
+                                <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--text-primary)", lineHeight: 1.5, whiteSpace: "pre-wrap" }}>
+                                  {infoKelas.teks}
+                                </p>
+                              </div>
+                            );
+                          })()}
 
                           {/* ZONA 2: Unified Academic Summary Grid */}
                           <div className="portal-kpi-grid" style={{
@@ -3065,6 +3554,8 @@ function StudentPortalContent() {
                 })}
               </div>
             )}
+              </>
+            )}
 
           </div>
         )}
@@ -3117,31 +3608,83 @@ function StudentPortalContent() {
         
         let displayNilaiAkhir = activeRes.nilaiAkhir;
         let displayPredikat = activeRes.predikat;
+        const remCfg = getRemedialConfig(activeRes.skema);
         const simItems = [];
 
         activeRes.detailNilai.forEach((col) => {
+          if (col.isPresensi) return;
           if (col.isGroup && col.subDetail?.length > 0) {
-            const hasAnyBlankSub = col.subDetail.some(s => s.nilaiAsli === null || s.nilaiAsli === "-" || s.nilaiAsli === "");
-            if (hasAnyBlankSub) {
-              col.subDetail.forEach((sub) => {
-                if (sub.nilaiAsli === null || sub.nilaiAsli === "-" || sub.nilaiAsli === "") {
-                  simItems.push({
-                    simKey: `${col.kolomId}__${sub.subId}`,
-                    title: `${col.namaKolom} › ${sub.nama}`,
-                    subtitle: col.hitungMetode === "persentase" ? `Porsi ${sub.bobot || 0}% di grup (${col.bobot}% total)` : `Bagian dari ${col.namaKolom} (${col.bobot}% total)`,
-                  });
-                }
+            col.subDetail.forEach((sub) => {
+              const subInfoItem = {
+                ...sub,
+                kelasId: activeRes.kelasId,
+                kolomId: col.kolomId,
+                namaKolom: sub.nama,
+                isSub: true,
+                parentName: col.namaKolom,
+                parentBobot: col.bobot,
+              };
+              const isBlankSub =
+                sub.nilaiAsli === null || sub.nilaiAsli === "-" || sub.nilaiAsli === "";
+              const isBelowKkmSub =
+                !col.isTersembunyi &&
+                typeof sub.nilaiAsli === "number" &&
+                sub.nilaiAsli < activeRes.kkm;
+              if (isBlankSub) {
+                simItems.push({
+                  simKey: `${col.kolomId}__${sub.subId}`,
+                  mode: "blank",
+                  title: `${col.namaKolom} › ${sub.nama}`,
+                  subtitle:
+                    col.hitungMetode === "persentase"
+                      ? `Porsi ${sub.bobot || 0}% di grup (${col.bobot}% total)`
+                      : `Bagian dari ${col.namaKolom} (${col.bobot}% total)`,
+                  itemRef: subInfoItem,
+                });
+              } else if (isBelowKkmSub) {
+                simItems.push({
+                  simKey: `${col.kolomId}__${sub.subId}`,
+                  mode: "remedial",
+                  currentVal: sub.nilaiAsli,
+                  originalGrade: sub.remedial?.nilaiAwal ?? sub.nilaiAsli,
+                  title: `${col.namaKolom} › ${sub.nama}`,
+                  subtitle: `Remedial (KKM ${activeRes.kkm}) • Bobot grup ${col.bobot}%`,
+                  itemRef: subInfoItem,
+                });
+              }
+            });
+          } else {
+            const colInfoItem = { ...col, kelasId: activeRes.kelasId };
+            const isBlankCol =
+              col.nilaiAsli === null || col.nilaiAsli === "-" || col.nilaiAsli === "";
+            const isBelowKkmCol =
+              !col.isTersembunyi &&
+              typeof col.nilaiAsli === "number" &&
+              col.nilaiAsli < activeRes.kkm;
+            if (isBlankCol) {
+              simItems.push({
+                simKey: col.kolomId,
+                mode: "blank",
+                title: col.namaKolom,
+                subtitle: `Bobot: ${col.bobot}%`,
+                itemRef: colInfoItem,
+              });
+            } else if (isBelowKkmCol) {
+              simItems.push({
+                simKey: col.kolomId,
+                mode: "remedial",
+                currentVal: col.nilaiAsli,
+                originalGrade: col.remedial?.nilaiAwal ?? col.nilaiAsli,
+                title: col.namaKolom,
+                subtitle: `Remedial (KKM ${activeRes.kkm}) • Bobot ${col.bobot}%`,
+                itemRef: colInfoItem,
               });
             }
-          } else if (col.nilaiAsli === null || col.nilaiAsli === "-" || col.nilaiAsli === "") {
-            simItems.push({
-              simKey: col.kolomId,
-              title: col.namaKolom,
-              subtitle: `Bobot: ${col.bobot}%`,
-            });
           }
         });
-        
+
+        const hasRemedialSimItems = simItems.some((it) => it.mode === "remedial");
+
         const evalSimulatedFinal = (candidateScores) => {
           let simTotalNilai = 0;
           let simTotalBobot = 0;
@@ -3154,11 +3697,28 @@ function StudentPortalContent() {
               let subCount = 0;
               col.subDetail.forEach((sub) => {
                 const rawSub = sub.nilaiAsli;
+                const simStr = candidateScores[`${col.kolomId}__${sub.subId}`];
                 let sVal = null;
                 if (typeof rawSub === "number" && !isNaN(rawSub)) {
-                  sVal = rawSub;
+                  if (
+                    !col.isPresensi &&
+                    !col.isTersembunyi &&
+                    rawSub < remCfg.kkm &&
+                    simStr !== undefined &&
+                    simStr !== ""
+                  ) {
+                    const baseOrig = sub.remedial?.nilaiAwal ?? rawSub;
+                    sVal = computeRemedialOrPengayaanFinal({
+                      nilaiAwal: baseOrig,
+                      tesInput: Number(simStr),
+                      kkm: remCfg.kkm,
+                      remedialPolicy: remCfg.remedialPolicy,
+                      effectiveMaxCap: remCfg.effectiveMaxCap,
+                    }).finalVal;
+                  } else {
+                    sVal = rawSub;
+                  }
                 } else {
-                  const simStr = candidateScores[`${col.kolomId}__${sub.subId}`];
                   sVal = simStr !== undefined && simStr !== "" ? Number(simStr) : 0;
                 }
                 if (col.hitungMetode === "persentase") {
@@ -3175,10 +3735,34 @@ function StudentPortalContent() {
                   : (subSum / subCount);
               }
             } else {
-              scoreVal = col.nilaiAsli;
-              if (scoreVal === null || scoreVal === "-" || scoreVal === "") {
-                const simStr = candidateScores[col.kolomId];
+              const simStr = candidateScores[col.kolomId];
+              if (typeof col.nilaiAsli === "number" && !isNaN(col.nilaiAsli)) {
+                if (
+                  !col.isPresensi &&
+                  !col.isTersembunyi &&
+                  col.nilaiAsli < remCfg.kkm &&
+                  simStr !== undefined &&
+                  simStr !== ""
+                ) {
+                  const baseOrig = col.remedial?.nilaiAwal ?? col.nilaiAsli;
+                  scoreVal = computeRemedialOrPengayaanFinal({
+                    nilaiAwal: baseOrig,
+                    tesInput: Number(simStr),
+                    kkm: remCfg.kkm,
+                    remedialPolicy: remCfg.remedialPolicy,
+                    effectiveMaxCap: remCfg.effectiveMaxCap,
+                  }).finalVal;
+                } else {
+                  scoreVal = col.nilaiAsli;
+                }
+              } else if (
+                col.nilaiAsli === null ||
+                col.nilaiAsli === "-" ||
+                col.nilaiAsli === ""
+              ) {
                 scoreVal = simStr !== undefined && simStr !== "" ? Number(simStr) : 0;
+              } else {
+                scoreVal = col.nilaiAsli;
               }
             }
             if (typeof scoreVal === 'number' && !isNaN(scoreVal)) {
@@ -3188,7 +3772,13 @@ function StudentPortalContent() {
           });
 
           if (simTotalBobot <= 0) return null;
-          return roundScore((simTotalNilai / simTotalBobot) * 100);
+          const baseNormalized = (simTotalNilai / simTotalBobot) * 100;
+          const bonusPts =
+            activeRes.skema?.enableBonusStars && activeRes.skema?.bonusStarsAddToFinal !== false
+              ? Number(activeRes.bonusPoints) || 0
+              : 0;
+          const clamped = Math.min(remCfg.effectiveMaxCap, Math.max(0, baseNormalized + bonusPts));
+          return roundScore(clamped);
         };
 
         let goalPlan = null;
@@ -3398,12 +3988,15 @@ function StudentPortalContent() {
                                     ) : (
                                       <div style={{ padding: "12px 14px", borderRadius: "10px", backgroundColor: "rgba(245, 158, 11, 0.1)", border: "1px solid rgba(245, 158, 11, 0.35)", display: "flex", flexDirection: "column", gap: "6px" }}>
                                         <div style={{ fontSize: "0.82rem", fontWeight: "800", color: "#b45309" }}>
-                                          ⚠️ Target {goalPlan.targetVal} Belum Tercapai dari Komponen Kosong Saja
+                                          ⚠️ Target {goalPlan.targetVal} Belum Tercapai dari Simulasi Saat Ini
                                         </div>
                                         <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.5 }}>
-                                          Jika semua komponen tersisa mendapat nilai sempurna (100), nilai akhir maksimal Anda adalah <strong>{goalPlan.maxPossible}</strong>.
+                                          Jika semua komponen tersisa maupun remedial mendapat nilai tes 100
+                                          {hasRemedialSimItems
+                                            ? ` (dengan aturan kelas "${REMEDIAL_POLICY_LABELS[remCfg.remedialPolicy] || remCfg.remedialPolicy}")`
+                                            : ""}, nilai akhir maksimal Anda adalah <strong>{goalPlan.maxPossible}</strong>.
                                           {goalPlan.belowKkmItems.length > 0 && (
-                                            <> Untuk mengejar lebih tinggi, ajukan perbaikan/remedial pada: <strong>{goalPlan.belowKkmItems.slice(0, 2).join(", ")}</strong>.</>
+                                            <> Diskusikan peluang perbaikan tambahan dengan guru untuk: <strong>{goalPlan.belowKkmItems.slice(0, 2).join(", ")}</strong>.</>
                                           )}
                                         </p>
                                       </div>
@@ -3436,27 +4029,89 @@ function StudentPortalContent() {
                                   <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700" }}>PROYEKSI NILAI AKHIR AKTUAL</span>
                                   <h3 style={{ fontSize: "2.2rem", fontWeight: "800", color: "var(--primary)", margin: "4px 0", lineHeight: 1 }}>{displayNilaiAkhir !== null && displayNilaiAkhir !== undefined ? formatScore(displayNilaiAkhir) : "-"}</h3>
                                   <span className="badge badge-primary" style={{ fontSize: "0.7rem" }}>PREDIKAT: {displayPredikat ?? "-"}</span>
+                                  {hasRemedialSimItems && (
+                                    <div style={{ marginTop: "6px", fontSize: "0.7rem", fontWeight: "600", color: "var(--text-secondary)" }}>
+                                      Aturan remedial kelas: <strong>{REMEDIAL_POLICY_LABELS[remCfg.remedialPolicy] || remCfg.remedialPolicy}</strong> (KKM {remCfg.kkm})
+                                    </div>
+                                  )}
                                 </div>
 
                                 <div style={{ display: "flex", flexDirection: "column", gap: "8px", flex: 1, minHeight: 0, overflowY: "auto", paddingRight: "4px" }}>
-                                  {simItems.map((item) => (
-                                    <div key={item.simKey} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "10px 12px", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", background: "var(--bg-secondary)" }}>
-                                      <div style={{ minWidth: 0, flex: 1 }}>
-                                        <h4 style={{ fontSize: "0.86rem", fontWeight: "700", margin: 0, wordBreak: "break-word" }}>{item.title}</h4>
-                                        <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{item.subtitle}</span>
+                                  {simItems.map((item) => {
+                                    const rawSimStr = simulationScores[item.simKey] || "";
+                                    const simNum = rawSimStr !== "" && !isNaN(Number(rawSimStr)) ? Number(rawSimStr) : null;
+                                    const remResult =
+                                      item.mode === "remedial" && simNum !== null
+                                        ? computeRemedialOrPengayaanFinal({
+                                            nilaiAwal: item.originalGrade,
+                                            tesInput: simNum,
+                                            kkm: remCfg.kkm,
+                                            remedialPolicy: remCfg.remedialPolicy,
+                                            effectiveMaxCap: remCfg.effectiveMaxCap,
+                                          }).finalVal
+                                        : null;
+                                    return (
+                                      <div key={item.simKey} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "10px 12px", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", background: "var(--bg-secondary)" }}>
+                                        <div style={{ minWidth: 0, flex: 1 }}>
+                                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                            <h4 style={{ fontSize: "0.86rem", fontWeight: "700", margin: 0, wordBreak: "break-word" }}>{item.title}</h4>
+                                            <span
+                                              style={{
+                                                fontSize: "0.62rem",
+                                                fontWeight: "800",
+                                                padding: "1px 6px",
+                                                borderRadius: "999px",
+                                                backgroundColor: item.mode === "remedial" ? "rgba(239,68,68,0.12)" : "rgba(245,158,11,0.14)",
+                                                color: item.mode === "remedial" ? "#dc2626" : "#b45309",
+                                              }}
+                                            >
+                                              {item.mode === "remedial"
+                                                ? `Remedial • Saat ini: ${formatScore(item.currentVal)}`
+                                                : "Kosong"}
+                                            </span>
+                                          </div>
+                                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "2px" }}>
+                                            <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{item.subtitle}</span>
+                                            {remResult !== null && (
+                                              <span style={{ fontSize: "0.68rem", fontWeight: "800", color: "#7c3aed" }}>
+                                                ➔ Masuk {formatScore(remResult)}
+                                              </span>
+                                            )}
+                                            {!hideStudentPrivacy && item.itemRef && (
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setIsSimulatorOpen(false);
+                                                  openKlarifikasiForItem(activeRes.kelasId, item.itemRef);
+                                                }}
+                                                style={{
+                                                  background: "none",
+                                                  border: "none",
+                                                  padding: 0,
+                                                  fontSize: "0.68rem",
+                                                  fontWeight: "700",
+                                                  color: "var(--primary)",
+                                                  cursor: "pointer",
+                                                }}
+                                              >
+                                                📩 Ajukan
+                                              </button>
+                                            )}
+                                          </div>
+                                        </div>
+                                        <input
+                                          type="text"
+                                          inputMode="numeric"
+                                          pattern="[0-9]*"
+                                          maxLength={3}
+                                          placeholder={item.mode === "remedial" ? "Tes" : "0–100"}
+                                          value={rawSimStr}
+                                          onChange={(e) => handleSimulationChange(item.simKey, e.target.value)}
+                                          style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid var(--primary)", background: "var(--bg-primary)", color: "var(--text-primary)", fontWeight: "700", width: "92px", textAlign: "center", fontSize: "0.9rem", outline: "none", flexShrink: 0 }}
+                                        />
                                       </div>
-                                      <input 
-                                        type="text"
-                                        inputMode="numeric"
-                                        pattern="[0-9]*"
-                                        maxLength={3}
-                                        placeholder="0–100" 
-                                        value={simulationScores[item.simKey] || ""}
-                                        onChange={(e) => handleSimulationChange(item.simKey, e.target.value)}
-                                        style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid var(--primary)", background: "var(--bg-primary)", color: "var(--text-primary)", fontWeight: "700", width: "92px", textAlign: "center", fontSize: "0.9rem", outline: "none", flexShrink: 0 }}
-                                      />
-                                    </div>
-                                  ))}
+                                    );
+                                  })}
                                 </div>
                                 
                                 <button type="button" onClick={() => setSimulationScores({})} className="btn btn-secondary" style={{ width: "100%", padding: "10px", fontSize: "0.85rem", flexShrink: 0 }}>Reset Simulasi</button>
@@ -3837,6 +4492,11 @@ function StudentPortalContent() {
                     );
                   })()}
                 </div>
+                {klarifikasiModal.existingTicket.konteks && (
+                  <div style={{ fontSize: "0.72rem", fontWeight: "700", color: "var(--text-muted)" }}>
+                    📌 Konteks: {klarifikasiModal.existingTicket.konteks}
+                  </div>
+                )}
                 <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-secondary)" }}>
                   &ldquo;{klarifikasiModal.existingTicket.alasan}&rdquo;
                 </p>
@@ -3848,69 +4508,136 @@ function StudentPortalContent() {
               </div>
             )}
 
-            {klarifikasiModal.existingTicket?.status !== "menunggu" ? (
-              <form onSubmit={handleSubmitKlarifikasi} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                {klarifikasiError && (
-                  <div role="alert" style={{ padding: "8px 10px", borderRadius: "8px", backgroundColor: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", color: "#dc2626", fontSize: "0.78rem", fontWeight: "600" }}>
-                    {klarifikasiError}
+            {/* Self-Triage Otomatis (100% client-side sebelum mengirim tiket) */}
+            {(klarifikasiModal.remedial || klarifikasiModal.catatan || typeof klarifikasiModal.nilaiAsli === "number") && (
+              <div style={{ padding: "10px 12px", borderRadius: "10px", backgroundColor: "rgba(59, 130, 246, 0.06)", border: "1px solid rgba(59, 130, 246, 0.25)", display: "flex", flexDirection: "column", gap: "6px", fontSize: "0.76rem", lineHeight: 1.45 }}>
+                <div style={{ fontWeight: "800", color: "var(--primary)" }}>
+                  💡 Informasi Otomatis Nilai Saat Ini
+                </div>
+                {typeof klarifikasiModal.nilaiAsli === "number" && (
+                  <div style={{ color: "var(--text-secondary)" }}>
+                    Nilai tersimpan: <strong style={{ color: "var(--text-primary)" }}>{formatScore(klarifikasiModal.nilaiAsli)}</strong> (KKM kelas: <strong>{klarifikasiModal.kkm}</strong>).
                   </div>
                 )}
+                {klarifikasiModal.remedial && (
+                  <div style={{ color: "var(--text-secondary)" }}>
+                    Riwayat remedial tercatat: nilai murni <strong>{formatScore(klarifikasiModal.remedial.nilaiAwal)}</strong>, nilai tes <strong>{formatScore(klarifikasiModal.remedial.nilaiTes)}</strong> ➔ nilai akhir <strong>{formatScore(klarifikasiModal.remedial.nilaiAkhir)}</strong> sesuai aturan kelas (<em>{REMEDIAL_POLICY_LABELS[klarifikasiModal.remedialPolicy] || klarifikasiModal.remedialPolicy}</em>).
+                  </div>
+                )}
+                {klarifikasiModal.catatan && (
+                  <div style={{ padding: "6px 8px", borderRadius: "6px", backgroundColor: "rgba(245, 158, 11, 0.08)", borderLeft: "2.5px solid #d97706", color: "var(--text-primary)" }}>
+                    💬 <strong style={{ color: "#b45309" }}>Catatan Guru:</strong> {klarifikasiModal.catatan}
+                  </div>
+                )}
+              </div>
+            )}
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                  <label style={{ fontSize: "0.76rem", fontWeight: "700", color: "var(--text-secondary)" }}>Pilih Jenis Laporan:</label>
-                  {[
-                    { id: "sudah_kumpul", label: "📤 Sudah Mengumpulkan / Ikut Ujian", desc: "Saya sudah mengerjakan/mengumpulkan, mohon dicek kembali." },
-                    { id: "minta_susulan", label: "📝 Ajukan Tugas Susulan / Remedial", desc: "Saya berhalangan sebelumnya atau ingin memperbaiki nilai." },
-                    { id: "dugaan_salah_input", label: "🔎 Dugaan Salah Input Nilai", desc: "Nilai yang tampil berbeda dengan hasil kertas/koreksi." },
-                  ].map((opt) => {
-                    const active = klarifikasiJenis === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setKlarifikasiJenis(opt.id)}
-                        style={{
-                          textAlign: "left",
-                          padding: "8px 10px",
-                          borderRadius: "8px",
-                          border: active ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
-                          backgroundColor: active ? "var(--primary-glow)" : "var(--bg-secondary)",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <div style={{ fontSize: "0.8rem", fontWeight: "700", color: active ? "var(--primary)" : "var(--text-primary)" }}>{opt.label}</div>
-                        <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "2px" }}>{opt.desc}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div>
-                  <label htmlFor="klarifikasi-alasan" style={{ display: "block", fontSize: "0.76rem", fontWeight: "700", color: "var(--text-secondary)", marginBottom: "4px" }}>
-                    Keterangan Singkat untuk Guru (maks. 300 karakter):
-                  </label>
-                  <textarea
-                    id="klarifikasi-alasan"
-                    rows={3}
-                    maxLength={300}
-                    className="form-input"
-                    placeholder="Contoh: Saya mengumpulkan tugas di meja guru hari Selasa jam ke-3, atau izin sakit saat ulangan..."
-                    value={klarifikasiAlasan}
-                    onChange={(e) => setKlarifikasiAlasan(e.target.value)}
-                    style={{ width: "100%", fontSize: "0.82rem", resize: "vertical" }}
-                    required
-                  />
-                </div>
-
-                <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
-                  <button type="button" onClick={() => setKlarifikasiModal(null)} disabled={klarifikasiSubmitting} className="btn btn-secondary" style={{ padding: "8px 14px", fontSize: "0.82rem" }}>
-                    Tutup
-                  </button>
-                  <button type="submit" disabled={klarifikasiSubmitting} className="btn btn-primary" style={{ padding: "8px 16px", fontSize: "0.82rem", fontWeight: "700" }}>
-                    {klarifikasiSubmitting ? "Mengirim..." : "📩 Kirim ke Guru"}
+            {klarifikasiModal.existingTicket?.status !== "menunggu" ? (
+              (klarifikasiModal.activePendingCount || 0) >= MAX_ACTIVE_TICKETS_PER_STUDENT ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <div style={{ padding: "10px 12px", borderRadius: "8px", backgroundColor: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.35)", color: "#b45309", fontSize: "0.78rem", lineHeight: 1.45 }}>
+                    <strong>Antrean Laporan Penuh ({klarifikasiModal.activePendingCount}/{MAX_ACTIVE_TICKETS_PER_STUDENT})</strong><br />
+                    Anda sudah memiliki {MAX_ACTIVE_TICKETS_PER_STUDENT} laporan aktif yang sedang menunggu tanggapan guru di kelas ini. Mohon tunggu hingga guru menanggapi salah satu laporan sebelum mengirim yang baru.
+                  </div>
+                  <button type="button" onClick={() => setKlarifikasiModal(null)} className="btn btn-primary" style={{ padding: "9px", fontSize: "0.84rem" }}>
+                    Mengerti
                   </button>
                 </div>
-              </form>
+              ) : (
+                <form onSubmit={handleSubmitKlarifikasi} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  {klarifikasiError && (
+                    <div role="alert" style={{ padding: "8px 10px", borderRadius: "8px", backgroundColor: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", color: "#dc2626", fontSize: "0.78rem", fontWeight: "600" }}>
+                      {klarifikasiError}
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <label style={{ fontSize: "0.76rem", fontWeight: "700", color: "var(--text-secondary)" }}>Pilih Jenis Laporan:</label>
+                    {Object.values(TICKET_TYPES).map((opt) => {
+                      const active = klarifikasiJenis === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setKlarifikasiJenis(opt.id);
+                            setKlarifikasiKonteks("");
+                          }}
+                          style={{
+                            textAlign: "left",
+                            padding: "8px 10px",
+                            borderRadius: "8px",
+                            border: active ? "1.5px solid var(--primary)" : "1px solid var(--border-color)",
+                            backgroundColor: active ? "var(--primary-glow)" : "var(--bg-secondary)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <div style={{ fontSize: "0.8rem", fontWeight: "700", color: active ? "var(--primary)" : "var(--text-primary)" }}>{opt.studentLabel}</div>
+                          <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "2px" }}>{opt.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {(TICKET_CONTEXT_OPTIONS[klarifikasiJenis] || []).length > 0 && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                      <span style={{ fontSize: "0.74rem", fontWeight: "700", color: "var(--text-secondary)" }}>
+                        Pilih Konteks Cepat (opsional):
+                      </span>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                        {TICKET_CONTEXT_OPTIONS[klarifikasiJenis].map((ctxOpt) => {
+                          const selected = klarifikasiKonteks === ctxOpt;
+                          return (
+                            <button
+                              key={ctxOpt}
+                              type="button"
+                              onClick={() => setKlarifikasiKonteks(selected ? "" : ctxOpt)}
+                              style={{
+                                padding: "4px 9px",
+                                borderRadius: "999px",
+                                fontSize: "0.71rem",
+                                fontWeight: "700",
+                                border: selected ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                                backgroundColor: selected ? "var(--primary-glow)" : "var(--bg-secondary)",
+                                color: selected ? "var(--primary)" : "var(--text-secondary)",
+                                cursor: "pointer",
+                              }}
+                            >
+                              {ctxOpt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label htmlFor="klarifikasi-alasan" style={{ display: "block", fontSize: "0.76rem", fontWeight: "700", color: "var(--text-secondary)", marginBottom: "4px" }}>
+                      Keterangan Singkat untuk Guru (maks. 300 karakter):
+                    </label>
+                    <textarea
+                      id="klarifikasi-alasan"
+                      rows={3}
+                      maxLength={300}
+                      className="form-input"
+                      placeholder="Contoh: Saya mengumpulkan tugas di meja guru hari Selasa jam ke-3, atau izin sakit saat ulangan..."
+                      value={klarifikasiAlasan}
+                      onChange={(e) => setKlarifikasiAlasan(e.target.value)}
+                      style={{ width: "100%", fontSize: "0.82rem", resize: "vertical" }}
+                      required
+                    />
+                  </div>
+
+                  <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
+                    <button type="button" onClick={() => setKlarifikasiModal(null)} disabled={klarifikasiSubmitting} className="btn btn-secondary" style={{ padding: "8px 14px", fontSize: "0.82rem" }}>
+                      Tutup
+                    </button>
+                    <button type="submit" disabled={klarifikasiSubmitting} className="btn btn-primary" style={{ padding: "8px 16px", fontSize: "0.82rem", fontWeight: "700" }}>
+                      {klarifikasiSubmitting ? "Mengirim..." : "📩 Kirim ke Guru"}
+                    </button>
+                  </div>
+                </form>
+              )
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                 <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
@@ -4385,6 +5112,113 @@ function StudentPortalContent() {
           </div>
         </div>
       )}
+
+      {studentPhotoCropOpen && results && results.length > 0 && (() => {
+        const anyRequiresFormal = results.some(
+          (r) =>
+            !r.archived &&
+            r.skema?.allowStudentPhotoUpload === true &&
+            r.skema?.requireFormalPhoto !== false
+        );
+        const hasGatedClasses = results.some((r) => r.requiresPhotoUpload === true);
+        return (
+          <PhotoCropUploadModal
+            isOpen={studentPhotoCropOpen}
+            onClose={() => setStudentPhotoCropOpen(false)}
+            title={`Foto Profil: ${results[0]?.siswa?.nama || ""}`}
+            subtitle="Dapat diubah kembali setelah 7 hari (kecuali dikunci oleh guru)"
+            currentUrl={studentProfile?.fotoUrl ?? results[0]?.siswa?.fotoUrl ?? null}
+            name={results[0]?.siswa?.nama || ""}
+            rounded="md"
+            allowCamera={true}
+            defaultCameraFacing="user"
+            allowBackgroundEdit={true}
+            formalNotice={
+              anyRequiresFormal
+                ? "Wajib pas foto formal: tepat 1 wajah menghadap kamera, jelas & sopan (tanpa masker/kacamata hitam). Anda bisa foto langsung dan mengganti warna latar merah/biru otomatis."
+                : ""
+            }
+            canDelete={
+              Boolean(studentProfile?.fotoUrl ?? results[0]?.siswa?.fotoUrl) &&
+              !studentProfile?.fotoLocked
+            }
+            onUploadFile={async (compressedFile) => {
+              const effectiveNisn = String(results[0]?.siswa?.nisn || nisn || "").trim();
+              const effectivePin = loginMode === "pin" ? quickPin.trim() : pinInput.trim();
+              const fd = new FormData();
+              fd.append("nisn", effectiveNisn);
+              if (loginMode === "dob" && tanggalLahir) fd.append("tanggalLahir", tanggalLahir);
+              if (effectivePin) fd.append("pin", effectivePin);
+              fd.append("loginMode", loginMode);
+              fd.append("file", compressedFile);
+
+              const res = await fetch("/api/pencarian/foto", { method: "POST", body: fd });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(data.error || "Gagal mengunggah foto.");
+              const nextProfile = data.studentProfile || null;
+              setStudentProfile(nextProfile);
+
+              if (hasGatedClasses) {
+                try {
+                  const refreshRes = await fetch("/api/pencarian", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      nisn: effectiveNisn,
+                      tanggalLahir: loginMode === "dob" ? tanggalLahir : null,
+                      pin: effectivePin || null,
+                      loginMode,
+                    }),
+                  });
+                  const refreshData = await refreshRes.json().catch(() => ({}));
+                  if (refreshRes.ok && Array.isArray(refreshData.hasil)) {
+                    setResults(refreshData.hasil);
+                    if (refreshData.studentProfile) {
+                      setStudentProfile(refreshData.studentProfile);
+                    }
+                    setActiveClassId(
+                      refreshData.hasil.length === 1 ? refreshData.hasil[0].kelasId : null
+                    );
+                    return;
+                  }
+                } catch (_) {}
+              }
+
+              setResults((prev) =>
+                (prev || []).map((r) => ({
+                  ...r,
+                  requiresPhotoUpload: false,
+                  siswa: { ...r.siswa, fotoUrl: nextProfile?.fotoUrl || null },
+                }))
+              );
+            }}
+            onDeletePhoto={async () => {
+              const effectiveNisn = String(results[0]?.siswa?.nisn || nisn || "").trim();
+              const effectivePin = loginMode === "pin" ? quickPin.trim() : pinInput.trim();
+              const res = await fetch("/api/pencarian/foto", {
+                method: "DELETE",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  nisn: effectiveNisn,
+                  tanggalLahir: loginMode === "dob" ? tanggalLahir : null,
+                  pin: effectivePin || null,
+                  loginMode,
+                }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(data.error || "Gagal menghapus foto.");
+              const nextProfile = data.studentProfile || null;
+              setStudentProfile(nextProfile);
+              setResults((prev) =>
+                (prev || []).map((r) => ({
+                  ...r,
+                  siswa: { ...r.siswa, fotoUrl: null },
+                }))
+              );
+            }}
+          />
+        );
+      })()}
 
       {/* Styles injector for spinning spinner and print styles */}
       <style jsx global>{`

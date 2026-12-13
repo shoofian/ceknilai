@@ -7,6 +7,9 @@ import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from "@/lib/bon
 import { getCellOriginalGrade } from "@/lib/remedial";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 import { roundScore, formatScore, formatSignedScore } from "@/lib/gradeFormat";
+import UserAvatar from "@/components/UserAvatar";
+import PhotoCropUploadModal from "@/components/PhotoCropUploadModal";
+import { isTemporaryNisn } from "@/lib/studentIdentity";
 
 const PRESENSI_META = {
   H: { label: "Hadir", short: "H", color: "#10b981", bg: "rgba(16, 185, 129, 0.12)" },
@@ -15,13 +18,6 @@ const PRESENSI_META = {
   A: { label: "Alpha", short: "A", color: "#ef4444", bg: "rgba(239, 68, 68, 0.12)" },
   D: { label: "Dispensasi", short: "D", color: "#8b5cf6", bg: "rgba(139, 92, 246, 0.12)" },
 };
-
-function getInitials(name = "") {
-  const parts = String(name).trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
 
 function getPredikat(score, skema = {}) {
   const s = Number(score);
@@ -56,6 +52,7 @@ export default function QuickStudentCardModal({
   const [loadError, setLoadError] = useState("");
   const [kelas, setKelas] = useState(null);
   const [activeTab, setActiveTab] = useState("nilai");
+  const [photoModalOpen, setPhotoModalOpen] = useState(false);
   const [parentShareState, setParentShareState] = useState({
     loading: false,
     token: "",
@@ -90,7 +87,7 @@ export default function QuickStudentCardModal({
     };
   }, [kelasId]);
 
-  const { maskName, maskInitials, maskNisn } = usePrivacyMask();
+  const { maskName, maskNisn, isPrivacyMasked } = usePrivacyMask();
   const student = useMemo(() => {
     if (!kelas?.siswa) return null;
     return kelas.siswa.find((s) => String(s.nisn) === String(initialNisn)) || null;
@@ -257,22 +254,41 @@ export default function QuickStudentCardModal({
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "11px", minWidth: 0, flex: 1 }}>
-                <div
-                  style={{
-                    width: "40px",
-                    height: "40px",
-                    borderRadius: "12px",
-                    background: "linear-gradient(135deg, var(--primary), #6366f1)",
-                    color: "#ffffff",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontWeight: "800",
-                    fontSize: "0.88rem",
-                    flexShrink: 0,
-                  }}
-                >
-                  {maskInitials(student.nama)}
+                <div style={{ position: "relative", flexShrink: 0 }}>
+                  <UserAvatar
+                    src={student.fotoUrl}
+                    name={student.nama}
+                    size={46}
+                    rounded="md"
+                    masked={isPrivacyMasked}
+                    border="1.5px solid rgba(99, 102, 241, 0.35)"
+                  />
+                  {!kelas.archived && !isTemporaryNisn(student.nisn) && (
+                    <button
+                      type="button"
+                      onClick={() => setPhotoModalOpen(true)}
+                      title={student.fotoUrl ? "Ubah / Hapus Foto Siswa" : "Unggah Foto Siswa"}
+                      aria-label="Ubah foto siswa"
+                      style={{
+                        position: "absolute",
+                        right: "-5px",
+                        bottom: "-5px",
+                        width: "22px",
+                        height: "22px",
+                        borderRadius: "50%",
+                        border: "1px solid var(--border-color)",
+                        backgroundColor: "var(--bg-primary)",
+                        fontSize: "0.68rem",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        cursor: "pointer",
+                        boxShadow: "0 2px 6px rgba(0,0,0,0.18)",
+                      }}
+                    >
+                      📷
+                    </button>
+                  )}
                 </div>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <h3
@@ -928,6 +944,77 @@ export default function QuickStudentCardModal({
           </>
         )}
       </div>
+
+      {photoModalOpen && student && (
+        <PhotoCropUploadModal
+          isOpen={photoModalOpen}
+          onClose={() => setPhotoModalOpen(false)}
+          title={`Foto Profil: ${student.nama}`}
+          subtitle={`NISN: ${student.nisn} • Disimpan & dikunci otomatis sebagai foto resmi`}
+          currentUrl={student.fotoUrl}
+          name={student.nama}
+          rounded="md"
+          allowCamera={true}
+          defaultCameraFacing="environment"
+          allowBackgroundEdit={true}
+          canDelete={Boolean(student.fotoUrl) && !kelas?.archived}
+          onUploadFile={async (compressedFile) => {
+            const fd = new FormData();
+            fd.append("nisn", student.nisn);
+            fd.append("lock", "true");
+            fd.append("file", compressedFile);
+            const res = await fetch(`/api/kelas/${kelasId}/siswa/foto`, {
+              method: "POST",
+              body: fd,
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || "Gagal mengunggah foto siswa.");
+            setKelas((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    siswa: (prev.siswa || []).map((s) =>
+                      String(s.nisn) === String(student.nisn)
+                        ? {
+                            ...s,
+                            fotoUrl: data.fotoUrl,
+                            fotoSource: data.fotoSource || "guru",
+                            fotoLocked: Boolean(data.fotoLocked),
+                          }
+                        : s
+                    ),
+                  }
+                : prev
+            );
+          }}
+          onDeletePhoto={async () => {
+            const res = await fetch(`/api/kelas/${kelasId}/siswa/foto`, {
+              method: "DELETE",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ nisn: student.nisn, lockAfterDelete: false }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || "Gagal menghapus foto siswa.");
+            setKelas((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    siswa: (prev.siswa || []).map((s) =>
+                      String(s.nisn) === String(student.nisn)
+                        ? {
+                            ...s,
+                            fotoUrl: null,
+                            fotoSource: "guru",
+                            fotoLocked: Boolean(data.fotoLocked),
+                          }
+                        : s
+                    ),
+                  }
+                : prev
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

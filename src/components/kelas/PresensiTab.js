@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import UserAvatar from "@/components/UserAvatar";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 /**
  * Tab Presensi (Kehadiran) terisolasi dengan sticky columns yang konsisten,
@@ -36,6 +38,7 @@ export default function PresensiTab({
   triggerAlert,
   renderQuickStartWizard,
 }) {
+  const { isPrivacyMasked } = usePrivacyMask();
   const [settingsExpanded, setSettingsExpanded] = useState(false);
 
   const statusHitung = kelas.skemaPenilaian?.presensi?.statusHitung || ["H"];
@@ -614,7 +617,13 @@ export default function PresensiTab({
                     style={{ position: "sticky", zIndex: 12, fontWeight: "600", backgroundColor: sIdx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)", cursor: "pointer", boxShadow: "4px 0 8px rgba(0,0,0,0.05)" }}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", width: "100%", overflow: "hidden" }}>
-                      <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", width: "100%", display: "block" }}>
+                      <UserAvatar
+                        src={siswa.fotoUrl}
+                        name={siswa.nama}
+                        size={26}
+                        masked={isPrivacyMasked}
+                      />
+                      <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", flex: 1, minWidth: 0, display: "block" }}>
                         {formatNameForMobile(siswa.nama, isNamaColumnExpanded)}
                       </span>
                     </div>

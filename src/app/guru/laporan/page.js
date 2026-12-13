@@ -4,6 +4,11 @@ import { useState, useEffect } from "react";
 import { getStudentBonusFinalPoints } from "@/lib/bonusStars";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 import { roundScore } from "@/lib/gradeFormat";
+import {
+  hasAnyReportConfigValue,
+  sanitizeReportConfig,
+  writeReportConfigToLocalStorage,
+} from "@/lib/reportConfig";
 
 export default function CetakLaporan() {
   const { maskName, maskNisn } = usePrivacyMask();
@@ -59,6 +64,17 @@ export default function CetakLaporan() {
           setGuruProfile(data);
           if (data && data.username.toLowerCase() !== "shoofian") {
             setIsAuthorized(false);
+          }
+          if (hasAnyReportConfigValue(data?.report_config)) {
+            const cfg = data.report_config;
+            writeReportConfigToLocalStorage(cfg);
+            setNamaSekolah((prev) => prev || cfg.namaSekolah || "");
+            setAlamatSekolah((prev) => prev || cfg.alamatSekolah || "");
+            setTelpSekolah((prev) => prev || cfg.telpSekolah || "");
+            setNamaKepsek((prev) => prev || cfg.namaKepsek || "");
+            setNipKepsek((prev) => prev || cfg.nipKepsek || "");
+            setKotaCetak((prev) => prev || cfg.kotaCetak || "");
+            setNipGuru((prev) => prev || cfg.nipGuru || "");
           }
         }
       } catch (err) {
@@ -179,14 +195,33 @@ export default function CetakLaporan() {
         console.error("Gagal menyimpan config laporan ke database", err);
       }
     } else {
-      // Hanya simpan sebagai default global jika belum memilih kelas tertentu
-      localStorage.setItem("rep_namaSekolah", namaSekolah);
-      localStorage.setItem("rep_alamatSekolah", alamatSekolah);
-      localStorage.setItem("rep_telpSekolah", telpSekolah);
-      localStorage.setItem("rep_namaKepsek", namaKepsek);
-      localStorage.setItem("rep_nipKepsek", nipKepsek);
-      localStorage.setItem("rep_kotaCetak", kotaCetak);
-      localStorage.setItem("rep_nipGuru", nipGuru);
+      // Simpan pengaturan global ke localStorage & akun profil (lintas perangkat)
+      const globalCfg = sanitizeReportConfig({
+        namaSekolah,
+        alamatSekolah,
+        telpSekolah,
+        namaKepsek,
+        nipKepsek,
+        kotaCetak,
+        nipGuru,
+      });
+      writeReportConfigToLocalStorage(globalCfg);
+      if (guruProfile) {
+        fetch("/api/profil", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nama: guruProfile.nama,
+            username: guruProfile.username,
+            email: guruProfile.email,
+            sekolah_id: guruProfile.sekolah_id || null,
+            walikelas_tingkatan: guruProfile.walikelas_tingkatan ?? null,
+            walikelas_rombel_nama: guruProfile.walikelas_rombel_nama ?? null,
+            tahun_ajaran: guruProfile.tahun_ajaran || "2025/2026",
+            report_config: globalCfg,
+          }),
+        }).catch((err) => console.error("Gagal sinkronisasi kop surat global:", err));
+      }
     }
 
     setShowSettings(false);

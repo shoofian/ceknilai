@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import SemesterPhaseSelector, { useSemesterPhase } from "@/components/SemesterPhaseSelector";
+import UserAvatar from "@/components/UserAvatar";
 import { summarizeDashboardSemesterReadiness } from "@/lib/semesterPhase";
 import { formatScore } from "@/lib/gradeFormat";
 
@@ -210,9 +211,17 @@ export default function GuruDashboard() {
       
       {/* Welcome banner */}
       <div className="page-title-section" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
-        <div>
-          <h1 className="page-title">Selamat Datang, {guruProfile?.nama ? guruProfile.nama : "Guru"}!</h1>
-          <p className="page-subtitle">Ringkasan statistik pengajaran dan akses cepat manajemen kelas Anda hari ini.</p>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px", minWidth: 0 }}>
+          <UserAvatar
+            src={guruProfile?.foto_url}
+            name={guruProfile?.nama || "Guru"}
+            size={50}
+            border="2px solid rgba(59, 130, 246, 0.35)"
+          />
+          <div style={{ minWidth: 0 }}>
+            <h1 className="page-title">Selamat Datang, {guruProfile?.nama ? guruProfile.nama : "Guru"}!</h1>
+            <p className="page-subtitle">Ringkasan statistik pengajaran dan akses cepat manajemen kelas Anda hari ini.</p>
+          </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
           <SemesterPhaseSelector compact />

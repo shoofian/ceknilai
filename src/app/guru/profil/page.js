@@ -3,6 +3,13 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import SemesterPhaseSelector from "@/components/SemesterPhaseSelector";
+import UserAvatar from "@/components/UserAvatar";
+import PhotoCropUploadModal from "@/components/PhotoCropUploadModal";
+import {
+  hasAnyReportConfigValue,
+  sanitizeReportConfig,
+  writeReportConfigToLocalStorage,
+} from "@/lib/reportConfig";
 
 export default function ProfilGuru() {
   const router = useRouter();
@@ -17,6 +24,8 @@ export default function ProfilGuru() {
   const [nama, setNama] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [fotoUrl, setFotoUrl] = useState("");
+  const [photoCropOpen, setPhotoCropOpen] = useState(false);
   
   // Password states
   const [oldPassword, setOldPassword] = useState("");
@@ -83,6 +92,7 @@ export default function ProfilGuru() {
           setNama(data.nama);
           setUsername(data.username);
           setEmail(data.email);
+          setFotoUrl(data.foto_url || "");
           setSekolahId(data.sekolah_id || "");
           setSekolahSearchQuery(data.sekolah?.nama || "");
           setWalikelasTingkatan(data.walikelas_tingkatan || "");
@@ -90,6 +100,18 @@ export default function ProfilGuru() {
           setWalikelasTahunAjaran(data.tahun_ajaran || "2025/2026");
           setIsLocked(!!data.is_locked);
           setIsAdminSekolah(!!data.is_admin_sekolah);
+
+          if (hasAnyReportConfigValue(data.report_config)) {
+            const cfg = data.report_config;
+            if (cfg.alamatSekolah !== undefined) setAlamatSekolah(cfg.alamatSekolah);
+            if (cfg.telpSekolah !== undefined) setTelpSekolah(cfg.telpSekolah);
+            if (cfg.kotaCetak !== undefined) setKotaCetak(cfg.kotaCetak || "Jakarta");
+            if (cfg.namaKepsek !== undefined) setNamaKepsek(cfg.namaKepsek);
+            if (cfg.nipKepsek !== undefined) setNipKepsek(cfg.nipKepsek);
+            if (cfg.nipGuru !== undefined) setNipGuru(cfg.nipGuru);
+            if (cfg.tanggalCetak !== undefined) setTanggalCetak(cfg.tanggalCetak);
+            writeReportConfigToLocalStorage(cfg);
+          }
         }
       } catch (err) {
         console.error("Gagal memuat profil", err);
@@ -133,6 +155,17 @@ export default function ProfilGuru() {
     setSuccessMsg("");
 
     const cleanRombel = walikelasRombelNama.trim().toUpperCase().replace(/[-_]/g, " ").replace(/\s+/g, " ").replace(/\b0+(\d+)\b/g, "$1");
+    const cleanReportConfig = sanitizeReportConfig({
+      namaSekolah: sekolahSearchQuery.trim(),
+      alamatSekolah: alamatSekolah.trim(),
+      telpSekolah: telpSekolah.trim(),
+      kotaCetak: kotaCetak.trim(),
+      namaKepsek: namaKepsek.trim(),
+      nipKepsek: nipKepsek.trim(),
+      nipGuru: nipGuru.trim(),
+      tanggalCetak: tanggalCetak.trim(),
+    });
+
     const payload = {
       nama: nama.trim(),
       username: username.trim().toLowerCase(),
@@ -140,7 +173,8 @@ export default function ProfilGuru() {
       sekolah_id: sekolahId || null,
       walikelas_tingkatan: walikelasTingkatan ? Number(walikelasTingkatan) : null,
       walikelas_rombel_nama: walikelasTingkatan && cleanRombel ? cleanRombel : null,
-      tahun_ajaran: walikelasTahunAjaran
+      tahun_ajaran: walikelasTahunAjaran,
+      report_config: cleanReportConfig,
     };
 
     // Validasi penggantian password jika diisi
@@ -177,18 +211,9 @@ export default function ProfilGuru() {
       const data = await response.json();
       if (response.ok) {
         setSuccessMsg("🎉 Profil Anda berhasil diperbarui!");
-        
-        // Save report config to localStorage
-        if (typeof window !== "undefined") {
-          localStorage.setItem("rep_namaSekolah", sekolahSearchQuery.trim());
-          localStorage.setItem("rep_alamatSekolah", alamatSekolah.trim());
-          localStorage.setItem("rep_telpSekolah", telpSekolah.trim());
-          localStorage.setItem("rep_kotaCetak", kotaCetak.trim());
-          localStorage.setItem("rep_namaKepsek", namaKepsek.trim());
-          localStorage.setItem("rep_nipKepsek", nipKepsek.trim());
-          localStorage.setItem("rep_nipGuru", nipGuru.trim());
-          localStorage.setItem("rep_tanggalCetak", tanggalCetak.trim());
-        }
+
+        // Sinkronkan juga ke localStorage agar halaman cetak lama tetap terbaca instan
+        writeReportConfigToLocalStorage(cleanReportConfig);
 
         // Reset password fields
         setOldPassword("");
@@ -253,6 +278,47 @@ export default function ProfilGuru() {
           {/* Section 1: Profil Dasar & Akun */}
           <div className="glass-card profile-section">
             <h4 className="section-header">👤 Informasi Akun</h4>
+
+            {/* Foto Profil Guru */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "16px",
+                padding: "12px 14px",
+                borderRadius: "12px",
+                backgroundColor: "var(--bg-secondary)",
+                border: "1px solid var(--border-color)",
+                marginBottom: "16px",
+                flexWrap: "wrap",
+              }}
+            >
+              <UserAvatar
+                src={fotoUrl}
+                name={nama || username || "Guru"}
+                size={68}
+                border="2px solid var(--primary)"
+              />
+              <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+                <div style={{ fontSize: "0.88rem", fontWeight: "800", color: "var(--text-primary)" }}>
+                  Foto Profil Guru
+                </div>
+                <p style={{ margin: "2px 0 8px 0", fontSize: "0.75rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
+                  Tampil di header dasbor guru, kartu kelas di Portal Siswa, dan Kartu Pantau Orang Tua.
+                </p>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    disabled={isLocked}
+                    onClick={() => setPhotoCropOpen(true)}
+                    className="btn btn-secondary"
+                    style={{ padding: "6px 12px", fontSize: "0.78rem", fontWeight: "700" }}
+                  >
+                    📷 {fotoUrl ? "Ubah / Hapus Foto" : "Unggah Foto"}
+                  </button>
+                </div>
+              </div>
+            </div>
             
             <div className="form-group">
               <label className="form-label">Nama Lengkap & Gelar</label>
@@ -372,9 +438,14 @@ export default function ProfilGuru() {
 
           {/* Section 2: Data Laporan */}
           <div className="glass-card profile-section">
-            <h4 className="section-header">🏫 Data Cetak Laporan</h4>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap", borderBottom: "2px solid var(--border-color)", paddingBottom: "12px", marginBottom: "8px" }}>
+              <h4 className="section-header" style={{ borderBottom: "none", paddingBottom: 0, marginBottom: 0 }}>🏫 Data Cetak Laporan</h4>
+              <span style={{ fontSize: "0.7rem", fontWeight: "700", padding: "3px 9px", borderRadius: "999px", backgroundColor: "rgba(16, 185, 129, 0.12)", color: "#059669", border: "1px solid rgba(16, 185, 129, 0.3)" }}>
+                ☁️ Tersinkronisasi ke akun (antar perangkat)
+              </span>
+            </div>
             <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: "14px", lineHeight: 1.45 }}>
-              ℹ️ Pengaturan kop dan tanda tangan cetak laporan tersimpan lokal di browser perangkat ini.
+              ℹ️ Pengaturan kop dan tanda tangan cetak laporan otomatis tersimpan ke akun Anda sehingga siap dipakai di laptop, tablet, maupun HP lain.
             </p>
             
             <div className="form-row">
@@ -726,6 +797,57 @@ export default function ProfilGuru() {
             </div>
           </div>
         </div>
+      )}
+
+      {photoCropOpen && (
+        <PhotoCropUploadModal
+          isOpen={photoCropOpen}
+          onClose={() => setPhotoCropOpen(false)}
+          title="Foto Profil Guru"
+          subtitle="Ditampilkan di header dasbor guru, Portal Siswa, dan Kartu Pantau Orang Tua"
+          currentUrl={fotoUrl || null}
+          name={nama || username || "Guru"}
+          rounded="full"
+          allowCamera={true}
+          defaultCameraFacing="user"
+          allowBackgroundEdit={true}
+          canDelete={Boolean(fotoUrl) && !isLocked}
+          onUploadFile={async (compressedFile) => {
+            const fd = new FormData();
+            fd.append("file", compressedFile);
+            const res = await fetch("/api/profil/foto", {
+              method: "POST",
+              body: fd,
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || "Gagal mengunggah foto guru.");
+            setFotoUrl(data.foto_url || "");
+            setSuccessMsg("Foto profil guru berhasil diperbarui.");
+            setErrorMsg("");
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("ceknilai:guru-profile-updated", {
+                  detail: { foto_url: data.foto_url || null },
+                })
+              );
+            }
+          }}
+          onDeletePhoto={async () => {
+            const res = await fetch("/api/profil/foto", { method: "DELETE" });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || "Gagal menghapus foto guru.");
+            setFotoUrl("");
+            setSuccessMsg("Foto profil guru dihapus.");
+            setErrorMsg("");
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("ceknilai:guru-profile-updated", {
+                  detail: { foto_url: null },
+                })
+              );
+            }
+          }}
+        />
       )}
 
       <style jsx global>{`

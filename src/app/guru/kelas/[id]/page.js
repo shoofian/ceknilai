@@ -43,6 +43,7 @@ import {
   normalizeExcludedNisns,
 } from '@/lib/normalisasi';
 import { roundScore, formatScore, formatSignedScore } from '@/lib/gradeFormat';
+import { autoCloseMatchingTickets } from '@/lib/klarifikasi';
 import { generateClassStudentNarrative } from '@/lib/catatanGenerator';
 import { usePrivacyMask } from '@/components/PrivacyMaskContext';
 import { useSemesterPhase } from '@/components/SemesterPhaseSelector';
@@ -70,6 +71,7 @@ const FocusColumnSettingsPanel = dynamic(() => import("@/components/FocusColumnS
 const AnalitikTab = dynamic(() => import("@/components/kelas/AnalitikTab"), { ssr: false });
 const KendalaTab = dynamic(() => import("@/components/kelas/KendalaTab"), { ssr: false });
 const PresensiTab = dynamic(() => import("@/components/kelas/PresensiTab"), { ssr: false });
+const StudentPhotoManagerModal = dynamic(() => import("@/components/StudentPhotoManagerModal"), { ssr: false });
 
 
 function DetailKelasContent({ params: paramsPromise }) {
@@ -431,6 +433,7 @@ function DetailKelasContent({ params: paramsPromise }) {
       const remKey = colId ? `${colId}_remedial` : null;
       const prevByNisn = new Map((kelas?.siswa || []).map(s => [s.nisn, s]));
       const bulkUpdates = [];
+      const changedNisnSet = new Set();
 
       if (colId && remKey) {
         updatedSiswaList.forEach((s) => {
@@ -447,13 +450,30 @@ function DetailKelasContent({ params: paramsPromise }) {
               nilaiPatch[remKey] = nextRem;
             }
             bulkUpdates.push({ nisn: s.nisn, nilai: nilaiPatch });
+            if (nextVal !== null && nextVal !== undefined && nextVal !== "" && !isNaN(Number(nextVal))) {
+              changedNisnSet.add(s.nisn);
+            }
           }
         });
       }
 
+      const syncedSiswaList =
+        colId && changedNisnSet.size > 0
+          ? updatedSiswaList.map((s) => {
+              if (!changedNisnSet.has(s.nisn) || !Array.isArray(s.nilai?._klarifikasi)) return s;
+              const nextNilai = { ...(s.nilai || {}) };
+              autoCloseMatchingTickets(
+                nextNilai,
+                [colId],
+                "Nilai perbaikan/remedial telah disimpan"
+              );
+              return { ...s, nilai: nextNilai };
+            })
+          : updatedSiswaList;
+
       setKelas((prev) => ({
         ...prev,
-        siswa: updatedSiswaList,
+        siswa: syncedSiswaList,
         skemaPenilaian: updatedSkema
       }));
 
@@ -865,6 +885,36 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [normModalOpen, setNormModalOpen] = useState(false);
   const [clarificationModalOpen, setClarificationModalOpen] = useState(false);
   const [closingWizardOpen, setClosingWizardOpen] = useState(false);
+
+  // States untuk Tempat Sampah (Recycle Bin) Siswa Terhapus
+  const [deletedSiswaList, setDeletedSiswaList] = useState([]);
+  const [loadingDeletedSiswa, setLoadingDeletedSiswa] = useState(false);
+  const [restoringNisn, setRestoringNisn] = useState(null);
+
+  // States untuk Papan Pengumuman Kelas
+  const [announcementModalOpen, setAnnouncementModalOpen] = useState(false);
+  const [announcementDraft, setAnnouncementDraft] = useState("");
+  const [savingAnnouncement, setSavingAnnouncement] = useState(false);
+  const [photoManagerOpen, setPhotoManagerOpen] = useState(false);
+
+  // States & Refs untuk Undo / Redo Nilai Cepat (Ctrl+Z / Ctrl+Y)
+  const [gradeUndoStack, setGradeUndoStack] = useState([]);
+  const [gradeRedoStack, setGradeRedoStack] = useState([]);
+  const [undoRedoToast, setUndoRedoToast] = useState("");
+  const isApplyingUndoRedoRef = useRef(false);
+  const undoRedoToastTimerRef = useRef(null);
+  const handleUndoRedoRef = useRef(null);
+  const temporaryScoresRef = useRef(temporaryScores);
+
+  useEffect(() => {
+    temporaryScoresRef.current = temporaryScores;
+  }, [temporaryScores]);
+
+  const pushGradeHistory = useCallback((entry) => {
+    if (!entry || !Array.isArray(entry.changes) || entry.changes.length === 0) return;
+    setGradeUndoStack((prev) => [...prev.slice(-29), entry]);
+    setGradeRedoStack([]);
+  }, []);
 
   const pendingClarificationCount = useMemo(() => {
     if (!kelas?.siswa) return 0;
@@ -1388,7 +1438,20 @@ function DetailKelasContent({ params: paramsPromise }) {
   }, [kelas?.siswa, kelas?.kolomNilai, kelas?.skemaPenilaian, temporaryScores, sortConfig]);
 
   // Filter siswa multi-nama untuk penilaian kelompok / pencarian cepat
-  const [studentFilterQuery, setStudentFilterQuery] = useState("");
+  const [studentFilterQuery, setStudentFilterQuery] = useState(
+    () => searchParams?.get("cari") || ""
+  );
+
+  useEffect(() => {
+    const onFocusStudentFilter = (e) => {
+      const detail = e?.detail;
+      if (detail && String(detail.kelasId) === String(classId) && detail.query) {
+        setStudentFilterQuery(String(detail.query));
+      }
+    };
+    window.addEventListener("ceknilai:focus-student-filter", onFocusStudentFilter);
+    return () => window.removeEventListener("ceknilai:focus-student-filter", onFocusStudentFilter);
+  }, [classId]);
 
   const displayedStudents = useMemo(() => {
     let base = sortedStudents;
@@ -4171,14 +4234,36 @@ function DetailKelasContent({ params: paramsPromise }) {
       if (saveSequenceRef.current[key] !== seq) return;
 
       if (response.ok) {
+        const resData = await response.json().catch(() => null);
         setSaveStatus(prev => ({ ...prev, [key]: "saved" }));
         recordEditedStudentNisns(studentNisn);
-        
+        if (!isApplyingUndoRedoRef.current) {
+          pushGradeHistory({
+            label: `Ubah nilai ${student?.nama || studentNisn}`,
+            changes: [
+              {
+                nisn: studentNisn,
+                colId,
+                prevVal:
+                  originalValue !== undefined && originalValue !== null && originalValue !== ""
+                    ? originalValue
+                    : null,
+                nextVal: parsedValue,
+                prevRemedial: student?.nilai?.[keyRemedial] || null,
+                nextRemedial: null,
+              },
+            ],
+          });
+        }
+
         // Perbarui state lokal nilai siswa secara langsung agar nilai akhir terhitung otomatis tanpa re-fetch lambat
         setKelas(prevKelas => {
           if (!prevKelas) return prevKelas;
           const updatedSiswa = prevKelas.siswa.map(s => {
             if (s.nisn === studentNisn) {
+              if (resData?.siswa?.nilai) {
+                return { ...s, nilai: resData.siswa.nilai };
+              }
               const newNilai = {
                 ...s.nilai,
                 [colId]: parsedValue
@@ -4621,6 +4706,7 @@ function DetailKelasContent({ params: paramsPromise }) {
     let skippedBlankCount = 0;
     const newTemp = {};
     const bulkUpdates = [];
+    const historyChanges = [];
     const statusPending = {};
     const statusSaved = {};
 
@@ -4640,6 +4726,12 @@ function DetailKelasContent({ params: paramsPromise }) {
       const valStr = scoreClamped.toString();
       const cellKey = `${targetStudent.nisn}-${colId}`;
       const statusKey = isRemedial ? `rem-${cellKey}` : cellKey;
+      const rawPrevVal = targetStudent.nilai?.[colId];
+      const prevValNormalized =
+        rawPrevVal !== undefined && rawPrevVal !== null && rawPrevVal !== ""
+          ? rawPrevVal
+          : null;
+      const prevRem = targetStudent.nilai?.[`${colId}_remedial`] || null;
 
       if (isRemedial) {
         const payloadNilai = buildRemedialCellPayload({
@@ -4656,12 +4748,28 @@ function DetailKelasContent({ params: paramsPromise }) {
         statusPending[statusKey] = "saving";
         statusSaved[statusKey] = "saved";
         bulkUpdates.push({ nisn: targetStudent.nisn, nilai: payloadNilai });
+        historyChanges.push({
+          nisn: targetStudent.nisn,
+          colId,
+          prevVal: prevValNormalized,
+          nextVal: payloadNilai[colId],
+          prevRemedial: prevRem,
+          nextRemedial: payloadNilai[`${colId}_remedial`] || null,
+        });
         updatedCount++;
       } else {
         newTemp[cellKey] = valStr;
         statusPending[statusKey] = "saving";
         statusSaved[statusKey] = "saved";
         bulkUpdates.push({ nisn: targetStudent.nisn, nilai: { [colId]: scoreClamped } });
+        historyChanges.push({
+          nisn: targetStudent.nisn,
+          colId,
+          prevVal: prevValNormalized,
+          nextVal: scoreClamped,
+          prevRemedial: prevRem,
+          nextRemedial: null,
+        });
         updatedCount++;
       }
     });
@@ -4695,6 +4803,13 @@ function DetailKelasContent({ params: paramsPromise }) {
       })
     }));
 
+    if (historyChanges.length > 0 && !isApplyingUndoRedoRef.current) {
+      pushGradeHistory({
+        label: `Tempel ${updatedCount} ${isRemedial ? "nilai perbaikan" : "nilai"}`,
+        changes: historyChanges,
+      });
+    }
+
     triggerAlert(
       `📋 Berhasil menempelkan (${updatedCount} ${isRemedial ? "nilai perbaikan" : "nilai"}) dari Excel secara otomatis!${skippedBlankCount > 0 ? ` (${skippedBlankCount} siswa berstatus kosong dilewati)` : ""}`,
       null,
@@ -4716,6 +4831,12 @@ function DetailKelasContent({ params: paramsPromise }) {
             Object.keys(newTemp).forEach(k => { delete next[k]; });
             return next;
           });
+        } else {
+          setTemporaryScores(prev => {
+            const next = { ...prev };
+            Object.keys(newTemp).forEach(k => { delete next[k]; });
+            return next;
+          });
         }
       })
       .catch(err => {
@@ -4725,6 +4846,286 @@ function DetailKelasContent({ params: paramsPromise }) {
         setSaveStatus(prev => ({ ...prev, ...statusFailed }));
       });
   };
+
+  // === TEMPAT SAMPAH (RECYCLE BIN) SISWA TERHAPUS ===
+  const fetchDeletedSiswa = async () => {
+    setLoadingDeletedSiswa(true);
+    try {
+      const res = await fetch(`/api/kelas/${classId}/siswa?deleted=true`);
+      if (res.ok) {
+        const data = await res.json();
+        setDeletedSiswaList(Array.isArray(data.deletedSiswa) ? data.deletedSiswa : []);
+      }
+    } catch (err) {
+      console.error("Gagal memuat siswa terhapus:", err);
+    } finally {
+      setLoadingDeletedSiswa(false);
+    }
+  };
+
+  const handleRestoreSiswaList = async (nisns) => {
+    if (handleLockedAction() || !Array.isArray(nisns) || nisns.length === 0) return;
+    setRestoringNisn(nisns.length === 1 ? nisns[0] : "__all__");
+    try {
+      const res = await fetch(`/api/kelas/${classId}/siswa`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restore", nisns }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Gagal memulihkan siswa.");
+      const nisnSet = new Set(nisns.map(String));
+      setDeletedSiswaList((prev) => prev.filter((s) => !nisnSet.has(String(s.nisn))));
+      await fetchClassDetail();
+      showSuccess(`${data.count || nisns.length} siswa beserta nilainya berhasil dipulihkan.`);
+    } catch (err) {
+      triggerAlert(err.message || "Gagal memulihkan siswa.", null, { isDanger: true });
+    } finally {
+      setRestoringNisn(null);
+    }
+  };
+
+  const handleHardDeleteSiswaList = async (nisns, labelText) => {
+    if (handleLockedAction() || !Array.isArray(nisns) || nisns.length === 0) return;
+    const confirmed = await confirmAsync(
+      `Hapus permanen ${labelText}? Seluruh data nilai dan kehadiran siswa ini di kelas "${kelas?.nama}" akan hilang selamanya dan tidak dapat dipulihkan.`,
+      {
+        title: "Hapus Permanen Siswa",
+        confirmText: "Ya, Hapus Permanen",
+        cancelText: "Batal",
+        isDanger: true,
+      }
+    );
+    if (!confirmed) return;
+
+    setRestoringNisn(nisns.length === 1 ? nisns[0] : "__all__");
+    try {
+      const res = await fetch(`/api/kelas/${classId}/siswa`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "permanent_delete", nisns }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Gagal menghapus permanen.");
+      const nisnSet = new Set(nisns.map(String));
+      setDeletedSiswaList((prev) => prev.filter((s) => !nisnSet.has(String(s.nisn))));
+      showSuccess("Data siswa berhasil dihapus permanen.");
+    } catch (err) {
+      triggerAlert(err.message || "Gagal menghapus permanen siswa.", null, { isDanger: true });
+    } finally {
+      setRestoringNisn(null);
+    }
+  };
+
+  // === PAPAN PENGUMUMAN KELAS ===
+  const handleSaveAnnouncement = async (rawText) => {
+    if (handleLockedAction()) return;
+    const cleanText = String(rawText || "").trim().slice(0, 400);
+    setSavingAnnouncement(true);
+    try {
+      const nextAnnouncement = cleanText
+        ? { teks: cleanText, updatedAt: new Date().toISOString() }
+        : null;
+      const updatedSkema = {
+        ...(kelas?.skemaPenilaian || {}),
+        pengumumanKelas: nextAnnouncement,
+      };
+      const res = await fetch(`/api/kelas/${classId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ skemaPenilaian: updatedSkema }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Gagal menyimpan pengumuman kelas.");
+      setKelas((prev) => (prev ? { ...prev, skemaPenilaian: updatedSkema } : prev));
+      setAnnouncementModalOpen(false);
+      showSuccess(cleanText ? "Pengumuman kelas diperbarui." : "Pengumuman kelas dihapus.");
+    } catch (err) {
+      triggerAlert(err.message || "Gagal menyimpan pengumuman kelas.", null, { isDanger: true });
+    } finally {
+      setSavingAnnouncement(false);
+    }
+  };
+
+  // === UNDO / REDO NILAI CEPAT (CTRL+Z / CTRL+Y) ===
+  const handleUndoRedoGrade = async (direction) => {
+    if (isApplyingUndoRedoRef.current || isLocked || kelas?.archived) return;
+    const sourceStack = direction === "undo" ? gradeUndoStack : gradeRedoStack;
+    if (!sourceStack || sourceStack.length === 0) return;
+
+    const entry = sourceStack[sourceStack.length - 1];
+    if (!entry || !Array.isArray(entry.changes) || entry.changes.length === 0) return;
+
+    isApplyingUndoRedoRef.current = true;
+    try {
+      const groupedByNisn = new Map();
+      const affectedCellKeys = [];
+      entry.changes.forEach((c) => {
+        const cellKey = `${c.nisn}-${c.colId}`;
+        affectedCellKeys.push({ nisn: c.nisn, colId: c.colId, cellKey });
+
+        if (debounceSaveTimers.current[cellKey]) {
+          clearTimeout(debounceSaveTimers.current[cellKey]);
+          delete debounceSaveTimers.current[cellKey];
+        }
+        if (debounceSaveTimers.current[`rem-${cellKey}`]) {
+          clearTimeout(debounceSaveTimers.current[`rem-${cellKey}`]);
+          delete debounceSaveTimers.current[`rem-${cellKey}`];
+        }
+        if (pendingSaveRequests.current[cellKey]) {
+          pendingSaveRequests.current[cellKey].abort();
+          delete pendingSaveRequests.current[cellKey];
+        }
+
+        const targetVal = direction === "undo" ? c.prevVal : c.nextVal;
+        const targetRem = direction === "undo" ? c.prevRemedial : c.nextRemedial;
+
+        if (!groupedByNisn.has(c.nisn)) groupedByNisn.set(c.nisn, {});
+        const patch = groupedByNisn.get(c.nisn);
+        patch[c.colId] = targetVal;
+        if (targetRem) {
+          patch[`${c.colId}_remedial`] = targetRem;
+        } else if (c.prevRemedial || c.nextRemedial) {
+          patch[`${c.colId}_remedial`] = null;
+        }
+      });
+
+      const updates = Array.from(groupedByNisn.entries()).map(([nisn, nilai]) => ({ nisn, nilai }));
+      if (updates.length === 0) return;
+
+      setTemporaryScores((prev) => {
+        const next = { ...prev };
+        affectedCellKeys.forEach(({ cellKey }) => delete next[cellKey]);
+        return next;
+      });
+      setTemporaryRemedialScores((prev) => {
+        const next = { ...prev };
+        affectedCellKeys.forEach(({ cellKey }) => delete next[cellKey]);
+        return next;
+      });
+
+      setKelas((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          siswa: (prev.siswa || []).map((s) => {
+            const patch = groupedByNisn.get(s.nisn);
+            if (!patch) return s;
+            const nextNilai = { ...(s.nilai || {}) };
+            Object.keys(patch).forEach((k) => {
+              if (patch[k] === null && k.endsWith("_remedial")) {
+                delete nextNilai[k];
+              } else {
+                nextNilai[k] = patch[k];
+              }
+            });
+            return { ...s, nilai: nextNilai };
+          }),
+        };
+      });
+
+      if (updates.length === 1) {
+        const res = await fetch(
+          `/api/kelas/${classId}/siswa/${encodeURIComponent(updates[0].nisn)}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ nilai: updates[0].nilai }),
+          }
+        );
+        if (!res.ok) throw new Error("Gagal menyinkronkan Undo/Redo.");
+      } else {
+        const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ updates }),
+        });
+        if (!res.ok) throw new Error("Gagal menyinkronkan Undo/Redo massal.");
+      }
+
+      if (direction === "undo") {
+        setGradeUndoStack((prev) => prev.slice(0, -1));
+        setGradeRedoStack((prev) => [...prev.slice(-29), entry]);
+      } else {
+        setGradeRedoStack((prev) => prev.slice(0, -1));
+        setGradeUndoStack((prev) => [...prev.slice(-29), entry]);
+      }
+      recordEditedStudentNisns(updates.map((u) => u.nisn));
+
+      const toastText =
+        direction === "undo" ? `↩️ Dibatalkan: ${entry.label}` : `↪️ Diulang: ${entry.label}`;
+      setUndoRedoToast(toastText);
+      if (undoRedoToastTimerRef.current) clearTimeout(undoRedoToastTimerRef.current);
+      undoRedoToastTimerRef.current = setTimeout(() => {
+        setUndoRedoToast("");
+      }, 2500);
+    } catch (err) {
+      console.error("Undo/Redo grade error:", err);
+      await fetchClassDetail();
+      triggerAlert("Gagal menyinkronkan perubahan Undo/Redo ke server.", null, { isDanger: true });
+    } finally {
+      isApplyingUndoRedoRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    handleUndoRedoRef.current = handleUndoRedoGrade;
+  });
+
+  useEffect(() => {
+    const onUndoRedoKeyDown = (e) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const keyLower = e.key.toLowerCase();
+      const isUndo = keyLower === "z" && !e.shiftKey;
+      const isRedo = keyLower === "y" || (keyLower === "z" && e.shiftKey);
+      if (!isUndo && !isRedo) return;
+
+      if (activeTab !== "nilai" || isLocked || kelas?.archived) return;
+      if (
+        kelolaSiswaModalOpen ||
+        kolomModalOpen ||
+        clarificationModalOpen ||
+        closingWizardOpen ||
+        announcementModalOpen ||
+        photoManagerOpen ||
+        remedialModalOpen ||
+        cetakEksporModalOpen
+      ) {
+        return;
+      }
+
+      const activeEl = document.activeElement;
+      const tag = activeEl?.tagName?.toLowerCase();
+      const isGradeCellInput = Boolean(activeEl?.classList?.contains("grade-cell-input"));
+      if (tag === "textarea" || tag === "select" || (tag === "input" && !isGradeCellInput)) {
+        return;
+      }
+      if (isGradeCellInput && activeEl?.id?.startsWith("grade-")) {
+        const cellIdPrefix = activeEl.id.slice(6);
+        if (temporaryScoresRef.current?.[cellIdPrefix] !== undefined) {
+          return;
+        }
+      }
+
+      e.preventDefault();
+      handleUndoRedoRef.current?.(isUndo ? "undo" : "redo");
+    };
+
+    window.addEventListener("keydown", onUndoRedoKeyDown);
+    return () => window.removeEventListener("keydown", onUndoRedoKeyDown);
+  }, [
+    activeTab,
+    isLocked,
+    kelas?.archived,
+    kelolaSiswaModalOpen,
+    kolomModalOpen,
+    clarificationModalOpen,
+    closingWizardOpen,
+    announcementModalOpen,
+    photoManagerOpen,
+    remedialModalOpen,
+    cetakEksporModalOpen,
+  ]);
 
   // === DYNAMIC EXCEL TEMPLATE EXPORTER ===
   const downloadExcelTemplate = async () => {
@@ -5771,6 +6172,63 @@ function DetailKelasContent({ params: paramsPromise }) {
                         ✓ Tersimpan otomatis
                       </span>
                     ) : null}
+                    {undoRedoToast && (
+                      <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(59, 130, 246, 0.12)", color: "var(--primary)", fontWeight: "700" }}>
+                        {undoRedoToast}
+                      </span>
+                    )}
+                    {!kelas?.archived && !isLocked && (
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: "4px", marginLeft: "2px" }}>
+                        <button
+                          type="button"
+                          onClick={() => handleUndoRedoGrade("undo")}
+                          disabled={gradeUndoStack.length === 0}
+                          title={gradeUndoStack.length > 0 ? `Urungkan: ${gradeUndoStack[gradeUndoStack.length - 1].label} (Ctrl+Z)` : "Urungkan perubahan nilai (Ctrl+Z)"}
+                          aria-label="Urungkan perubahan nilai"
+                          style={{
+                            padding: "2px 7px",
+                            borderRadius: "6px",
+                            border: "1px solid var(--border-color)",
+                            backgroundColor: "var(--bg-secondary)",
+                            color: gradeUndoStack.length > 0 ? "var(--text-primary)" : "var(--text-muted)",
+                            fontSize: "0.72rem",
+                            fontWeight: "700",
+                            cursor: gradeUndoStack.length > 0 ? "pointer" : "not-allowed",
+                            opacity: gradeUndoStack.length > 0 ? 1 : 0.45,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "3px",
+                          }}
+                        >
+                          <span>↩️</span>
+                          {gradeUndoStack.length > 0 && <span>{gradeUndoStack.length}</span>}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleUndoRedoGrade("redo")}
+                          disabled={gradeRedoStack.length === 0}
+                          title={gradeRedoStack.length > 0 ? `Ulangi: ${gradeRedoStack[gradeRedoStack.length - 1].label} (Ctrl+Y)` : "Ulangi perubahan nilai (Ctrl+Y)"}
+                          aria-label="Ulangi perubahan nilai"
+                          style={{
+                            padding: "2px 7px",
+                            borderRadius: "6px",
+                            border: "1px solid var(--border-color)",
+                            backgroundColor: "var(--bg-secondary)",
+                            color: gradeRedoStack.length > 0 ? "var(--text-primary)" : "var(--text-muted)",
+                            fontSize: "0.72rem",
+                            fontWeight: "700",
+                            cursor: gradeRedoStack.length > 0 ? "pointer" : "not-allowed",
+                            opacity: gradeRedoStack.length > 0 ? 1 : 0.45,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "3px",
+                          }}
+                        >
+                          <span>↪️</span>
+                          {gradeRedoStack.length > 0 && <span>{gradeRedoStack.length}</span>}
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", margin: 0 }}>
                     Ketik nilai pada tabel. Tersimpan otomatis saat pindah sel.
@@ -5852,6 +6310,48 @@ function DetailKelasContent({ params: paramsPromise }) {
                   {pendingClarificationCount}
                 </span>
               )}
+            </button>
+            <button
+              onClick={() => {
+                setAnnouncementDraft(kelas?.skemaPenilaian?.pengumumanKelas?.teks || "");
+                setAnnouncementModalOpen(true);
+              }}
+              className="hide-on-mobile btn btn-outline"
+              style={{
+                width: "auto",
+                padding: "6px 10px",
+                fontSize: "0.78rem",
+                fontWeight: "700",
+                borderRadius: "6px",
+                display: "flex",
+                alignItems: "center",
+                gap: "5px",
+                whiteSpace: "nowrap",
+                borderColor: kelas?.skemaPenilaian?.pengumumanKelas?.teks ? "rgba(59, 130, 246, 0.5)" : undefined,
+                backgroundColor: kelas?.skemaPenilaian?.pengumumanKelas?.teks ? "rgba(59, 130, 246, 0.08)" : undefined,
+                color: kelas?.skemaPenilaian?.pengumumanKelas?.teks ? "var(--primary)" : undefined,
+              }}
+              title="Tulis pengumuman singkat yang tampil di Portal Siswa & Kartu Pantau"
+            >
+              📢 <span>Info Kelas</span>
+            </button>
+            <button
+              onClick={() => setPhotoManagerOpen(true)}
+              className="hide-on-mobile btn btn-outline"
+              style={{
+                width: "auto",
+                padding: "6px 10px",
+                fontSize: "0.78rem",
+                fontWeight: "700",
+                borderRadius: "6px",
+                display: "flex",
+                alignItems: "center",
+                gap: "5px",
+                whiteSpace: "nowrap",
+              }}
+              title="Kelola & upload massal foto profil siswa"
+            >
+              📷 <span>Foto Siswa</span>
             </button>
             <button
               onClick={() => setClosingWizardOpen(true)}
@@ -6036,6 +6536,14 @@ function DetailKelasContent({ params: paramsPromise }) {
                     🧭 Alur Akhir Semester
                   </div>
                   <div 
+                    onClick={() => { setSettingsDropdownOpen(false); setPhotoManagerOpen(true); }}
+                    style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                    onMouseOver={e => e.currentTarget.style.backgroundColor = "var(--bg-secondary)"}
+                    onMouseOut={e => e.currentTarget.style.backgroundColor = "transparent"}
+                  >
+                    📷 Foto Profil Siswa
+                  </div>
+                  <div 
                     onClick={() => { setSettingsDropdownOpen(false); window.dispatchEvent(new CustomEvent("ceknilai:open-ai-assistant")); }}
                     style={{ padding: "12px 16px", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
                     onMouseOver={e => e.currentTarget.style.backgroundColor = "var(--bg-secondary)"}
@@ -6214,6 +6722,25 @@ function DetailKelasContent({ params: paramsPromise }) {
                         🧭 Alur Akhir Semester
                       </div>
                       <div 
+                        onClick={() => {
+                          setSettingsDropdownOpen(false);
+                          setAnnouncementDraft(kelas?.skemaPenilaian?.pengumumanKelas?.teks || "");
+                          setAnnouncementModalOpen(true);
+                        }}
+                        style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                      >
+                        📢 Info / Pengumuman Kelas
+                      </div>
+                      <div 
+                        onClick={() => {
+                          setSettingsDropdownOpen(false);
+                          setPhotoManagerOpen(true);
+                        }}
+                        style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                      >
+                        📷 Foto Profil Siswa
+                      </div>
+                      <div 
                         onClick={() => { setSettingsDropdownOpen(false); window.dispatchEvent(new CustomEvent("ceknilai:open-ai-assistant")); }}
                         style={{ padding: "15px 20px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)" }}
                       >
@@ -6234,6 +6761,29 @@ function DetailKelasContent({ params: paramsPromise }) {
             </div>
           </div>
         </div>
+
+        {/* Active Class Announcement Strip */}
+        {kelas?.skemaPenilaian?.pengumumanKelas?.teks && (
+          <div style={{ margin: "0 16px 10px 16px", padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(59, 130, 246, 0.08)", border: "1px solid rgba(59, 130, 246, 0.25)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <div style={{ fontSize: "0.78rem", color: "var(--text-primary)", flex: 1, minWidth: "200px", lineHeight: 1.4 }}>
+              <strong style={{ color: "var(--primary)" }}>📢 Pengumuman aktif ke Portal Siswa:</strong>{" "}
+              &ldquo;{kelas.skemaPenilaian.pengumumanKelas.teks}&rdquo;
+            </div>
+            {!kelas?.archived && !isLocked && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAnnouncementDraft(kelas.skemaPenilaian.pengumumanKelas.teks);
+                  setAnnouncementModalOpen(true);
+                }}
+                className="btn btn-outline"
+                style={{ padding: "3px 9px", fontSize: "0.72rem", fontWeight: "700", borderRadius: "6px" }}
+              >
+                ✏️ Ubah
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Filter Siswa / Mode Penilaian Kelompok & Switch Mode Remedial */}
         {kelas?.siswa?.length > 0 && (
@@ -9454,6 +10004,19 @@ function DetailKelasContent({ params: paramsPromise }) {
               >
                 🔄 Sinkronisasi
               </button>
+              <button
+                onClick={() => {
+                  setKelolaSiswaTab('terhapus');
+                  fetchDeletedSiswa();
+                }}
+                style={{
+                  flex: 1, padding: "8px 6px", fontSize: "0.78rem", fontWeight: "700", borderRadius: "6px", border: "none", cursor: "pointer", transition: "all 0.15s", whiteSpace: "nowrap",
+                  backgroundColor: kelolaSiswaTab === 'terhapus' ? "var(--primary)" : "transparent",
+                  color: kelolaSiswaTab === 'terhapus' ? "#fff" : "var(--text-secondary)"
+                }}
+              >
+                🗑️ Terhapus
+              </button>
             </div>
 
             {tempIdentityCount > 0 && (
@@ -9588,6 +10151,96 @@ function DetailKelasContent({ params: paramsPromise }) {
                       {isSyncingBankData ? "⏳ Mensinkronkan..." : "🔄 Tarik dari Bank Data"}
                     </button>
                   </div>
+                </div>
+              )}
+
+              {kelolaSiswaTab === 'terhapus' && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+                      Siswa yang pernah dihapus dari kelas ini masih tersimpan beserta nilainya hingga Anda menghapus permanen.
+                    </p>
+                    {deletedSiswaList.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={Boolean(kelas?.archived) || isLocked || Boolean(restoringNisn)}
+                        onClick={() => handleRestoreSiswaList(deletedSiswaList.map((d) => d.nisn))}
+                        className="btn btn-primary"
+                        style={{ padding: "6px 11px", fontSize: "0.75rem", fontWeight: "700", whiteSpace: "nowrap" }}
+                      >
+                        {restoringNisn === "__all__" ? "Memulihkan..." : `♻️ Pulihkan Semua (${deletedSiswaList.length})`}
+                      </button>
+                    )}
+                  </div>
+
+                  {loadingDeletedSiswa ? (
+                    <div style={{ padding: "28px 12px", textAlign: "center", color: "var(--text-secondary)", fontSize: "0.84rem" }}>
+                      ⏳ Memuat daftar siswa terhapus...
+                    </div>
+                  ) : deletedSiswaList.length === 0 ? (
+                    <div style={{ padding: "28px 12px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.84rem", borderRadius: "10px", backgroundColor: "var(--bg-secondary)", border: "1px dashed var(--border-color)" }}>
+                      Tidak ada siswa terhapus di kelas ini.
+                    </div>
+                  ) : (
+                    <div style={{ maxHeight: "270px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px", paddingRight: "2px" }}>
+                      {deletedSiswaList.map((s) => {
+                        const isBusyRow = Boolean(restoringNisn);
+                        const deletedDateLabel = s.deletedAt
+                          ? new Date(s.deletedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })
+                          : "-";
+                        return (
+                          <div
+                            key={s.nisn}
+                            style={{
+                              padding: "10px 12px",
+                              borderRadius: "9px",
+                              border: "1px solid var(--border-color)",
+                              backgroundColor: "var(--bg-secondary)",
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              gap: "10px",
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <div style={{ minWidth: 0, flex: "1 1 180px" }}>
+                              <div style={{ fontWeight: "800", fontSize: "0.86rem", color: "var(--text-primary)" }}>
+                                {maskName(s.nama)}
+                              </div>
+                              <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "2px", display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                                <span style={{ fontFamily: "monospace" }}>{maskNisn(s.nisn)}</span>
+                                <span>• Dihapus {deletedDateLabel}</span>
+                                <span style={{ padding: "1px 6px", borderRadius: "999px", backgroundColor: "rgba(59, 130, 246, 0.12)", color: "var(--primary)", fontWeight: "700" }}>
+                                  {s.filledGradeCount} nilai tersimpan
+                                </span>
+                              </div>
+                            </div>
+
+                            <div style={{ display: "flex", gap: "6px" }}>
+                              <button
+                                type="button"
+                                disabled={Boolean(kelas?.archived) || isLocked || isBusyRow}
+                                onClick={() => handleRestoreSiswaList([s.nisn])}
+                                className="btn btn-primary"
+                                style={{ padding: "5px 10px", fontSize: "0.73rem", fontWeight: "700" }}
+                              >
+                                {restoringNisn === s.nisn ? "..." : "♻️ Pulihkan"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={Boolean(kelas?.archived) || isLocked || isBusyRow}
+                                onClick={() => handleHardDeleteSiswaList([s.nisn], maskName(s.nama))}
+                                className="btn btn-secondary"
+                                style={{ padding: "5px 9px", fontSize: "0.73rem", fontWeight: "700", color: "#dc2626", borderColor: "rgba(239,68,68,0.3)" }}
+                              >
+                                🗑️ Hapus
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -10769,6 +11422,29 @@ function DetailKelasContent({ params: paramsPromise }) {
           kelas={kelas}
           isLocked={isLocked}
           fetchClassDetail={fetchClassDetail}
+          onApplyStudentUpdates={(studentUpdates) => {
+            if (!Array.isArray(studentUpdates) || studentUpdates.length === 0) return;
+            const byNisn = new Map(studentUpdates.map((u) => [String(u.nisn), u.nilai]));
+            setKelas((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                siswa: (prev.siswa || []).map((s) =>
+                  byNisn.has(String(s.nisn)) ? { ...s, nilai: byNisn.get(String(s.nisn)) } : s
+                ),
+              };
+            });
+            setTemporaryScores((prev) => {
+              const next = { ...prev };
+              Object.keys(next).forEach((k) => {
+                const dashIdx = k.indexOf("-");
+                if (dashIdx > 0 && byNisn.has(k.slice(0, dashIdx))) {
+                  delete next[k];
+                }
+              });
+              return next;
+            });
+          }}
         />
       )}
 
@@ -10793,8 +11469,144 @@ function DetailKelasContent({ params: paramsPromise }) {
         />
       )}
 
+      {/* ===== MODAL: Papan Pengumuman Kelas Singkat ===== */}
+      {announcementModalOpen && (
+        <div
+          onClick={() => !savingAnnouncement && setAnnouncementModalOpen(false)}
+          style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)", zIndex: 1300, display: "flex", alignItems: "center", justifyContent: "center", padding: "14px" }}
+          className="animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-card"
+            style={{ width: "100%", maxWidth: "520px", padding: "20px", display: "flex", flexDirection: "column", gap: "12px", backgroundColor: "var(--bg-primary)" }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px" }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "1.1rem", fontWeight: "800", color: "var(--primary)" }}>
+                  📢 Papan Pengumuman Kelas
+                </h3>
+                <p style={{ margin: "3px 0 0 0", fontSize: "0.76rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
+                  Pesan singkat ini otomatis tampil di Portal Siswa &amp; Kartu Pantau Orang Tua untuk kelas <strong>{kelas?.nama}</strong>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !savingAnnouncement && setAnnouncementModalOpen(false)}
+                aria-label="Tutup modal pengumuman"
+                style={{ background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)" }}
+              >
+                ✕
+              </button>
+            </div>
 
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <label htmlFor="class-announcement-text" style={{ fontSize: "0.76rem", fontWeight: "700", color: "var(--text-secondary)" }}>
+                  Isi Pengumuman:
+                </label>
+                <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontFamily: "monospace" }}>
+                  {announcementDraft.length}/400
+                </span>
+              </div>
+              <textarea
+                id="class-announcement-text"
+                rows={4}
+                maxLength={400}
+                value={announcementDraft}
+                onChange={(e) => setAnnouncementDraft(e.target.value)}
+                disabled={savingAnnouncement || Boolean(kelas?.archived) || isLocked}
+                placeholder="Contoh: Batas pengumpulan tugas susulan sampai hari Jumat pukul 14.00 di ruang guru."
+                className="form-input"
+                style={{ width: "100%", fontSize: "0.85rem", resize: "vertical", lineHeight: 1.5 }}
+              />
+            </div>
 
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <span style={{ fontSize: "0.72rem", fontWeight: "700", color: "var(--text-muted)" }}>
+                Template Cepat:
+              </span>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                {[
+                  "Batas pengumpulan tugas susulan sampai hari Jumat pukul 14.00.",
+                  "Remedial akan dilaksanakan pada pertemuan jam pelajaran berikutnya.",
+                  "Nilai akhir telah ditampilkan. Silakan cek rincian dan ajukan klarifikasi bila ada kendala.",
+                ].map((tpl) => (
+                  <button
+                    key={tpl}
+                    type="button"
+                    disabled={savingAnnouncement}
+                    onClick={() => setAnnouncementDraft(tpl)}
+                    style={{
+                      textAlign: "left",
+                      fontSize: "0.7rem",
+                      padding: "4px 9px",
+                      borderRadius: "8px",
+                      border: "1px solid var(--border-color)",
+                      backgroundColor: "var(--bg-secondary)",
+                      color: "var(--text-secondary)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    + {tpl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap", borderTop: "1px solid var(--border-color)", paddingTop: "12px", marginTop: "4px" }}>
+              <div>
+                {kelas?.skemaPenilaian?.pengumumanKelas?.teks && (
+                  <button
+                    type="button"
+                    disabled={savingAnnouncement || Boolean(kelas?.archived) || isLocked}
+                    onClick={() => handleSaveAnnouncement("")}
+                    className="btn btn-secondary"
+                    style={{ padding: "7px 12px", fontSize: "0.78rem", color: "#dc2626", borderColor: "rgba(239,68,68,0.3)" }}
+                  >
+                    🗑️ Hapus Pengumuman
+                  </button>
+                )}
+              </div>
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  type="button"
+                  disabled={savingAnnouncement}
+                  onClick={() => setAnnouncementModalOpen(false)}
+                  className="btn btn-secondary"
+                  style={{ padding: "7px 14px", fontSize: "0.82rem" }}
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={savingAnnouncement || Boolean(kelas?.archived) || isLocked}
+                  onClick={() => handleSaveAnnouncement(announcementDraft)}
+                  className="btn btn-primary"
+                  style={{ padding: "7px 16px", fontSize: "0.82rem", fontWeight: "700" }}
+                >
+                  {savingAnnouncement ? "Menyimpan..." : "💾 Simpan Pengumuman"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {photoManagerOpen && (
+        <StudentPhotoManagerModal
+          isOpen={photoManagerOpen}
+          onClose={() => setPhotoManagerOpen(false)}
+          kelas={kelas}
+          isLocked={isLocked}
+          onStudentsUpdated={(nextStudents) =>
+            setKelas((prev) => (prev ? { ...prev, siswa: nextStudents } : prev))
+          }
+          onSkemaUpdated={(nextSkema) =>
+            setKelas((prev) => (prev ? { ...prev, skemaPenilaian: nextSkema } : prev))
+          }
+        />
+      )}
 
       {/* PORTRAIT KHS / RAPOR BAYANGAN PRINT-ONLY VIEW */}
       <StudentKhsPrintView

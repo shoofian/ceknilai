@@ -127,6 +127,8 @@ export async function POST(request) {
         }
       });
 
+      const activeTickets = Array.isArray(cls.klarifikasiTiket) ? cls.klarifikasiTiket : [];
+
       return {
         kelasId: cls.kelasId,
         namaKelas: cls.namaKelas,
@@ -134,6 +136,7 @@ export async function POST(request) {
         tahunAjaran: cls.tahunAjaran,
         semester: cls.semester,
         guruNama: cls.guruNama,
+        guruFotoUrl: cls.guruFotoUrl || null,
         kkm: cls.kkm,
         isNilaiAkhirGenerated: cls.isNilaiAkhirGenerated,
         nilaiAkhir: cls.nilaiAkhir,
@@ -144,18 +147,28 @@ export async function POST(request) {
         rekapPresensi: cls.rekapPresensi,
         bonusStars: cls.bonusStars,
         catatanGuru: cls.siswa?.catatan || '',
+        pengumumanKelas: cls.pengumumanKelas?.teks
+          ? cls.pengumumanKelas
+          : (cls.skema?.pengumumanKelas?.teks ? cls.skema.pengumumanKelas : null),
         kosongList,
         belowKkmList,
         remedialList,
-        klarifikasiCount: Array.isArray(cls.klarifikasiTiket)
-          ? cls.klarifikasiTiket.filter((t) => t.status === 'menunggu').length
-          : 0,
+        klarifikasiCount: activeTickets.filter((t) => t.status === 'menunggu' || t.status === 'diproses').length,
+        klarifikasiList: activeTickets.slice(0, 5).map((t) => ({
+          id: t.id,
+          kolomNama: t.kolomNama,
+          jenis: t.jenis,
+          status: t.status,
+          balasanGuru: t.balasanGuru || '',
+          updatedAt: t.updatedAt || t.createdAt,
+        })),
       };
     });
 
     return NextResponse.json({
       success: true,
       studentName: activeShareRow.nama,
+      studentFotoUrl: searchData.studentProfile?.fotoUrl || null,
       nisn: verified.nisn,
       generatedAt: new Date().toISOString(),
       classes: summaries,

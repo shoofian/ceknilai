@@ -1,5 +1,6 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { checkAuth } from '@/lib/auth';
+import { enqueueGradeNotificationsBulk } from '@/lib/webPush';
 import {
   getKelasById,
   updateKelas,
@@ -152,13 +153,37 @@ export async function POST(request) {
 
       const results = [];
       const errors = [];
+      const publishPayloads = [];
 
       await Promise.all(
         uniqueIds.map(async (id) => {
           try {
+            const prevKelas = action === 'publish' ? await getKelasById(id, username) : null;
+            if (action === 'publish' && !prevKelas) {
+              errors.push(`Kelas ${id} tidak ditemukan.`);
+              return;
+            }
             const updated = await updateKelas(id, updates, username);
             if (updated) {
               results.push({ id, nama: updated.nama });
+              if (
+                action === 'publish' &&
+                prevKelas &&
+                !prevKelas.isNilaiAkhirGenerated &&
+                !updated.archived &&
+                Array.isArray(updated.siswa)
+              ) {
+                updated.siswa.forEach((s) => {
+                  publishPayloads.push({
+                    nisn: s.nisn,
+                    kelasId: id,
+                    namaKelas: updated.nama,
+                    mataPelajaran: updated.mataPelajaran || '',
+                    namaSiswa: s.nama,
+                    kolomDiubah: ['Nilai Akhir Resmi'],
+                  });
+                });
+              }
             } else {
               errors.push(`Kelas ${id} tidak ditemukan.`);
             }
@@ -167,6 +192,12 @@ export async function POST(request) {
           }
         })
       );
+
+      if (publishPayloads.length > 0) {
+        after(async () => {
+          await enqueueGradeNotificationsBulk(publishPayloads);
+        });
+      }
 
       if (results.length > 0) {
         const actionLabel =

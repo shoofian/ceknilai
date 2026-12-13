@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { formatNormConfigSummary, isValidNormConfig } from "@/lib/normalisasi";
 import { getStudentBonusFinalPoints } from "@/lib/bonusStars";
+import { scanClassPreFlightAnomalies } from "@/lib/klarifikasi";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 export default function ClassClosingWizardModal({
   isOpen,
@@ -17,6 +19,9 @@ export default function ClassClosingWizardModal({
   onTogglePublish,
   onOpenCetakEkspor,
 }) {
+  const { maskName } = usePrivacyMask();
+  const [showAnomalies, setShowAnomalies] = useState(false);
+
   const status = useMemo(() => {
     if (!kelas) return null;
     const siswaList = kelas.siswa || [];
@@ -57,6 +62,7 @@ export default function ClassClosingWizardModal({
     });
 
     const savedNorm = isValidNormConfig(skema.normConfig) ? formatNormConfigSummary(skema.normConfig) : null;
+    const anomalies = scanClassPreFlightAnomalies(kelas);
 
     return {
       studentCount: siswaList.length,
@@ -68,6 +74,7 @@ export default function ClassClosingWizardModal({
       savedNorm,
       normCount,
       katrolCount,
+      anomalies,
       isPublished: Boolean(kelas.isNilaiAkhirGenerated),
     };
   }, [kelas, totalBobot, getColScore]);
@@ -129,6 +136,125 @@ export default function ClassClosingWizardModal({
                 </button>
               )}
             </div>
+
+            {status.anomalies?.totalWarnings > 0 && (
+              <div style={{ flexBasis: "100%", marginTop: "4px" }}>
+                <button
+                  type="button"
+                  onClick={() => setShowAnomalies((v) => !v)}
+                  style={{
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "8px 10px",
+                    borderRadius: "8px",
+                    border: "1px solid rgba(245, 158, 11, 0.38)",
+                    backgroundColor: "rgba(245, 158, 11, 0.1)",
+                    color: "#b45309",
+                    fontSize: "0.74rem",
+                    fontWeight: "700",
+                    cursor: "pointer",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "8px",
+                  }}
+                >
+                  <span>
+                    🔎 Deteksi Pra-Publikasi: {status.anomalies.totalWarnings} kejanggalan berpotensi salah input
+                  </span>
+                  <span style={{ whiteSpace: "nowrap", textDecoration: "underline" }}>
+                    {showAnomalies ? "Sembunyikan ▲" : "Lihat Rincian ▼"}
+                  </span>
+                </button>
+
+                {showAnomalies && (
+                  <div
+                    style={{
+                      marginTop: "6px",
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                      backgroundColor: "var(--bg-primary)",
+                      border: "1px solid rgba(245, 158, 11, 0.3)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px",
+                      fontSize: "0.73rem",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    <div style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>
+                      Pemeriksaan otomatis ini bersifat saran untuk mencegah tiket salah input setelah nilai dipublikasikan.
+                    </div>
+                    {(() => {
+                      const items = [];
+                      status.anomalies.typoSuspects.forEach((it) =>
+                        items.push({
+                          key: `typo-${it.nisn}-${it.colName}`,
+                          tag: "Indikasi Typo Satuan",
+                          color: "#d97706",
+                          text: `${maskName(it.studentName)} — ${it.colName}: nilai ${it.score} (rata-rata kelas ${it.classAvg})`,
+                        })
+                      );
+                      status.anomalies.zeroSuspects.forEach((it) =>
+                        items.push({
+                          key: `zero-${it.nisn}-${it.colName}`,
+                          tag: "Nilai 0 Mencurigakan",
+                          color: "#dc2626",
+                          text: `${maskName(it.studentName)} — ${it.colName}: bernilai 0 (rata-rata kelas ${it.classAvg})`,
+                        })
+                      );
+                      status.anomalies.attendanceContradictions.forEach((it) =>
+                        items.push({
+                          key: `att-${it.nisn}`,
+                          tag: "Hadir Rajin Tapi Nilai Kosong",
+                          color: "#2563eb",
+                          text: `${maskName(it.studentName)} — kehadiran ${it.attendancePct}%, namun ${it.blankMajorCount} kolom utama masih kosong`,
+                        })
+                      );
+                      const visibleItems = items.slice(0, 8);
+                      return (
+                        <>
+                          <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                            {visibleItems.map((row) => (
+                              <div
+                                key={row.key}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "6px",
+                                  flexWrap: "wrap",
+                                  lineHeight: 1.4,
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    fontSize: "0.65rem",
+                                    fontWeight: "800",
+                                    padding: "1px 6px",
+                                    borderRadius: "999px",
+                                    backgroundColor: "var(--bg-secondary)",
+                                    border: "1px solid var(--border-color)",
+                                    color: row.color,
+                                  }}
+                                >
+                                  {row.tag}
+                                </span>
+                                <span style={{ color: "var(--text-primary)" }}>{row.text}</span>
+                              </div>
+                            ))}
+                          </div>
+                          {items.length > 8 && (
+                            <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontStyle: "italic" }}>
+                              +{items.length - 8} temuan lainnya... Periksa di tabel nilai kelas.
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* STEP 2 */}

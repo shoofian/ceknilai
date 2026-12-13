@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { checkAuth } from '@/lib/auth';
-import { getGuru, updateGuru } from '@/lib/db';
+import { getGuru, updateGuru, getFallbackReportConfigForGuru } from '@/lib/db';
+import { sanitizeReportConfig, hasAnyReportConfigValue } from '@/lib/reportConfig';
 import { cookies } from 'next/headers';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,12 @@ export async function GET() {
     }
     
     const { password: _, ...guruData } = guru;
+    if (!hasAnyReportConfigValue(guruData.report_config)) {
+      const fbCfg = await getFallbackReportConfigForGuru(username);
+      if (hasAnyReportConfigValue(fbCfg)) {
+        guruData.report_config = fbCfg;
+      }
+    }
     
     let isExpired = false;
     if (guruData.premium_until) {
@@ -50,7 +57,18 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Akun Anda sedang dikunci (Read-Only)' }, { status: 403 });
     }
 
-    const { nama, username, email, oldPassword, newPassword, sekolah_id, walikelas_tingkatan, walikelas_rombel_nama, tahun_ajaran } = await request.json();
+    const {
+      nama,
+      username,
+      email,
+      oldPassword,
+      newPassword,
+      sekolah_id,
+      walikelas_tingkatan,
+      walikelas_rombel_nama,
+      tahun_ajaran,
+      report_config,
+    } = await request.json();
 
     if (!nama || !username || !email) {
       return NextResponse.json({ error: 'Nama, username, dan email harus diisi' }, { status: 400 });
@@ -59,7 +77,7 @@ export async function POST(request) {
     const currentGuru = await getGuru(usernameFromAuth);
 
     // Admin Sekolah tidak boleh mengganti sekolah_id
-    const finalSekolahId = currentGuru.is_admin_sekolah 
+    const finalSekolahId = currentGuru.is_admin_sekolah
       ? currentGuru.sekolah_id  // Keep original
       : (sekolah_id || null);
 
@@ -70,7 +88,8 @@ export async function POST(request) {
       sekolah_id: finalSekolahId,
       walikelas_tingkatan: walikelas_tingkatan !== undefined ? (walikelas_tingkatan !== null ? Number(walikelas_tingkatan) : null) : undefined,
       walikelas_rombel_nama: walikelas_rombel_nama !== undefined ? (walikelas_rombel_nama ? walikelas_rombel_nama.trim() : null) : undefined,
-      tahun_ajaran: tahun_ajaran !== undefined ? (tahun_ajaran ? tahun_ajaran.trim() : '2025/2026') : undefined
+      tahun_ajaran: tahun_ajaran !== undefined ? (tahun_ajaran ? tahun_ajaran.trim() : '2025/2026') : undefined,
+      report_config: report_config !== undefined ? sanitizeReportConfig(report_config) : undefined,
     };
 
     // Jika ingin mengganti password
@@ -126,6 +145,9 @@ export async function POST(request) {
     }
 
     const { password: _, ...guruData } = updated;
+    if (updatedProfile.report_config !== undefined && !hasAnyReportConfigValue(guruData.report_config)) {
+      guruData.report_config = updatedProfile.report_config;
+    }
     const isExpired = guruData.premium_until ? new Date() > new Date(guruData.premium_until) : false;
     if (isExpired && !guruData.is_locked) {
       guruData.is_locked = true;

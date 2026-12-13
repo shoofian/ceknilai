@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
+    "@mediapipe/tasks-vision": "^1.4.0",
     "@supabase/supabase-js": "^2.106.1",
     "bcryptjs": "^3.0.3",
     "fflate": "^0.8.3",

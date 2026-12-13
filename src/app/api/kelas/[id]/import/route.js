@@ -1,7 +1,8 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { checkAuth } from '@/lib/auth';
 import { getKelasById, updateKelas, deleteSiswaBulkFromKelas } from '@/lib/db';
 import { generateTempNisn, planExcelStudentReconciliation } from '@/lib/studentIdentity';
+import { extractNotifiableGradeChanges, enqueueGradeNotificationsBulk } from '@/lib/webPush';
 
 // Helper to check auth
 
@@ -184,6 +185,7 @@ export async function POST(request, { params }) {
     });
 
     const migratedOldTmpNisns = [];
+    const notifPayloads = [];
 
     for (const step of plan) {
       const { incoming, action, targetNisn, newNisn } = step;
@@ -198,8 +200,25 @@ export async function POST(request, { params }) {
         const existingIndex = currentStudents.findIndex(s => s.nisn === targetNisn);
         if (existingIndex === -1) continue;
 
+        const existingOldNilai = currentStudents[existingIndex].nilai || {};
+        const changedColNames = extractNotifiableGradeChanges({
+          kelas,
+          oldNilai: existingOldNilai,
+          patchNilai: importedNilaiOnly,
+        });
+        if (changedColNames.length > 0) {
+          notifPayloads.push({
+            nisn: newNisn,
+            kelasId: id,
+            namaKelas: kelas.nama,
+            mataPelajaran: kelas.mataPelajaran || '',
+            namaSiswa: cleanNama,
+            kolomDiubah: changedColNames,
+          });
+        }
+
         const mergedNilai = {
-          ...(currentStudents[existingIndex].nilai || {}),
+          ...existingOldNilai,
           ...importedNilaiOnly
         };
         // Jika kolom yang diimpor memiliki riwayat remedial dan nilainya berubah, bersihkan riwayat remedial lama
@@ -246,6 +265,21 @@ export async function POST(request, { params }) {
           tanggalLahir: cleanTanggal,
           nilai: initialNilai
         });
+        const changedColNames = extractNotifiableGradeChanges({
+          kelas,
+          oldNilai: {},
+          patchNilai: importedNilaiOnly,
+        });
+        if (changedColNames.length > 0) {
+          notifPayloads.push({
+            nisn: newNisn,
+            kelasId: id,
+            namaKelas: kelas.nama,
+            mataPelajaran: kelas.mataPelajaran || '',
+            namaSiswa: cleanNama,
+            kolomDiubah: changedColNames,
+          });
+        }
         addedCount++;
       }
     }
@@ -255,6 +289,12 @@ export async function POST(request, { params }) {
     }
 
     await updateKelas(id, { siswa: currentStudents }, username);
+
+    if (notifPayloads.length > 0) {
+      after(async () => {
+        await enqueueGradeNotificationsBulk(notifPayloads);
+      });
+    }
 
     return NextResponse.json({
       success: true,

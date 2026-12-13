@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 
 CREATE INDEX IF NOT EXISTS idx_push_sub_nisn ON push_subscriptions(nisn);
 
--- 2. Tabel Antrean Notifikasi Nilai (Debounce 5 Menit)
+-- 2. Tabel Antrean Notifikasi Nilai (Ringkasan Harian Pukul 07.00 WITA / 23.00 UTC)
 CREATE TABLE IF NOT EXISTS antrean_notifikasi_nilai (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   nisn VARCHAR(50) NOT NULL,
@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS antrean_notifikasi_nilai (
   nama_siswa TEXT,
   kolom_diubah JSONB DEFAULT '[]'::jsonb NOT NULL,
   kirim_pada TIMESTAMP WITH TIME ZONE NOT NULL,
-  status VARCHAR(20) DEFAULT 'pending' NOT NULL, -- 'pending', 'sent', 'failed'
+  status VARCHAR(20) DEFAULT 'pending' NOT NULL, -- 'pending', 'processing', 'sent', 'failed', 'no_subscription'
   error_message TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
@@ -34,3 +34,17 @@ CREATE TABLE IF NOT EXISTS antrean_notifikasi_nilai (
 
 CREATE INDEX IF NOT EXISTS idx_antrean_pending ON antrean_notifikasi_nilai(status, kirim_pada);
 CREATE INDEX IF NOT EXISTS idx_antrean_nisn_kelas ON antrean_notifikasi_nilai(nisn, kelas_id, status);
+
+-- Bersihkan potensi baris pending duplikat sebelum membuat unique index
+DELETE FROM antrean_notifikasi_nilai a
+USING antrean_notifikasi_nilai b
+WHERE a.id > b.id
+  AND a.nisn = b.nisn
+  AND a.kelas_id = b.kelas_id
+  AND a.status = 'pending'
+  AND b.status = 'pending';
+
+-- Pastikan maksimal 1 antrean pending per (nisn, kelas_id)
+CREATE UNIQUE INDEX IF NOT EXISTS idx_antrean_unique_pending
+  ON antrean_notifikasi_nilai(nisn, kelas_id)
+  WHERE status = 'pending';

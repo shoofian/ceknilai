@@ -12,6 +12,10 @@ import {
   buildRemedialCellPayload,
   recalculateAllRemedialUpdates,
 } from "@/lib/remedial";
+import {
+  getTicketTypeMeta,
+  autoCloseMatchingTickets,
+} from "@/lib/klarifikasi";
 import { isTemporaryNisn } from "@/lib/studentIdentity";
 
 function flattenAssessmentColumns(kolomNilai = []) {
@@ -65,6 +69,7 @@ export default function PoskoRemedialLintasKelas() {
   // Selection & editing states
   const [selectedTarget, setSelectedTarget] = useState(null); // { kelasId, nisn }
   const [onlyIssueComponents, setOnlyIssueComponents] = useState(false);
+  const [onlyWithTickets, setOnlyWithTickets] = useState(false);
   const [draftInputs, setDraftInputs] = useState({}); // { [`${kelasId}|${nisn}|${colId}`]: string }
   const [saveStates, setSaveStates] = useState({}); // { [`${kelasId}|${nisn}|${colId}`]: 'saving' | 'saved' | 'error' }
   const [recentHistory, setRecentHistory] = useState([]);
@@ -89,6 +94,13 @@ export default function PoskoRemedialLintasKelas() {
           const kData = await kelasRes.json();
           const activeOnly = Array.isArray(kData) ? kData.filter((k) => !k.archived) : [];
           setClasses(activeOnly);
+        }
+
+        if (active && typeof window !== "undefined") {
+          const initialCari = new URLSearchParams(window.location.search).get("cari");
+          if (initialCari && initialCari.trim()) {
+            setSearchQuery(initialCari.trim());
+          }
         }
       } catch (err) {
         console.error("Gagal memuat data posko remedial:", err);
@@ -148,6 +160,13 @@ export default function PoskoRemedialLintasKelas() {
           }
         });
 
+        const rawTickets = Array.isArray(student.nilai?._klarifikasi)
+          ? student.nilai._klarifikasi
+          : [];
+        const openTickets = rawTickets.filter(
+          (t) => t.status === "menunggu" || t.status === "diproses"
+        );
+
         list.push({
           key: `${cls.id}|${student.nisn}`,
           kelasId: cls.id,
@@ -156,6 +175,8 @@ export default function PoskoRemedialLintasKelas() {
           kkm,
           belowKkmCount,
           blankCount,
+          openTickets,
+          openTicketCount: openTickets.length,
           student,
           cls,
         });
@@ -169,9 +190,15 @@ export default function PoskoRemedialLintasKelas() {
     const q = searchQuery.trim().toLowerCase();
     const terms = q.split(/\s+/).filter(Boolean);
 
+    const basePool = onlyWithTickets
+      ? indexedEntries.filter((e) => e.openTicketCount > 0)
+      : indexedEntries;
+
     const matched = terms.length === 0
-      ? indexedEntries.filter((e) => e.belowKkmCount > 0 || e.blankCount > 0)
-      : indexedEntries.filter((e) => {
+      ? (onlyWithTickets
+          ? basePool
+          : basePool.filter((e) => e.belowKkmCount > 0 || e.blankCount > 0 || e.openTicketCount > 0))
+      : basePool.filter((e) => {
           const haystack = `${e.student.nama || ""} ${e.student.nisn || ""} ${e.namaKelas || ""} ${e.mataPelajaran || ""}`.toLowerCase();
           return terms.every((t) => haystack.includes(t));
         });
@@ -184,16 +211,27 @@ export default function PoskoRemedialLintasKelas() {
         const bStarts = bName.startsWith(q) || String(b.student.nisn || "").toLowerCase() === q;
         if (aStarts !== bStarts) return aStarts ? -1 : 1;
       }
+      if (terms.length === 0 && (a.openTicketCount > 0) !== (b.openTicketCount > 0)) {
+        return a.openTicketCount > 0 ? -1 : 1;
+      }
+      if (terms.length === 0 && b.openTicketCount !== a.openTicketCount) {
+        return b.openTicketCount - a.openTicketCount;
+      }
       const issueDiff = (b.belowKkmCount + b.blankCount) - (a.belowKkmCount + a.blankCount);
       if (terms.length === 0 && issueDiff !== 0) return issueDiff;
       const cmpName = (a.student.nama || "").localeCompare(b.student.nama || "", "id");
       if (cmpName !== 0) return cmpName;
       return (a.namaKelas || "").localeCompare(b.namaKelas || "", "id");
     });
-  }, [indexedEntries, searchQuery]);
+  }, [indexedEntries, searchQuery, onlyWithTickets]);
 
   const totalNeedRemedialCount = useMemo(
     () => indexedEntries.filter((e) => e.belowKkmCount > 0).length,
+    [indexedEntries]
+  );
+
+  const totalOpenTicketCount = useMemo(
+    () => indexedEntries.reduce((sum, e) => sum + e.openTicketCount, 0),
     [indexedEntries]
   );
 
@@ -212,29 +250,35 @@ export default function PoskoRemedialLintasKelas() {
     const { cls, student } = selectedEntry;
     const cols = flattenAssessmentColumns(cls.kolomNilai);
     const cfg = getRemedialConfig(cls.skemaPenilaian);
+    const openTickets = (Array.isArray(student.nilai?._klarifikasi) ? student.nilai._klarifikasi : []).filter(
+      (t) => t.status === "menunggu" || t.status === "diproses"
+    );
 
     const mapped = cols.map((col) => {
       const info = getCellOriginalGrade(student, col.id);
       const effectiveVal = info.currentGrade !== null ? info.currentGrade : info.originalGrade;
       const isBelowKkm = !info.isBlank && effectiveVal < cfg.kkm;
       const isInitialBelowKkm = !info.isBlank && info.originalGrade < cfg.kkm;
+      const openTicket = openTickets.find((t) => String(t.subId || t.kolomId) === String(col.id)) || null;
       return {
         ...col,
         ...info,
         effectiveVal,
         isBelowKkm,
         isInitialBelowKkm,
+        openTicket,
       };
     });
 
     const sorted = [...mapped].sort((a, b) => {
-      const rank = (x) => (x.isBelowKkm ? 0 : x.isBlank ? 1 : x.isInitialBelowKkm ? 2 : 3);
+      const rank = (x) =>
+        x.openTicket ? 0 : x.isBelowKkm ? 1 : x.isBlank ? 2 : x.isInitialBelowKkm ? 3 : 4;
       return rank(a) - rank(b);
     });
 
     return {
       all: sorted,
-      issues: sorted.filter((c) => c.isBelowKkm || c.isBlank || c.isInitialBelowKkm),
+      issues: sorted.filter((c) => c.openTicket || c.isBelowKkm || c.isBlank || c.isInitialBelowKkm),
     };
   }, [selectedEntry]);
 
@@ -333,9 +377,9 @@ export default function PoskoRemedialLintasKelas() {
         body: JSON.stringify({ nilai: nilaiPatch }),
       });
 
+      const resData = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Gagal menyimpan nilai perbaikan.");
+        throw new Error(resData.error || "Gagal menyimpan nilai perbaikan.");
       }
 
       setClasses((prev) =>
@@ -343,6 +387,9 @@ export default function PoskoRemedialLintasKelas() {
           if (c.id !== cls.id) return c;
           const nextSiswa = (c.siswa || []).map((s) => {
             if (s.nisn !== student.nisn) return s;
+            if (resData?.siswa?.nilai) {
+              return { ...s, nilai: resData.siswa.nilai };
+            }
             const nextNilai = { ...(s.nilai || {}) };
             Object.keys(nilaiPatch).forEach((k) => {
               if (nilaiPatch[k] === null) {
@@ -351,6 +398,11 @@ export default function PoskoRemedialLintasKelas() {
                 nextNilai[k] = nilaiPatch[k];
               }
             });
+            autoCloseMatchingTickets(
+              nextNilai,
+              [col.id],
+              "Nilai perbaikan/remedial telah disimpan"
+            );
             return { ...s, nilai: nextNilai };
           });
           return {
@@ -792,6 +844,35 @@ export default function PoskoRemedialLintasKelas() {
           >
             📚 {classes.length} Kelas
           </span>
+          <button
+            type="button"
+            onClick={() => setOnlyWithTickets((v) => !v)}
+            title="Saring siswa yang memiliki tiket klarifikasi / pengajuan susulan aktif"
+            style={{
+              padding: "5px 10px",
+              borderRadius: "999px",
+              fontSize: "0.73rem",
+              fontWeight: "700",
+              cursor: "pointer",
+              backgroundColor: onlyWithTickets
+                ? "#d97706"
+                : totalOpenTicketCount > 0
+                  ? "rgba(245, 158, 11, 0.14)"
+                  : "var(--bg-secondary)",
+              border: onlyWithTickets
+                ? "1px solid #d97706"
+                : totalOpenTicketCount > 0
+                  ? "1px solid rgba(245, 158, 11, 0.4)"
+                  : "1px solid var(--border-color)",
+              color: onlyWithTickets
+                ? "#ffffff"
+                : totalOpenTicketCount > 0
+                  ? "#b45309"
+                  : "var(--text-secondary)",
+            }}
+          >
+            📩 {totalOpenTicketCount} Tiket Aktif
+          </button>
           <span
             style={{
               padding: "5px 10px",
@@ -906,9 +987,11 @@ export default function PoskoRemedialLintasKelas() {
             }}
           >
             <h2 style={{ fontSize: "0.88rem", fontWeight: "800", margin: 0, color: "var(--text-primary)" }}>
-              {searchQuery.trim()
-                ? `Hasil Pencarian (${searchResults.length})`
-                : `Perlu Perbaikan / Kosong (${searchResults.length})`}
+              {onlyWithTickets
+                ? `Siswa Dengan Tiket Aktif (${searchResults.length})`
+                : searchQuery.trim()
+                  ? `Hasil Pencarian (${searchResults.length})`
+                  : `Perlu Perbaikan / Kosong (${searchResults.length})`}
             </h2>
             <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
               Ketuk siswa
@@ -921,9 +1004,13 @@ export default function PoskoRemedialLintasKelas() {
             </div>
           ) : searchResults.length === 0 ? (
             <div style={{ padding: "28px 12px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.84rem", lineHeight: 1.5 }}>
-              {searchQuery.trim()
-                ? `Tidak ada siswa yang cocok dengan "${searchQuery}".`
-                : "Semua nilai sudah tuntas. Ketik nama siswa di kotak pencarian atas jika ingin mengisi nilai pengayaan."}
+              {onlyWithTickets
+                ? (searchQuery.trim()
+                    ? `Tidak ada tiket aktif yang cocok dengan "${searchQuery}".`
+                    : "Tidak ada tiket klarifikasi atau pengajuan susulan yang menunggu tanggapan.")
+                : searchQuery.trim()
+                  ? `Tidak ada siswa yang cocok dengan "${searchQuery}".`
+                  : "Semua nilai sudah tuntas. Ketik nama siswa di kotak pencarian atas jika ingin mengisi nilai pengayaan."}
             </div>
           ) : (
             <div className="posko-list-scroll">
@@ -982,6 +1069,21 @@ export default function PoskoRemedialLintasKelas() {
                     </div>
 
                     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "3px", flexShrink: 0 }}>
+                      {entry.openTicketCount > 0 && (
+                        <span
+                          style={{
+                            fontSize: "0.66rem",
+                            fontWeight: "800",
+                            padding: "1px 7px",
+                            borderRadius: "999px",
+                            backgroundColor: "rgba(245, 158, 11, 0.16)",
+                            color: "#b45309",
+                            border: "1px solid rgba(245, 158, 11, 0.35)",
+                          }}
+                        >
+                          📩 {entry.openTicketCount} Tiket
+                        </span>
+                      )}
                       {entry.belowKkmCount > 0 && (
                         <span
                           style={{
@@ -1337,6 +1439,38 @@ export default function PoskoRemedialLintasKelas() {
                                 </>
                               )}
                             </div>
+                            {col.openTicket && (() => {
+                              const typeMeta = getTicketTypeMeta(col.openTicket.jenis);
+                              return (
+                                <div
+                                  style={{
+                                    marginTop: "4px",
+                                    padding: "5px 8px",
+                                    borderRadius: "7px",
+                                    backgroundColor: "rgba(245, 158, 11, 0.1)",
+                                    border: "1px solid rgba(245, 158, 11, 0.3)",
+                                    fontSize: "0.72rem",
+                                    color: "var(--text-primary)",
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: "2px",
+                                  }}
+                                >
+                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", flexWrap: "wrap" }}>
+                                    <span style={{ fontWeight: "800", color: "#b45309" }}>
+                                      {typeMeta.icon} {typeMeta.label}
+                                      {col.openTicket.konteks ? ` • ${col.openTicket.konteks}` : ""}
+                                    </span>
+                                    <span style={{ fontSize: "0.64rem", color: "#059669", fontWeight: "700" }}>
+                                      Otomatis selesai saat nilai disimpan
+                                    </span>
+                                  </div>
+                                  <div style={{ color: "var(--text-secondary)", lineHeight: 1.35 }}>
+                                    &ldquo;{col.openTicket.alasan}&rdquo;
+                                  </div>
+                                </div>
+                              );
+                            })()}
                           </div>
 
                           <div className="posko-comp-actions">

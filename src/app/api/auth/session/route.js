@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getGuru } from '@/lib/db';
+import { getGuru, getFallbackReportConfigForGuru } from '@/lib/db';
 import { checkAuth } from '@/lib/auth';
+import { hasAnyReportConfigValue } from '@/lib/reportConfig';
 import { cookies } from 'next/headers';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +27,12 @@ export async function GET() {
     }
     
     const { password: _, ...guruData } = guru;
+    if (!hasAnyReportConfigValue(guruData.report_config)) {
+      const fbCfg = await getFallbackReportConfigForGuru(username);
+      if (hasAnyReportConfigValue(fbCfg)) {
+        guruData.report_config = fbCfg;
+      }
+    }
 
     let isExpired = false;
     if (guruData.premium_until) {

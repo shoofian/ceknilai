@@ -1,6 +1,7 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { checkAuth, checkSuperadminAuth } from '@/lib/auth';
 import { getKelasById, updateKelas, deleteKelas } from '@/lib/db';
+import { enqueueGradeNotificationsBulk } from '@/lib/webPush';
 
 export const dynamic = 'force-dynamic';
 
@@ -86,8 +87,12 @@ export async function PATCH(request, { params }) {
 
     const { id } = await params;
     const fieldsToUpdate = await request.json();
-    
+
     try {
+      const prevKelas = fieldsToUpdate?.isNilaiAkhirGenerated === true
+        ? await getKelasById(id, username)
+        : null;
+
       const updated = await updateKelas(id, fieldsToUpdate, username);
       if (!updated) {
         return NextResponse.json({ error: 'Kelas tidak ditemukan' }, { status: 404 });
@@ -101,6 +106,27 @@ export async function PATCH(request, { params }) {
         await logAktivitasGuru(username, 'AKTIFKAN_KELAS', `Mengaktifkan kelas "${updated.nama}"`);
       } else {
         await logAktivitasGuru(username, 'EDIT_KELAS', `Memperbarui kelas "${updated.nama}"`);
+      }
+
+      if (
+        fieldsToUpdate?.isNilaiAkhirGenerated === true &&
+        prevKelas &&
+        !prevKelas.isNilaiAkhirGenerated &&
+        !updated.archived &&
+        Array.isArray(updated.siswa) &&
+        updated.siswa.length > 0
+      ) {
+        const publishPayloads = updated.siswa.map((s) => ({
+          nisn: s.nisn,
+          kelasId: id,
+          namaKelas: updated.nama,
+          mataPelajaran: updated.mataPelajaran || '',
+          namaSiswa: s.nama,
+          kolomDiubah: ['Nilai Akhir Resmi'],
+        }));
+        after(async () => {
+          await enqueueGradeNotificationsBulk(publishPayloads);
+        });
       }
 
       return NextResponse.json({ success: true, kelas: updated });

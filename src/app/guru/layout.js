@@ -3,11 +3,16 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import GuruAIAssistant from "@/components/GuruAIAssistant";
 import PromoModal from "@/components/PromoModal";
 import CraftedCredit from "@/components/CraftedCredit";
+import UserAvatar from "@/components/UserAvatar";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { PrivacyMaskProvider, usePrivacyMask } from "@/components/PrivacyMaskContext";
+import { hasAnyReportConfigValue, writeReportConfigToLocalStorage } from "@/lib/reportConfig";
+
+const GlobalStudentSearchModal = dynamic(() => import("@/components/GlobalStudentSearchModal"), { ssr: false });
 
 function PrivacyMaskToggle({ variant = "header" }) {
   const { canUsePrivacyMask, isPrivacyMasked, togglePrivacyMask } = usePrivacyMask();
@@ -147,8 +152,31 @@ export default function GuruLayout({ children }) {
   const [kelasViewMode, setKelasViewMode] = useState('tabs');
   const [trialBannerDismissed, setTrialBannerDismissed] = useState(false);
   const [pendingPayments, setPendingPayments] = useState(0);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
+
+  useEffect(() => {
+    const onProfileUpdated = (e) => {
+      if (e?.detail?.foto_url !== undefined) {
+        setGuru((prev) => (prev ? { ...prev, foto_url: e.detail.foto_url || null } : prev));
+      }
+    };
+    window.addEventListener("ceknilai:guru-profile-updated", onProfileUpdated);
+    return () => window.removeEventListener("ceknilai:guru-profile-updated", onProfileUpdated);
+  }, []);
+
+  useEffect(() => {
+    const onGlobalSearchKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        if (pathname === "/guru/remedial") return;
+        e.preventDefault();
+        setGlobalSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onGlobalSearchKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalSearchKeyDown);
+  }, [pathname]);
 
   const toggleSidebarCollapsed = () => {
     hasUserSidebarPrefRef.current = true;
@@ -289,6 +317,9 @@ export default function GuruLayout({ children }) {
           const data = await response.json();
           if (data.loggedIn) {
             setGuru(data.user);
+            if (hasAnyReportConfigValue(data.user?.report_config)) {
+              writeReportConfigToLocalStorage(data.user.report_config);
+            }
             setLoading(false);
             
             // If superadmin, fetch pending payments count
@@ -452,6 +483,30 @@ export default function GuruLayout({ children }) {
           </span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+          {/* Global Student Quick Search - mobile */}
+          <button
+            type="button"
+            onClick={() => setGlobalSearchOpen(true)}
+            title="Cari Siswa Lintas Kelas (Ctrl+K)"
+            aria-label="Cari Siswa Lintas Kelas"
+            style={{
+              background: "var(--bg-tertiary)",
+              border: "1px solid var(--border-color)",
+              borderRadius: "999px",
+              cursor: "pointer",
+              padding: "6px 10px",
+              minWidth: "36px",
+              minHeight: "36px",
+              fontSize: "0.9rem",
+              color: "var(--text-secondary)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              lineHeight: 1,
+            }}
+          >
+            🔍
+          </button>
           {/* AI Assistant trigger - mobile */}
           <button
             onClick={() => window.dispatchEvent(new CustomEvent("ceknilai:open-ai-assistant"))}
@@ -504,18 +559,18 @@ export default function GuruLayout({ children }) {
           {/* Profile Dropdown - Mobile */}
           <div style={{ position: "relative" }}>
             <div style={{
-              width: "36px",
-              height: "36px",
               borderRadius: "50%",
-              backgroundColor: "var(--primary-glow)",
-              border: "1px solid var(--primary)",
+              cursor: "pointer",
               display: "flex",
               alignItems: "center",
-              justifyContent: "center",
-              fontSize: "1rem",
-              cursor: "pointer"
+              justifyContent: "center"
             }} title="Profil Saya" onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}>
-              👤
+              <UserAvatar
+                src={guru?.foto_url}
+                name={guru?.nama || guru?.username || "Guru"}
+                size={36}
+                border="1.5px solid var(--primary)"
+              />
             </div>
             
             {profileDropdownOpen && (
@@ -970,6 +1025,41 @@ export default function GuruLayout({ children }) {
             </h3>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            {/* Global Student Quick Search - Desktop Header */}
+            <button
+              type="button"
+              onClick={() => setGlobalSearchOpen(true)}
+              title="Cari Siswa Lintas Kelas (Ctrl+K)"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                background: "var(--bg-tertiary)",
+                border: "1px solid var(--border-color)",
+                borderRadius: "999px",
+                cursor: "pointer",
+                padding: "5px 12px",
+                fontSize: "0.8rem",
+                fontWeight: "600",
+                color: "var(--text-secondary)",
+              }}
+            >
+              <span>🔍</span>
+              <span>Cari Siswa</span>
+              <span
+                style={{
+                  fontSize: "0.66rem",
+                  fontWeight: "700",
+                  padding: "1px 6px",
+                  borderRadius: "5px",
+                  backgroundColor: "var(--bg-primary)",
+                  border: "1px solid var(--border-color)",
+                  color: "var(--text-muted)",
+                }}
+              >
+                Ctrl+K
+              </span>
+            </button>
             {/* AI Assistant trigger - Desktop Header */}
             <button
               onClick={() => window.dispatchEvent(new CustomEvent("ceknilai:open-ai-assistant"))}
@@ -1021,24 +1111,24 @@ export default function GuruLayout({ children }) {
             {/* Profile Dropdown - Desktop Header */}
             <div style={{ position: "relative" }}>
               <div style={{
-                width: "36px",
-                height: "36px",
                 borderRadius: "50%",
-                backgroundColor: "var(--primary-glow)",
-                border: "1px solid var(--primary)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "1.1rem",
                 cursor: "pointer",
                 boxShadow: "0 2px 4px rgba(0,0,0,0.05)",
-                transition: "transform 0.2s"
+                transition: "transform 0.2s",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center"
               }} title="Profil Saya"
                 onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
                 onMouseOver={e => e.currentTarget.style.transform = "scale(1.05)"}
                 onMouseOut={e => e.currentTarget.style.transform = "scale(1)"}
               >
-                👤
+                <UserAvatar
+                  src={guru?.foto_url}
+                  name={guru?.nama || guru?.username || "Guru"}
+                  size={36}
+                  border="1.5px solid var(--primary)"
+                />
               </div>
               
               {profileDropdownOpen && (
@@ -1175,6 +1265,10 @@ export default function GuruLayout({ children }) {
           )}
           {children}
           <GuruAIAssistant />
+          <GlobalStudentSearchModal
+            isOpen={globalSearchOpen}
+            onClose={() => setGlobalSearchOpen(false)}
+          />
           <PromoModal guru={guru} />
         </div>
       </div>

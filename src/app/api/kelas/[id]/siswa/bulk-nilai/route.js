@@ -1,6 +1,8 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { checkAuth } from '@/lib/auth';
 import { getKelasById, updateSiswaInKelas, isGuruLocked, logAktivitasGuru } from '@/lib/db';
+import { autoCloseMatchingTickets } from '@/lib/klarifikasi';
+import { extractNotifiableGradeChanges, enqueueGradeNotificationsBulk } from '@/lib/webPush';
 
 export async function PATCH(request, { params }) {
   try {
@@ -29,23 +31,7 @@ export async function PATCH(request, { params }) {
     const siswaMap = new Map((kelas.siswa || []).map(s => [String(s.nisn), s]));
     const tasks = [];
     const notifPayloads = [];
-
-    const resolveColName = (colId) => {
-      if (colId.startsWith('_presensi_')) {
-        const pId = colId.replace('_presensi_', '');
-        const p = (kelas.skemaPenilaian?.pertemuan || []).find(x => x.id === pId);
-        return p ? `Presensi ${p.nama || p.tanggal}` : 'Presensi';
-      }
-      const col = (kelas.kolomNilai || []).find(c => c.id === colId);
-      if (col) return col.nama;
-      for (const parent of (kelas.kolomNilai || [])) {
-        if (parent.subKolom) {
-          const sub = parent.subKolom.find(s => s.id === colId);
-          if (sub) return `${parent.nama} - ${sub.nama}`;
-        }
-      }
-      return colId;
-    };
+    let autoClosedTicketsCount = 0;
 
     for (const item of updates) {
       const nisn = item?.nisn ? String(item.nisn) : null;
@@ -55,21 +41,19 @@ export async function PATCH(request, { params }) {
       const siswaLama = siswaMap.get(nisn);
       if (!siswaLama) continue;
 
+      const changedColNames = extractNotifiableGradeChanges({
+        kelas,
+        oldNilai: siswaLama.nilai || {},
+        patchNilai: nilaiPatch,
+      });
+
       const mergedNilai = { ...(siswaLama.nilai || {}) };
-      const changedColNames = [];
 
       Object.keys(nilaiPatch).forEach((k) => {
         if ((nilaiPatch[k] === null || nilaiPatch[k] === "") && (k.endsWith('_remedial') || k.endsWith('_catatan') || k.endsWith('_bonus') || k === '_katrol' || k === '_norm')) {
           delete mergedNilai[k];
         } else {
           mergedNilai[k] = nilaiPatch[k];
-          if (!k.endsWith('_catatan') && !k.endsWith('_remedial') && !k.endsWith('_bonus') && k !== '_katrol' && k !== '_norm') {
-            const oldVal = siswaLama.nilai ? siswaLama.nilai[k] : null;
-            const newVal = nilaiPatch[k];
-            if (oldVal !== newVal && newVal !== null && newVal !== undefined && newVal !== "") {
-              changedColNames.push(resolveColName(k));
-            }
-          }
         }
       });
 
@@ -84,6 +68,30 @@ export async function PATCH(request, { params }) {
           }
         }
       });
+
+      const updatedNumericKeys = [];
+      let hasRemedialPatch = false;
+      Object.keys(nilaiPatch).forEach((k) => {
+        if (k.endsWith('_remedial') && nilaiPatch[k] && typeof nilaiPatch[k] === 'object') {
+          hasRemedialPatch = true;
+        }
+        if (!k.startsWith('_') && !k.endsWith('_catatan') && !k.endsWith('_remedial') && !k.endsWith('_bonus')) {
+          const val = nilaiPatch[k];
+          if (val !== null && val !== undefined && val !== "" && !isNaN(Number(val))) {
+            updatedNumericKeys.push(k);
+          }
+        }
+      });
+      if (updatedNumericKeys.length > 0) {
+        const { closedCount } = autoCloseMatchingTickets(
+          mergedNilai,
+          updatedNumericKeys,
+          hasRemedialPatch
+            ? 'Nilai perbaikan/remedial telah disimpan'
+            : 'Nilai telah diperbarui oleh guru'
+        );
+        autoClosedTicketsCount += closedCount;
+      }
 
       if (changedColNames.length > 0) {
         notifPayloads.push({
@@ -127,19 +135,13 @@ export async function PATCH(request, { params }) {
       );
 
       if (notifPayloads.length > 0) {
-        import('@/lib/webPush')
-          .then(({ enqueueGradeNotification }) => {
-            notifPayloads.forEach((payload) => {
-              enqueueGradeNotification(payload).catch((err) =>
-                console.error('Error enqueuing bulk grade push notification:', err)
-              );
-            });
-          })
-          .catch((err) => console.error('Error importing webPush module:', err));
+        after(async () => {
+          await enqueueGradeNotificationsBulk(notifPayloads);
+        });
       }
     }
 
-    return NextResponse.json({ success: true, updatedCount });
+    return NextResponse.json({ success: true, updatedCount, autoClosedTicketsCount });
   } catch (error) {
     console.error('Error in PATCH bulk-nilai API:', error);
     return NextResponse.json({ error: 'Terjadi kesalahan pada server' }, { status: 500 });

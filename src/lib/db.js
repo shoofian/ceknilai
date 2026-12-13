@@ -3,6 +3,8 @@ import { cache } from 'react';
 import { getStudentTotalStarsCount, getStudentBonusFinalPoints } from './bonusStars';
 import { isTemporaryNisn } from './studentIdentity';
 import { roundScore } from './gradeFormat';
+import { sanitizeReportConfig, hasAnyReportConfigValue } from './reportConfig';
+import { isClassPhotoGateActive } from './avatarHelpers';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -157,7 +159,10 @@ export const getGuru = cache(async function getGuru(username = null) {
         tahun_ajaran: '2025/2026',
         sekolah: null,
         premium_until: fbData.premium_until ?? null,
-        created_at: fbData.created_at ?? null
+        created_at: fbData.created_at ?? null,
+        report_config: fbData.report_config ?? null,
+        foto_url: fbData.foto_url ?? null,
+        foto_path: fbData.foto_path ?? null
       };
     }
     if (!data) return null;
@@ -172,7 +177,10 @@ export const getGuru = cache(async function getGuru(username = null) {
       tahun_ajaran: data.tahun_ajaran ?? '2025/2026',
       sekolah: data.sekolah ?? null,
       premium_until: data.premium_until ?? null,
-      created_at: data.created_at ?? null
+      created_at: data.created_at ?? null,
+      report_config: data.report_config ?? null,
+      foto_url: data.foto_url ?? null,
+      foto_path: data.foto_path ?? null
     };
   } catch (err) {
     console.error('Unexpected error in getGuru:', err);
@@ -250,6 +258,56 @@ async function cascadeUsernameChange(oldUsername, newUsername) {
   }
 }
 
+export async function getFallbackReportConfigForGuru(username) {
+  if (!supabase || !username) return {};
+  try {
+    const { data, error } = await supabase
+      .from('kelas')
+      .select('skema_penilaian')
+      .eq('guru_username', username.trim())
+      .eq('archived', false)
+      .limit(10);
+    if (error || !Array.isArray(data)) return {};
+    for (const row of data) {
+      const candidate = sanitizeReportConfig(row?.skema_penilaian?.laporanConfig);
+      if (hasAnyReportConfigValue(candidate)) return candidate;
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
+async function syncFallbackReportConfigToClasses(username, cfg) {
+  if (!supabase || !username) return;
+  const clean = sanitizeReportConfig(cfg);
+  if (!hasAnyReportConfigValue(clean)) return;
+  try {
+    const { data } = await supabase
+      .from('kelas')
+      .select('id, skema_penilaian')
+      .eq('guru_username', username.trim())
+      .eq('archived', false)
+      .limit(25);
+    if (!Array.isArray(data) || data.length === 0) return;
+    await Promise.all(
+      data.map((row) =>
+        supabase
+          .from('kelas')
+          .update({
+            skema_penilaian: {
+              ...(row.skema_penilaian || {}),
+              laporanConfig: clean,
+            },
+          })
+          .eq('id', row.id)
+      )
+    );
+  } catch (err) {
+    console.error('Error syncing fallback report config:', err);
+  }
+}
+
 export async function updateGuru(currentUsername, updatedProfile) {
   if (!supabase) return null;
   try {
@@ -283,8 +341,17 @@ export async function updateGuru(currentUsername, updatedProfile) {
     if (updates.tahun_ajaran !== undefined) {
       updatesPayload.tahun_ajaran = updates.tahun_ajaran;
     }
+    if (updates.report_config !== undefined) {
+      updatesPayload.report_config = sanitizeReportConfig(updates.report_config);
+    }
+    if (updates.foto_url !== undefined) {
+      updatesPayload.foto_url = updates.foto_url;
+    }
+    if (updates.foto_path !== undefined) {
+      updatesPayload.foto_path = updates.foto_path;
+    }
 
-    let { data, error } = await supabase
+    const { data, error } = await supabase
       .from('guru')
       .update(updatesPayload)
       .eq('username', oldUsername)
@@ -293,26 +360,66 @@ export async function updateGuru(currentUsername, updatedProfile) {
 
     if (error) {
       console.error('Error updating guru:', error);
-      // Self-healing: If column "tahun_ajaran" does not exist in the database (error 42703)
-      if (error.code === '42703' && updatesPayload.tahun_ajaran !== undefined) {
-        console.warn('tahun_ajaran column missing, retrying update without it...');
+      // Self-healing: If optional columns (report_config / tahun_ajaran / foto_url / foto_path) do not exist in DB yet (42703)
+      if (
+        error.code === '42703' &&
+        (updatesPayload.tahun_ajaran !== undefined ||
+          updatesPayload.report_config !== undefined ||
+          updatesPayload.foto_url !== undefined ||
+          updatesPayload.foto_path !== undefined)
+      ) {
         const healedPayload = { ...updatesPayload };
-        delete healedPayload.tahun_ajaran;
-        
-        const retry = await supabase
+        let strippedReportConfig = false;
+        let retryResult = null;
+
+        const msg = String(error.message || '');
+        if (healedPayload.report_config !== undefined && (!msg || msg.includes('report_config'))) {
+          delete healedPayload.report_config;
+          strippedReportConfig = true;
+        } else if (healedPayload.foto_url !== undefined || healedPayload.foto_path !== undefined) {
+          delete healedPayload.foto_url;
+          delete healedPayload.foto_path;
+        } else if (healedPayload.tahun_ajaran !== undefined) {
+          delete healedPayload.tahun_ajaran;
+        }
+
+        retryResult = await supabase
           .from('guru')
           .update(healedPayload)
           .eq('username', oldUsername)
           .select()
           .single();
-          
-        if (!retry.error) {
+
+        if (retryResult.error?.code === '42703') {
+          if (healedPayload.report_config !== undefined) {
+            delete healedPayload.report_config;
+            strippedReportConfig = true;
+          }
+          if (healedPayload.foto_url !== undefined) delete healedPayload.foto_url;
+          if (healedPayload.foto_path !== undefined) delete healedPayload.foto_path;
+          if (healedPayload.tahun_ajaran !== undefined) {
+            delete healedPayload.tahun_ajaran;
+          }
+          retryResult = await supabase
+            .from('guru')
+            .update(healedPayload)
+            .eq('username', oldUsername)
+            .select()
+            .single();
+        }
+
+        if (!retryResult.error && retryResult.data) {
+          const finalUsername = updatesPayload.username || oldUsername;
           if (updatesPayload.username) {
             await cascadeUsernameChange(oldUsername, updatesPayload.username);
           }
-          return retry.data;
+          if (strippedReportConfig && updatesPayload.report_config !== undefined) {
+            await syncFallbackReportConfigToClasses(finalUsername, updatesPayload.report_config);
+            return { ...retryResult.data, report_config: updatesPayload.report_config };
+          }
+          return retryResult.data;
         }
-        console.error('Retry failed:', retry.error);
+        console.error('Retry failed:', retryResult.error);
       }
       return null;
     }
@@ -359,6 +466,63 @@ export async function getKelas(includeArchived = false, guruUsername = null, { s
   }
 }
 
+export async function getSiswaProfilesByNisns(nisns = []) {
+  const map = new Map();
+  if (!supabase || !Array.isArray(nisns) || nisns.length === 0) return map;
+
+  try {
+    const cleanNisns = Array.from(
+      new Set(nisns.map((n) => String(n || '').trim()).filter(Boolean))
+    );
+    if (cleanNisns.length === 0) return map;
+
+    for (let i = 0; i < cleanNisns.length; i += 200) {
+      const chunk = cleanNisns.slice(i, i + 200);
+      const { data, error } = await supabase
+        .from('siswa_profil')
+        .select('nisn, foto_url, foto_path, foto_source, foto_locked, student_updated_at')
+        .in('nisn', chunk);
+
+      if (error) {
+        if (!['42P01', '42703', 'PGRST205', 'PGRST204'].includes(error.code)) {
+          console.error('Error fetching siswa_profil:', error);
+        }
+        return map;
+      }
+
+      (data || []).forEach((row) => {
+        if (!row?.nisn) return;
+        map.set(String(row.nisn).trim(), {
+          fotoUrl: row.foto_url || null,
+          fotoPath: row.foto_path || null,
+          fotoSource: row.foto_source || 'guru',
+          fotoLocked: Boolean(row.foto_locked),
+          studentUpdatedAt: row.student_updated_at || null,
+        });
+      });
+    }
+  } catch (err) {
+    console.error('Unexpected error in getSiswaProfilesByNisns:', err);
+  }
+
+  return map;
+}
+
+async function enrichSiswaListWithProfiles(siswaList = []) {
+  if (!Array.isArray(siswaList) || siswaList.length === 0) return siswaList;
+  const profileMap = await getSiswaProfilesByNisns(siswaList.map((s) => s?.nisn));
+  return siswaList.map((s) => {
+    const prof = profileMap.get(String(s?.nisn || '').trim());
+    return {
+      ...s,
+      fotoUrl: prof?.fotoUrl || null,
+      fotoSource: prof?.fotoSource || 'guru',
+      fotoLocked: Boolean(prof?.fotoLocked),
+      studentUpdatedAt: prof?.studentUpdatedAt || null,
+    };
+  });
+}
+
 export async function getKelasById(id, guruUsername = null) {
   if (!supabase) return null;
   try {
@@ -377,7 +541,11 @@ export async function getKelasById(id, guruUsername = null) {
       console.error(`Error fetching kelas with id ${id}:`, error);
       return null;
     }
-    return mapKelasFromDb(data);
+    const mapped = mapKelasFromDb(data);
+    if (mapped?.siswa?.length > 0) {
+      mapped.siswa = await enrichSiswaListWithProfiles(mapped.siswa);
+    }
+    return mapped;
   } catch (err) {
     console.error('Unexpected error in getKelasById:', err);
     return null;
@@ -413,6 +581,9 @@ export async function getKelasMetaAndSiswa(id, nisn, guruUsername = null) {
       console.error('Error fetching siswa in getKelasMetaAndSiswa:', siswaErr);
     }
     const mappedKelas = mapKelasFromDb({ ...kelasRow, siswa: siswaRow ? [siswaRow] : [] });
+    if (mappedKelas?.siswa?.length > 0) {
+      mappedKelas.siswa = await enrichSiswaListWithProfiles(mappedKelas.siswa);
+    }
     return {
       kelas: mappedKelas,
       siswa: mappedKelas?.siswa?.[0] || null
@@ -893,6 +1064,135 @@ export async function restoreSiswa(kelasId, nisn, guruUsername = null) {
   }
 }
 
+export async function getDeletedSiswaInKelas(kelasId, guruUsername = null) {
+  if (!supabase) return null;
+  try {
+    let kelasQuery = supabase
+      .from('kelas')
+      .select('id')
+      .eq('id', kelasId);
+    if (guruUsername) {
+      kelasQuery = kelasQuery.eq('guru_username', guruUsername);
+    }
+    const { data: kelasRow, error: kelasErr } = await kelasQuery.maybeSingle();
+    if (kelasErr || !kelasRow) return null;
+
+    const { data, error } = await supabase
+      .from('siswa')
+      .select('nisn, nama, tanggal_lahir, deleted_at, nilai')
+      .eq('kelas_id', kelasId)
+      .not('deleted_at', 'is', null)
+      .order('deleted_at', { ascending: false });
+
+    if (error) {
+      console.error('Error fetching deleted siswa:', error);
+      return [];
+    }
+
+    return (data || []).map((row) => {
+      const nilaiObj = row.nilai || {};
+      let filledGradeCount = 0;
+      Object.keys(nilaiObj).forEach((k) => {
+        if (
+          !k.startsWith('_') &&
+          !k.endsWith('_catatan') &&
+          !k.endsWith('_remedial') &&
+          !k.endsWith('_bonus')
+        ) {
+          const val = nilaiObj[k];
+          if (val !== null && val !== undefined && val !== '' && !isNaN(Number(val))) {
+            filledGradeCount += 1;
+          }
+        }
+      });
+      return {
+        nisn: row.nisn,
+        nama: row.nama,
+        tanggalLahir: row.tanggal_lahir === '1900-01-01' ? '' : row.tanggal_lahir,
+        deletedAt: row.deleted_at,
+        filledGradeCount,
+      };
+    });
+  } catch (err) {
+    console.error('Unexpected error in getDeletedSiswaInKelas:', err);
+    return [];
+  }
+}
+
+export async function restoreSiswaInKelas(kelasId, nisnArray = [], guruUsername = null) {
+  if (!supabase || !Array.isArray(nisnArray) || nisnArray.length === 0) return [];
+  try {
+    let kelasQuery = supabase
+      .from('kelas')
+      .select('id')
+      .eq('id', kelasId);
+    if (guruUsername) {
+      kelasQuery = kelasQuery.eq('guru_username', guruUsername);
+    }
+    const { data: kelasRow, error: kelasErr } = await kelasQuery.maybeSingle();
+    if (kelasErr || !kelasRow) return null;
+
+    const cleanNisns = Array.from(
+      new Set(nisnArray.map((n) => String(n || '').trim()).filter(Boolean))
+    );
+    if (cleanNisns.length === 0) return [];
+
+    const { data, error } = await supabase
+      .from('siswa')
+      .update({ deleted_at: null })
+      .eq('kelas_id', kelasId)
+      .in('nisn', cleanNisns)
+      .not('deleted_at', 'is', null)
+      .select('nisn, nama');
+
+    if (error) {
+      console.error('Error restoring siswa batch:', error);
+      return [];
+    }
+    return data || [];
+  } catch (err) {
+    console.error('Unexpected error in restoreSiswaInKelas:', err);
+    return [];
+  }
+}
+
+export async function hardDeleteSiswaInKelas(kelasId, nisnArray = [], guruUsername = null) {
+  if (!supabase || !Array.isArray(nisnArray) || nisnArray.length === 0) return 0;
+  try {
+    let kelasQuery = supabase
+      .from('kelas')
+      .select('id')
+      .eq('id', kelasId);
+    if (guruUsername) {
+      kelasQuery = kelasQuery.eq('guru_username', guruUsername);
+    }
+    const { data: kelasRow, error: kelasErr } = await kelasQuery.maybeSingle();
+    if (kelasErr || !kelasRow) return null;
+
+    const cleanNisns = Array.from(
+      new Set(nisnArray.map((n) => String(n || '').trim()).filter(Boolean))
+    );
+    if (cleanNisns.length === 0) return 0;
+
+    const { data, error } = await supabase
+      .from('siswa')
+      .delete()
+      .eq('kelas_id', kelasId)
+      .in('nisn', cleanNisns)
+      .not('deleted_at', 'is', null)
+      .select('nisn');
+
+    if (error) {
+      console.error('Error hard deleting siswa:', error);
+      return 0;
+    }
+    return Array.isArray(data) ? data.length : 0;
+  } catch (err) {
+    console.error('Unexpected error in hardDeleteSiswaInKelas:', err);
+    return 0;
+  }
+}
+
 // === BACKUP & RESTORE KELAS ===
 export async function createKelasBackup(kelasId, guruUsername, keterangan = "Auto-backup") {
   if (!supabase) return null;
@@ -1230,18 +1530,38 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
     const uniqueGuruUsernames = [...new Set(validRows.map(s => s.kelas.guru_username).filter(Boolean))];
     const uniqueKelasIds = [...new Set(validRows.map(s => s.kelas.id).filter(Boolean))];
 
-    // Batch-fetch guru names and class siswa grades to avoid N+1 queries
-    const [guruRes, allKelasSiswaRes] = await Promise.all([
+    // Batch-fetch guru info (including foto_url with fallback), class siswa grades, and student profile
+    const [guruRes, allKelasSiswaRes, studentProfMap] = await Promise.all([
       uniqueGuruUsernames.length > 0
-        ? supabase.from('guru').select('username, nama').in('username', uniqueGuruUsernames)
+        ? supabase
+            .from('guru')
+            .select('username, nama, foto_url')
+            .in('username', uniqueGuruUsernames)
+            .then(async (res) => {
+              if (res.error?.code === '42703') {
+                return supabase
+                  .from('guru')
+                  .select('username, nama')
+                  .in('username', uniqueGuruUsernames);
+              }
+              return res;
+            })
         : Promise.resolve({ data: [] }),
       uniqueKelasIds.length > 0
         ? supabase.from('siswa').select('kelas_id, nilai').in('kelas_id', uniqueKelasIds).is('deleted_at', null)
-        : Promise.resolve({ data: [] })
+        : Promise.resolve({ data: [] }),
+      getSiswaProfilesByNisns([resolvedNisn])
     ]);
 
+    const studentProf = studentProfMap.get(resolvedNisn) || null;
+
     (guruRes.data || []).forEach(g => {
-      if (g.username) guruCache[g.username] = g.nama || "Guru";
+      if (g.username) {
+        guruCache[g.username] = {
+          nama: g.nama || "Guru",
+          fotoUrl: g.foto_url || null,
+        };
+      }
     });
 
     const siswaByKelas = {};
@@ -1273,7 +1593,9 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
           .catch(err => console.error("Gagal mencatat log aktifitas:", err));
       }
 
-      const guruNama = k.guru_username ? (guruCache[k.guru_username] || "Guru") : "Guru";
+      const guruInfo = k.guru_username ? (guruCache[k.guru_username] || null) : null;
+      const guruNama = guruInfo?.nama || "Guru";
+      const guruFotoUrl = guruInfo?.fotoUrl || null;
 
       // Hitung nilai akhir & persentase (Running Average / Progresif)
       let totalNilaiTerisi = 0;
@@ -1632,44 +1954,99 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
         detail: daftarHadir
       };
 
-      hasil.push({
-        kelasId: k.id,
-        rekapPresensi,
-        namaKelas: k.nama,
-        mataPelajaran: k.mata_pelajaran || 'Informatika',
-        tahunAjaran: k.tahun_ajaran,
-        semester: k.semester || 'Ganjil',
-        tingkatan: k.tingkatan || null,
-        archived: !!k.archived,
-        isNilaiAkhirGenerated: !!k.is_nilai_akhir_generated,
-        guruNama,
-        siswa: {
-          nisn: s.nisn,
-          nama: s.nama,
-          catatan: s.catatan || ""
-        },
-        detailNilai,
-        nilaiAkhir: k.is_nilai_akhir_generated ? finalScoreRounded : null,
-        bonusStars: totalStars,
-        bonusPoints: totalPoinBonus,
-        predikat: k.is_nilai_akhir_generated ? predikat : null,
-        statusKelulusan: k.is_nilai_akhir_generated ? statusKelulusan : null,
-        kkm: skema.kkm,
-        skema,
-        rataRataKelas: k.is_nilai_akhir_generated ? rataRataKelas : "-",
-        isLengkap: totalBobot === 100,
-        jumlahAspekTerisi,
-        // Hitung total daun komponen: sub-komponen dihitung satu per satu untuk kolom grup
-        totalAspekCount: kolomNilai.reduce((sum, col) => {
-          const gc = skema.kolomAspekGroup?.[col.id];
-          const isG = gc ? !!gc.isGroup : false;
-          const subs = gc ? (gc.subKolom || []) : [];
-          return sum + (isG && subs.length > 0 ? subs.length : 1);
-        }, 0),
-        totalBobotTerisi,
-        klarifikasiTiket: Array.isArray(nilaiObj._klarifikasi) ? nilaiObj._klarifikasi : [],
-        parentShareActive: Boolean(nilaiObj._parent_share?.shareId),
-      });
+      const requiresPhotoUpload =
+        !skipCredentialCheck &&
+        isClassPhotoGateActive({
+          kelasArchived: !!k.archived,
+          skema,
+          studentProfile: studentProf,
+        });
+
+      const computedTotalAspekCount = kolomNilai.reduce((sum, col) => {
+        const gc = skema.kolomAspekGroup?.[col.id];
+        const isG = gc ? !!gc.isGroup : false;
+        const subs = gc ? (gc.subKolom || []) : [];
+        return sum + (isG && subs.length > 0 ? subs.length : 1);
+      }, 0);
+
+      if (requiresPhotoUpload) {
+        hasil.push({
+          kelasId: k.id,
+          requiresPhotoUpload: true,
+          rekapPresensi: {
+            ...rekapPresensi,
+            detail: [],
+          },
+          namaKelas: k.nama,
+          mataPelajaran: k.mata_pelajaran || 'Informatika',
+          tahunAjaran: k.tahun_ajaran,
+          semester: k.semester || 'Ganjil',
+          tingkatan: k.tingkatan || null,
+          archived: !!k.archived,
+          isNilaiAkhirGenerated: !!k.is_nilai_akhir_generated,
+          guruNama,
+          guruFotoUrl,
+          siswa: {
+            nisn: s.nisn,
+            nama: s.nama,
+            catatan: '',
+            fotoUrl: studentProf?.fotoUrl || null,
+          },
+          detailNilai: [],
+          nilaiAkhir: null,
+          bonusStars: 0,
+          bonusPoints: 0,
+          predikat: null,
+          statusKelulusan: null,
+          kkm: skema.kkm,
+          skema,
+          rataRataKelas: '-',
+          isLengkap: totalBobot === 100,
+          jumlahAspekTerisi: 0,
+          totalAspekCount: computedTotalAspekCount,
+          totalBobotTerisi,
+          klarifikasiTiket: [],
+          parentShareActive: Boolean(nilaiObj._parent_share?.shareId),
+          pengumumanKelas: skema.pengumumanKelas?.teks ? skema.pengumumanKelas : null,
+        });
+      } else {
+        hasil.push({
+          kelasId: k.id,
+          requiresPhotoUpload: false,
+          rekapPresensi,
+          namaKelas: k.nama,
+          mataPelajaran: k.mata_pelajaran || 'Informatika',
+          tahunAjaran: k.tahun_ajaran,
+          semester: k.semester || 'Ganjil',
+          tingkatan: k.tingkatan || null,
+          archived: !!k.archived,
+          isNilaiAkhirGenerated: !!k.is_nilai_akhir_generated,
+          guruNama,
+          guruFotoUrl,
+          siswa: {
+            nisn: s.nisn,
+            nama: s.nama,
+            catatan: s.catatan || "",
+            fotoUrl: studentProf?.fotoUrl || null
+          },
+          detailNilai,
+          nilaiAkhir: k.is_nilai_akhir_generated ? finalScoreRounded : null,
+          bonusStars: totalStars,
+          bonusPoints: totalPoinBonus,
+          predikat: k.is_nilai_akhir_generated ? predikat : null,
+          statusKelulusan: k.is_nilai_akhir_generated ? statusKelulusan : null,
+          kkm: skema.kkm,
+          skema,
+          rataRataKelas: k.is_nilai_akhir_generated ? rataRataKelas : "-",
+          isLengkap: totalBobot === 100,
+          jumlahAspekTerisi,
+          totalAspekCount: computedTotalAspekCount,
+          totalBobotTerisi,
+          klarifikasiTiket: Array.isArray(nilaiObj._klarifikasi) ? nilaiObj._klarifikasi : [],
+          parentShareActive: Boolean(nilaiObj._parent_share?.shareId),
+          pengumumanKelas: skema.pengumumanKelas?.teks ? skema.pengumumanKelas : null,
+        });
+      }
     }
 
     return {
@@ -1677,6 +2054,19 @@ export async function pencarianSiswa(nisn, tanggalLahir = null, pin = null, opti
       hasPin: !!(pinConfig && pinConfig.pinHash),
       resolvedNisn,
       securityQuestion: pinConfig?.question || '',
+      studentProfile: studentProf
+        ? {
+            fotoUrl: studentProf.fotoUrl,
+            fotoSource: studentProf.fotoSource,
+            fotoLocked: studentProf.fotoLocked,
+            studentUpdatedAt: studentProf.studentUpdatedAt,
+          }
+        : {
+            fotoUrl: null,
+            fotoSource: 'guru',
+            fotoLocked: false,
+            studentUpdatedAt: null,
+          },
       hasil
     };
   } catch (err) {

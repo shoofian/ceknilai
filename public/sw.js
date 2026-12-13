@@ -11,10 +11,11 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   let payload = {
     title: '📊 Notifikasi Nilai Baru - CekNilai',
-    body: 'Ada pembaruan nilai terbaru di akun Anda.',
+    body: 'Selamat pagi! Ada pembaruan nilai terbaru di akun Anda.',
     url: '/',
     icon: '/icon-192x192.png',
-    badge: '/icon-192x192.png'
+    badge: '/icon-192x192.png',
+    tag: 'ceknilai-grade-update',
   };
 
   if (event.data) {
@@ -30,13 +31,15 @@ self.addEventListener('push', (event) => {
     body: payload.body,
     icon: payload.icon || '/icon-192x192.png',
     badge: payload.badge || '/icon-192x192.png',
+    tag: payload.tag || 'ceknilai-grade-update',
+    renotify: true,
     vibrate: [100, 50, 100],
     data: {
-      url: payload.url || '/'
+      url: payload.url || '/',
     },
     actions: [
-      { action: 'open', title: 'Lihat Nilai' }
-    ]
+      { action: 'open', title: 'Lihat Nilai' },
+    ],
   };
 
   event.waitUntil(
@@ -49,18 +52,25 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   const targetUrl = event.notification.data?.url || '/';
+  const targetFullUrl = new URL(targetUrl, self.location.origin).href;
 
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      // Jika tab/app CekNilai sudah terbuka, fokuskan
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientList) => {
+      // Jika tab/app CekNilai sudah terbuka pada origin yang sama, arahkan ke URL rapor & fokuskan
       for (const client of clientList) {
-        if (client.url && 'focus' in client) {
-          return client.focus();
-        }
+        try {
+          const clientOrigin = new URL(client.url).origin;
+          if (clientOrigin === self.location.origin && 'focus' in client) {
+            if ('navigate' in client) {
+              await client.navigate(targetFullUrl).catch(() => {});
+            }
+            return client.focus();
+          }
+        } catch (_) {}
       }
       // Jika belum terbuka, buka tab / window baru
       if (clients.openWindow) {
-        return clients.openWindow(targetUrl);
+        return clients.openWindow(targetFullUrl);
       }
     })
   );

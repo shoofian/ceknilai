@@ -69,6 +69,7 @@ async function processSearch({ ip, nisn, tanggalLahir, pin, loginMode }) {
     hasPin: result.hasPin,
     resolvedNisn: result.resolvedNisn || cleanNisn,
     securityQuestion: result.securityQuestion,
+    studentProfile: result.studentProfile || null,
     hasil: result.hasil,
   });
 }

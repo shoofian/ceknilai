@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { processPendingNotifications } from '@/lib/webPush';
 
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
 export async function GET(request) {
   try {
     const authHeader = request.headers.get('authorization');
@@ -27,6 +30,7 @@ export async function GET(request) {
         hasVapidPublicKey: !!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
         hasVapidPrivateKey: !!process.env.VAPID_PRIVATE_KEY,
         hasVapidSubject: !!process.env.VAPID_SUBJECT,
+        scheduleWita: '07:00 WITA (23:00 UTC)',
       },
       ...result
     });
@@ -39,6 +43,7 @@ export async function GET(request) {
         hasVapidPublicKey: !!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
         hasVapidPrivateKey: !!process.env.VAPID_PRIVATE_KEY,
         hasVapidSubject: !!process.env.VAPID_SUBJECT,
+        scheduleWita: '07:00 WITA (23:00 UTC)',
       }
     }, { status: 500 });
   }

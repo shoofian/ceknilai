@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Printer, AlertTriangle, Loader2 } from 'lucide-react';
 import { formatScore } from '@/lib/gradeFormat';
+import { hasAnyReportConfigValue, writeReportConfigToLocalStorage } from '@/lib/reportConfig';
 
 export default function CetakSemuaRapor() {
   const router = useRouter();
@@ -36,7 +37,23 @@ export default function CetakSemuaRapor() {
         const semQuery = semesterParam ? `?semester=${encodeURIComponent(semesterParam)}` : "";
 
         setLoadingMessage("Mengambil daftar siswa...");
-        const resList = await fetch(`/api/erapor/siswa${semQuery}`);
+        const [resList, resProfil] = await Promise.all([
+          fetch(`/api/erapor/siswa${semQuery}`),
+          fetch('/api/profil').catch(() => null),
+        ]);
+
+        if (resProfil && resProfil.ok) {
+          const profData = await resProfil.json().catch(() => null);
+          const dbCfg = profData?.report_config;
+          if (hasAnyReportConfigValue(dbCfg)) {
+            if (dbCfg.nipGuru) setNipGuru(dbCfg.nipGuru);
+            if (dbCfg.kotaCetak) setKotaCetak(dbCfg.kotaCetak);
+            if (dbCfg.namaKepsek) setNamaKepsek(dbCfg.namaKepsek);
+            if (dbCfg.nipKepsek) setNipKepsek(dbCfg.nipKepsek);
+            if (dbCfg.tanggalCetak) setTanggalCetak(dbCfg.tanggalCetak);
+            writeReportConfigToLocalStorage(dbCfg);
+          }
+        }
         
         if (!resList.ok) {
            setErrorMsg("Gagal memuat daftar siswa.");
