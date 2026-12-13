@@ -6437,9 +6437,9 @@ function DetailKelasContent({ params: paramsPromise }) {
                         gap: "5px",
                         whiteSpace: "nowrap",
                       }}
-                      title="Panduan berurutan 4 langkah penutupan nilai semester"
+                      title="Studio Olah Nilai Akhir, Simulasi Katrol & Alur Semester"
                     >
-                      🧭 Alur Semester
+                      ⚡ Olah Nilai
                     </button>
                   </>
                 )}
@@ -6913,8 +6913,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                                   "transparent")
                               }
                             >
-                              <span style={{ width: "22px", textAlign: "center", flexShrink: 0 }}>🧭</span>
-                              <span>Alur Akhir Semester</span>
+                              <span style={{ width: "22px", textAlign: "center", flexShrink: 0 }}>⚡</span>
+                              <span>Studio Olah Nilai Akhir</span>
                             </div>
                           </>
                         )}
@@ -7464,7 +7464,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                     color: "var(--primary)",
                                   }}
                                 >
-                                  🧭 Alur Akhir Semester
+                                  ⚡ Studio Olah Nilai Akhir
                                 </div>
                                 <div
                                   onClick={() => {
@@ -12513,7 +12513,7 @@ function DetailKelasContent({ params: paramsPromise }) {
         />
       )}
 
-      {/* ===== MODAL: Wizard Alur Akhir Semester (1-Halaman per Kelas) ===== */}
+      {/* ===== MODAL: Studio Olah Nilai Akhir & Alur Semester ===== */}
       {closingWizardOpen && (
         <ClassClosingWizardModal
           isOpen={closingWizardOpen}
@@ -12521,6 +12521,7 @@ function DetailKelasContent({ params: paramsPromise }) {
           kelas={kelas}
           totalBobot={totalBobot}
           getColScore={getColScore}
+          isLocked={isLocked}
           onOpenKolom={handleOpenKolomModal}
           onOpenClarifications={() => setClarificationModalOpen(true)}
           onOpenNorm={() => setNormModalOpen(true)}
@@ -12531,6 +12532,7 @@ function DetailKelasContent({ params: paramsPromise }) {
             setCetakEksporTab("laporan");
             setCetakEksporModalOpen(true);
           }}
+          onRefreshClass={fetchClassDetail}
         />
       )}
 
