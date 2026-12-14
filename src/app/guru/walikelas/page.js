@@ -11,6 +11,7 @@ import { getStudentBonusFinalPoints } from "@/lib/bonusStars";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 import { generateWaliKelasNarrative } from "@/lib/catatanGenerator";
 import { roundScore, formatScore } from "@/lib/gradeFormat";
+import WalikelasDailyPresensiPanel from "@/components/WalikelasDailyPresensiPanel";
 
 export default function WaliKelasDashboard() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
@@ -43,8 +44,29 @@ export default function WaliKelasDashboard() {
   const [savingCatatanWalikelas, setSavingCatatanWalikelas] = useState({}); // { [nisn]: boolean }
 
   // Presensi Sub-tab and Filter States
-  const [presensiSubTab, setPresensiSubTab] = useState("guru");
+  const [presensiSubTab, setPresensiSubTab] = useState("harian"); // "harian" | "guru" | "siswa"
   const [selectedPresensiMapel, setSelectedPresensiMapel] = useState("");
+  const [dailyReminderStatus, setDailyReminderStatus] = useState(null);
+
+  useEffect(() => {
+    const tingkatanToLoad = selectedTingkatan || guru?.walikelas_tingkatan;
+    const rombelToLoad = guru?.walikelas_rombel_nama;
+    if (!tingkatanToLoad || !rombelToLoad) return;
+    let active = true;
+    fetch(
+      `/api/walikelas/presensi-harian?tingkatan=${encodeURIComponent(tingkatanToLoad)}&rombel_nama=${encodeURIComponent(rombelToLoad)}`
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.todayStatus) {
+          setDailyReminderStatus(data.todayStatus);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [guru, selectedTingkatan]);
 
   // Subject Detail Modal States
   const [selectedSubjectDetail, setSelectedSubjectDetail] = useState(null);
@@ -1302,10 +1324,34 @@ export default function WaliKelasDashboard() {
         <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
           
           {/* Top Bar Navigation for Presensi: Sub-tabs & Mapel Filter */}
-          <div className="glass-card" style={{ padding: "16px 20px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "16px" }}>
+          <div className="glass-card" style={{ padding: "14px 16px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
             
             {/* Sub-tab Switches */}
-            <div style={{ display: "flex", gap: "6px", backgroundColor: "var(--bg-tertiary)", padding: "4px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", backgroundColor: "var(--bg-tertiary)", padding: "4px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)" }}>
+              <button
+                onClick={() => setPresensiSubTab("harian")}
+                className="btn"
+                style={{
+                  padding: "6px 14px",
+                  fontSize: "0.82rem",
+                  backgroundColor: presensiSubTab === "harian" ? "var(--bg-primary)" : "transparent",
+                  color: presensiSubTab === "harian" ? "var(--primary)" : "var(--text-muted)",
+                  boxShadow: presensiSubTab === "harian" ? "0 2px 4px rgba(0,0,0,0.1)" : "none",
+                  fontWeight: presensiSubTab === "harian" ? "700" : "500",
+                  borderRadius: "var(--radius-xs)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px"
+                }}
+              >
+                <span>📋 Harian Kelas</span>
+                {dailyReminderStatus?.shouldRemindNow && (
+                  <span
+                    title="Presensi hari ini belum diisi"
+                    style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#d97706", display: "inline-block" }}
+                  />
+                )}
+              </button>
               <button
                 onClick={() => setPresensiSubTab("guru")}
                 className="btn"
@@ -1319,7 +1365,7 @@ export default function WaliKelasDashboard() {
                   borderRadius: "var(--radius-xs)"
                 }}
               >
-                👨‍🏫 Rekapan Per Guru / Mapel
+                👨‍🏫 Rekapan Mapel
               </button>
               <button
                 onClick={() => setPresensiSubTab("siswa")}
@@ -1334,46 +1380,56 @@ export default function WaliKelasDashboard() {
                   borderRadius: "var(--radius-xs)"
                 }}
               >
-                👥 Detail Presensi Siswa {selectedPresensiMapel ? `(${selectedPresensiMapel})` : "(Akumulasi)"}
+                👥 Detail Siswa {selectedPresensiMapel ? `(${selectedPresensiMapel})` : "(Akumulasi)"}
               </button>
             </div>
 
-            {/* Filter Dropdown Mapel */}
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: "600" }}>Filter Guru/Mapel:</span>
-              <select
-                value={selectedPresensiMapel}
-                onChange={(e) => {
-                  setSelectedPresensiMapel(e.target.value);
-                  if (e.target.value !== "") {
-                    setPresensiSubTab("siswa");
-                  }
-                }}
-                className="form-input"
-                style={{ fontSize: "0.82rem", padding: "6px 12px", width: "auto", minWidth: "200px" }}
-              >
-                <option value="">-- Semua Guru / Akumulasi --</option>
-                {mataPelajaranList.map((mp) => (
-                  <option key={mp.id} value={mp.mataPelajaran}>
-                    {mp.mataPelajaran} ({mp.guru?.nama || mp.guru_username || "Guru"})
-                  </option>
-                ))}
-              </select>
-              {selectedPresensiMapel && (
-                <button
-                  onClick={() => setSelectedPresensiMapel("")}
-                  className="btn btn-secondary"
-                  style={{ padding: "6px 10px", fontSize: "0.78rem" }}
-                  title="Reset Filter Mapel"
+            {/* Filter Dropdown Mapel (tampil di subtab guru/siswa) */}
+            {presensiSubTab !== "harian" && (
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: "600" }}>Filter Guru/Mapel:</span>
+                <select
+                  value={selectedPresensiMapel}
+                  onChange={(e) => {
+                    setSelectedPresensiMapel(e.target.value);
+                    if (e.target.value !== "") {
+                      setPresensiSubTab("siswa");
+                    }
+                  }}
+                  className="form-input"
+                  style={{ fontSize: "0.82rem", padding: "6px 12px", width: "auto", minWidth: "200px" }}
                 >
-                  ✕ Reset
-                </button>
-              )}
-            </div>
+                  <option value="">-- Semua Guru / Akumulasi --</option>
+                  {mataPelajaranList.map((mp) => (
+                    <option key={mp.id} value={mp.mataPelajaran}>
+                      {mp.mataPelajaran} ({mp.guru?.nama || mp.guru_username || "Guru"})
+                    </option>
+                  ))}
+                </select>
+                {selectedPresensiMapel && (
+                  <button
+                    onClick={() => setSelectedPresensiMapel("")}
+                    className="btn btn-secondary"
+                    style={{ padding: "6px 10px", fontSize: "0.78rem" }}
+                    title="Reset Filter Mapel"
+                  >
+                    ✕ Reset
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Sub-tab 1: Rekapan Per Guru / Mapel */}
-          {presensiSubTab === "guru" ? (
+          {/* Sub-tab 0: Presensi Harian Kelas (Delegasi Perwakilan) */}
+          {presensiSubTab === "harian" ? (
+            <WalikelasDailyPresensiPanel
+              tingkatan={selectedTingkatan || guru?.walikelas_tingkatan}
+              rombelNama={guru?.walikelas_rombel_nama}
+              tahunAjaran={tahunAjaran}
+              semester={semester}
+              onReminderStateChange={setDailyReminderStatus}
+            />
+          ) : presensiSubTab === "guru" ? (
             <div>
               {mataPelajaranList.length > 0 ? (
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "20px" }}>

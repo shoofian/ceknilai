@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/notifikasi-nilai",
       "schedule": "0 23 * * *"
+    },
+    {
+      "path": "/api/cron/presensi-harian",
+      "schedule": "0 22 * * *"
     }
   ]
 }

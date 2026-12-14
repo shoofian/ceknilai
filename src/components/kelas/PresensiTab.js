@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import UserAvatar from "@/components/UserAvatar";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
@@ -38,8 +38,28 @@ export default function PresensiTab({
   triggerAlert,
   renderQuickStartWizard,
 }) {
-  const { isPrivacyMasked } = usePrivacyMask();
+  const { isPrivacyMasked, maskName } = usePrivacyMask();
   const [settingsExpanded, setSettingsExpanded] = useState(false);
+  const [dailyClassInfo, setDailyClassInfo] = useState(null);
+  const [dailyInfoExpanded, setDailyInfoExpanded] = useState(false);
+  const [dailyDate, setDailyDate] = useState("");
+
+  useEffect(() => {
+    if (!kelas?.id || !kelas?.tingkatan || !kelas?.rombelNama) return;
+    let active = true;
+    const qs = dailyDate ? `?tanggal=${encodeURIComponent(dailyDate)}` : "";
+    fetch(`/api/kelas/${kelas.id}/presensi-harian${qs}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data) {
+          setDailyClassInfo(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [kelas?.id, kelas?.tingkatan, kelas?.rombelNama, dailyDate]);
 
   const statusHitung = kelas.skemaPenilaian?.presensi?.statusHitung || ["H"];
   const allStatus = [
@@ -251,6 +271,114 @@ export default function PresensiTab({
           </button>
         </div>
       </div>
+
+      {/* Info Absen Harian Kelas dari Wali Kelas / Perwakilan */}
+      {dailyClassInfo?.available && (
+        <div className="presensi-header-wrap" style={{ padding: "0 24px" }}>
+          <div
+            style={{
+              background: "rgba(59, 130, 246, 0.05)",
+              border: "1px solid rgba(59, 130, 246, 0.28)",
+              borderRadius: "10px",
+              padding: "10px 14px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "8px",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => setDailyInfoExpanded((prev) => !prev)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  padding: 0,
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  flexWrap: "wrap",
+                  textAlign: "left",
+                  flex: "1 1 240px",
+                }}
+              >
+                <span style={{ fontSize: "0.8rem", fontWeight: "800", color: "var(--primary)" }}>
+                  📋 Absen Harian Kelas ({dailyClassInfo.tanggal}):
+                </span>
+                {dailyClassInfo.isSubmitted ? (
+                  <span style={{ fontSize: "0.76rem", fontWeight: "700", color: "var(--text-primary)" }}>
+                    {dailyClassInfo.counts?.S === 0 && dailyClassInfo.counts?.I === 0 && dailyClassInfo.counts?.A === 0
+                      ? "✅ Semua Hadir"
+                      : `S: ${dailyClassInfo.counts?.S || 0} • I: ${dailyClassInfo.counts?.I || 0} • A: ${dailyClassInfo.counts?.A || 0}`}
+                    {dailyClassInfo.submittedBy ? ` (${dailyClassInfo.submittedBy})` : ""}
+                  </span>
+                ) : (
+                  <span style={{ fontSize: "0.75rem", color: "#b45309", fontWeight: "700" }}>
+                    ⏳ Belum diisi perwakilan kelas
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDailyInfoExpanded((prev) => !prev)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  padding: "4px 6px",
+                  fontSize: "0.74rem",
+                  fontWeight: "700",
+                  color: "var(--primary)",
+                  cursor: "pointer",
+                }}
+              >
+                {dailyInfoExpanded ? "Tutup ▴" : "Detail ▾"}
+              </button>
+            </div>
+
+            {dailyInfoExpanded && (
+              <div style={{ paddingTop: "8px", borderTop: "1px dashed rgba(59, 130, 246, 0.25)", display: "flex", flexDirection: "column", gap: "8px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: "0.74rem", fontWeight: "700", color: "var(--text-secondary)" }}>Cek tanggal lain:</span>
+                  <input
+                    type="date"
+                    value={dailyDate || dailyClassInfo.tanggal || ""}
+                    onChange={(e) => setDailyDate(e.target.value)}
+                    className="form-input"
+                    style={{ padding: "4px 8px", fontSize: "0.78rem", width: "auto" }}
+                  />
+                </div>
+                {dailyClassInfo.details?.length > 0 ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                    {dailyClassInfo.details.map((d) => (
+                      <div key={d.nisn} style={{ fontSize: "0.76rem", color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                        <span
+                          style={{
+                            fontSize: "0.68rem",
+                            fontWeight: "800",
+                            padding: "1px 6px",
+                            borderRadius: "6px",
+                            backgroundColor: d.status === "S" ? "rgba(245, 158, 11, 0.16)" : d.status === "I" ? "rgba(59, 130, 246, 0.16)" : "rgba(239, 68, 68, 0.16)",
+                            color: d.status === "S" ? "#b45309" : d.status === "I" ? "#1d4ed8" : "#b91c1c",
+                          }}
+                        >
+                          {d.status}
+                        </span>
+                        <strong>{maskName(d.nama)}</strong>
+                        {d.catatan && <span style={{ color: "var(--text-secondary)" }}>— {d.catatan}</span>}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                    {dailyClassInfo.isSubmitted ? "Tidak ada siswa yang Sakit / Izin / Alpha pada tanggal ini." : "Belum ada catatan ketidakhadiran."}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Collapsible Settings Strip (% Hadir) */}
       <div className="presensi-header-wrap" style={{ padding: "0 24px" }}>

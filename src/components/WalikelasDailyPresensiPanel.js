@@ -1,0 +1,644 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import DailyPresensiEditor from "@/components/DailyPresensiEditor";
+import { WEEKDAY_OPTIONS } from "@/lib/presensiHarian";
+import { usePrivacyMask } from "@/components/PrivacyMaskContext";
+import { useConfirm } from "@/components/ConfirmProvider";
+
+export default function WalikelasDailyPresensiPanel({
+  tingkatan,
+  rombelNama,
+  tahunAjaran,
+  semester,
+  onReminderStateChange,
+}) {
+  const { maskName } = usePrivacyMask();
+  const { alertAsync } = useConfirm();
+
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [config, setConfig] = useState(null);
+  const [todayStatus, setTodayStatus] = useState(null);
+  const [sessions, setSessions] = useState([]);
+  const [students, setStudents] = useState([]);
+
+  const [subView, setSubView] = useState("harian"); // "harian" | "rekap"
+  const [configOpen, setConfigOpen] = useState(false);
+  const [selectedDate, setSelectedDate] = useState("");
+
+  // Config form states
+  const [isEnabled, setIsEnabled] = useState(true);
+  const [activeDays, setActiveDays] = useState([1, 2, 3, 4, 5]);
+  const [pinDraft, setPinDraft] = useState("");
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [savingSession, setSavingSession] = useState(false);
+  const [copyToast, setCopyToast] = useState("");
+
+  const fetchDailyData = useCallback(async () => {
+    if (!tingkatan || !rombelNama) return;
+    setLoading(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch(
+        `/api/walikelas/presensi-harian?tingkatan=${encodeURIComponent(tingkatan)}&rombel_nama=${encodeURIComponent(rombelNama)}`
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(data.error || "Gagal memuat data presensi harian kelas.");
+        setLoading(false);
+        return;
+      }
+
+      setConfig(data.config || null);
+      setTodayStatus(data.todayStatus || null);
+      setSessions(data.sessions || []);
+      setStudents(data.students || []);
+      onReminderStateChange?.(data.todayStatus || null);
+
+      if (data.config) {
+        setIsEnabled(Boolean(data.config.is_enabled));
+        setActiveDays(data.config.active_days || [1, 2, 3, 4, 5]);
+      } else {
+        setConfigOpen(true);
+      }
+
+      setSelectedDate((prev) => prev || data.todayStatus?.dateStr || "");
+    } catch {
+      setErrorMsg("Gagal terhubung ke server.");
+    } finally {
+      setLoading(false);
+    }
+  }, [tingkatan, rombelNama, onReminderStateChange]);
+
+  useEffect(() => {
+    if (!tingkatan || !rombelNama) return;
+    let active = true;
+    fetch(
+      `/api/walikelas/presensi-harian?tingkatan=${encodeURIComponent(tingkatan)}&rombel_nama=${encodeURIComponent(rombelNama)}`
+    )
+      .then((res) => res.json().then((data) => ({ ok: res.ok, data })).catch(() => ({ ok: res.ok, data: {} })))
+      .then(({ ok, data }) => {
+        if (!active) return;
+        if (!ok) {
+          setErrorMsg(data.error || "Gagal memuat data presensi harian kelas.");
+          setLoading(false);
+          return;
+        }
+        setConfig(data.config || null);
+        setTodayStatus(data.todayStatus || null);
+        setSessions(data.sessions || []);
+        setStudents(data.students || []);
+        onReminderStateChange?.(data.todayStatus || null);
+
+        if (data.config) {
+          setIsEnabled(Boolean(data.config.is_enabled));
+          setActiveDays(data.config.active_days || [1, 2, 3, 4, 5]);
+        } else {
+          setConfigOpen(true);
+        }
+        setSelectedDate((prev) => prev || data.todayStatus?.dateStr || "");
+        setLoading(false);
+      })
+      .catch(() => {
+        if (active) {
+          setErrorMsg("Gagal terhubung ke server.");
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [tingkatan, rombelNama, onReminderStateChange]);
+
+  const activeSession = useMemo(() => {
+    return sessions.find((s) => String(s.tanggal) === String(selectedDate)) || null;
+  }, [sessions, selectedDate]);
+
+  const semesterRekap = useMemo(() => {
+    const map = new Map();
+    students.forEach((s) => {
+      map.set(String(s.nisn), { nisn: s.nisn, nama: s.nama, S: 0, I: 0, A: 0 });
+    });
+
+    sessions.forEach((sess) => {
+      if (!sess?.is_submitted || !sess?.entries) return;
+      Object.entries(sess.entries).forEach(([nisn, info]) => {
+        const rec = map.get(String(nisn));
+        if (!rec) return;
+        const st = String(info?.status || "").toUpperCase();
+        if (st === "S" || st === "I" || st === "A") {
+          rec[st] += 1;
+        }
+      });
+    });
+
+    return Array.from(map.values()).sort((a, b) =>
+      String(a.nama || "").localeCompare(String(b.nama || ""), "id")
+    );
+  }, [students, sessions]);
+
+  const handleToggleDay = (dayId) => {
+    setActiveDays((prev) => {
+      if (prev.includes(dayId)) {
+        if (prev.length === 1) return prev;
+        return prev.filter((d) => d !== dayId);
+      }
+      return [...prev, dayId].sort((a, b) => a - b);
+    });
+  };
+
+  const handleSaveConfig = async (regenerateCode = false) => {
+    if (!config && !/^\d{4,6}$/.test(pinDraft.trim())) {
+      await alertAsync("Masukkan PIN 4–6 digit angka terlebih dahulu untuk mengaktifkan akses perwakilan kelas.", "PIN Diperlukan");
+      return;
+    }
+    if (pinDraft.trim() && !/^\d{4,6}$/.test(pinDraft.trim())) {
+      await alertAsync("PIN harus terdiri dari 4 hingga 6 digit angka.", "Format PIN Salah");
+      return;
+    }
+
+    setSavingConfig(true);
+    try {
+      const res = await fetch("/api/walikelas/presensi-harian", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tingkatan,
+          rombel_nama: rombelNama,
+          is_enabled: isEnabled,
+          active_days: activeDays,
+          pin: pinDraft.trim() || undefined,
+          regenerate_code: regenerateCode,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        await alertAsync(data.error || "Gagal menyimpan pengaturan.", "Gagal");
+        return;
+      }
+      setConfig(data.config);
+      setPinDraft("");
+      setCopyToast("✓ Pengaturan hari sekolah & akses perwakilan tersimpan.");
+      setTimeout(() => setCopyToast(""), 3500);
+      await fetchDailyData();
+    } catch {
+      await alertAsync("Terjadi kesalahan jaringan saat menyimpan pengaturan.", "Gagal");
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleSaveEntries = async (entries) => {
+    if (!selectedDate) return false;
+    setSavingSession(true);
+    try {
+      const res = await fetch("/api/walikelas/presensi-harian", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tingkatan,
+          rombel_nama: rombelNama,
+          tanggal: selectedDate,
+          tahun_ajaran: tahunAjaran,
+          semester,
+          entries,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        await alertAsync(data.error || "Gagal menyimpan presensi harian.", "Gagal");
+        return false;
+      }
+      await fetchDailyData();
+      return true;
+    } catch {
+      await alertAsync("Gagal terhubung ke server.", "Gagal");
+      return false;
+    } finally {
+      setSavingSession(false);
+    }
+  };
+
+  const shareUrl =
+    typeof window !== "undefined" && config?.access_code
+      ? `${window.location.origin}/absen-kelas/${config.access_code}`
+      : "";
+
+  const handleCopy = async (text, label) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyToast(`✓ ${label} berhasil disalin!`);
+      setTimeout(() => setCopyToast(""), 3000);
+    } catch {
+      await alertAsync("Gagal menyalin ke clipboard.", "Gagal");
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="glass-card" style={{ padding: "36px", textAlign: "center" }}>
+        <div className="spinner" style={{ width: "30px", height: "30px", margin: "0 auto 10px" }} />
+        <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--text-secondary)" }}>
+          Memuat Presensi Harian Kelas...
+        </p>
+      </div>
+    );
+  }
+
+  if (errorMsg) {
+    return (
+      <div className="glass-card" style={{ padding: "24px", border: "1px solid rgba(239, 68, 68, 0.35)" }}>
+        <strong style={{ color: "#dc2626" }}>⚠️ {errorMsg}</strong>
+      </div>
+    );
+  }
+
+  const todayStr = todayStatus?.dateStr || selectedDate;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+      {/* Reminder Banner if > 08:30 WITA and today's attendance isn't submitted */}
+      {todayStatus?.shouldRemindNow && (
+        <div
+          style={{
+            padding: "12px 16px",
+            borderRadius: "12px",
+            border: "1px solid rgba(245, 158, 11, 0.45)",
+            backgroundColor: "rgba(245, 158, 11, 0.1)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "12px",
+            flexWrap: "wrap",
+          }}
+        >
+          <div style={{ flex: "1 1 260px", fontSize: "0.82rem", color: "#92400e", lineHeight: 1.45 }}>
+            <strong>⏰ Pengingat Pukul 08.30 WITA:</strong> Kolom presensi hari ini ({todayStr}) sudah terbentuk otomatis sejak pukul 06.00, namun belum diisi oleh perwakilan kelas.
+          </div>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={() => {
+                setSubView("harian");
+                setSelectedDate(todayStr);
+              }}
+              className="btn btn-primary"
+              style={{ padding: "6px 12px", fontSize: "0.78rem", fontWeight: "700", minHeight: "36px" }}
+            >
+              Isi Sekarang
+            </button>
+            {shareUrl && (
+              <button
+                type="button"
+                onClick={() => handleCopy(shareUrl, "Link absen perwakilan")}
+                className="btn btn-secondary"
+                style={{ padding: "6px 12px", fontSize: "0.78rem", fontWeight: "700", minHeight: "36px" }}
+              >
+                📋 Salin Link
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Quick Bar: Config Accordion + SubView Toggle */}
+      <div className="glass-card" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: "12px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={() => setSubView("harian")}
+              style={{
+                minHeight: "38px",
+                padding: "6px 14px",
+                borderRadius: "9px",
+                border: subView === "harian" ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                backgroundColor: subView === "harian" ? "rgba(59, 130, 246, 0.12)" : "var(--bg-secondary)",
+                color: subView === "harian" ? "var(--primary)" : "var(--text-secondary)",
+                fontSize: "0.8rem",
+                fontWeight: "700",
+                cursor: "pointer",
+              }}
+            >
+              📅 Input &amp; Cek Harian
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubView("rekap")}
+              style={{
+                minHeight: "38px",
+                padding: "6px 14px",
+                borderRadius: "9px",
+                border: subView === "rekap" ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                backgroundColor: subView === "rekap" ? "rgba(59, 130, 246, 0.12)" : "var(--bg-secondary)",
+                color: subView === "rekap" ? "var(--primary)" : "var(--text-secondary)",
+                fontSize: "0.8rem",
+                fontWeight: "700",
+                cursor: "pointer",
+              }}
+            >
+              📊 Rekap Semester ({sessions.filter((s) => s.is_submitted).length} hari)
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setConfigOpen((v) => !v)}
+            className="btn btn-secondary"
+            style={{ minHeight: "38px", padding: "6px 14px", fontSize: "0.78rem", fontWeight: "700" }}
+          >
+            ⚙️ Hari Sekolah &amp; Link Perwakilan {configOpen ? "▴" : "▾"}
+          </button>
+        </div>
+
+        {copyToast && (
+          <div style={{ padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(16, 185, 129, 0.12)", color: "#059669", fontSize: "0.8rem", fontWeight: "700" }}>
+            {copyToast}
+          </div>
+        )}
+
+        {/* Expandable Settings & Representative Link */}
+        {configOpen && (
+          <div
+            style={{
+              padding: "14px",
+              borderRadius: "12px",
+              backgroundColor: "var(--bg-secondary)",
+              border: "1px solid var(--border-color)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "14px",
+            }}
+          >
+            {/* Enable Toggle */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+              <div>
+                <div style={{ fontSize: "0.86rem", fontWeight: "700", color: "var(--text-primary)" }}>
+                  🔑 Delegasi Presensi Harian ke Perwakilan Kelas
+                </div>
+                <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", marginTop: "2px" }}>
+                  Otomatis membentuk kolom absen hari ini setiap pukul 06.00 WITA pada hari sekolah aktif.
+                </div>
+              </div>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "0.8rem", fontWeight: "700", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={isEnabled}
+                  onChange={(e) => setIsEnabled(e.target.checked)}
+                  style={{ accentColor: "var(--primary)", width: "18px", height: "18px" }}
+                />
+                <span>{isEnabled ? "Aktif" : "Nonaktif"}</span>
+              </label>
+            </div>
+
+            {/* Active School Days */}
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-primary)" }}>
+                  📅 Hari Sekolah Aktif (Otomatis Buat Kolom 06.00 WITA):
+                </span>
+                <div style={{ display: "flex", gap: "6px" }}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveDays([1, 2, 3, 4, 5])}
+                    style={{ padding: "3px 8px", borderRadius: "6px", border: "1px solid var(--border-color)", background: "var(--bg-primary)", fontSize: "0.72rem", fontWeight: "700", cursor: "pointer" }}
+                  >
+                    5 Hari (Sen–Jum)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveDays([1, 2, 3, 4, 5, 6])}
+                    style={{ padding: "3px 8px", borderRadius: "6px", border: "1px solid var(--border-color)", background: "var(--bg-primary)", fontSize: "0.72rem", fontWeight: "700", cursor: "pointer" }}
+                  >
+                    6 Hari (Sen–Sab)
+                  </button>
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                {WEEKDAY_OPTIONS.map((d) => {
+                  const active = activeDays.includes(d.id);
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => handleToggleDay(d.id)}
+                      style={{
+                        minHeight: "38px",
+                        minWidth: "56px",
+                        padding: "6px 12px",
+                        borderRadius: "9px",
+                        border: active ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                        backgroundColor: active ? "var(--primary)" : "var(--bg-primary)",
+                        color: active ? "#ffffff" : "var(--text-secondary)",
+                        fontSize: "0.78rem",
+                        fontWeight: "700",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {d.short}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* PIN & Save Config */}
+            <div style={{ display: "flex", alignItems: "flex-end", gap: "10px", flexWrap: "wrap" }}>
+              <div style={{ flex: "1 1 200px" }}>
+                <label style={{ display: "block", fontSize: "0.78rem", fontWeight: "700", color: "var(--text-primary)", marginBottom: "4px" }}>
+                  {config?.has_pin ? "Ganti PIN Kelas (Opsional, 4–6 angka)" : "Buat PIN Kelas (Wajib 4–6 angka)"}
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={pinDraft}
+                  onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, ""))}
+                  placeholder={config?.has_pin ? "Kosongkan jika tidak diubah" : "Contoh: 123456"}
+                  className="form-input"
+                  style={{ width: "100%", padding: "8px 12px", fontSize: "16px", minHeight: "40px" }}
+                />
+              </div>
+              <button
+                type="button"
+                disabled={savingConfig}
+                onClick={() => handleSaveConfig(false)}
+                className="btn btn-primary"
+                style={{ minHeight: "40px", padding: "8px 16px", fontSize: "0.82rem", fontWeight: "700" }}
+              >
+                {savingConfig ? "Menyimpan..." : "💾 Simpan Pengaturan"}
+              </button>
+              {config?.access_code && (
+                <button
+                  type="button"
+                  disabled={savingConfig}
+                  onClick={() => handleSaveConfig(true)}
+                  className="btn btn-secondary"
+                  style={{ minHeight: "40px", padding: "8px 12px", fontSize: "0.78rem", fontWeight: "700" }}
+                  title="Buat link baru dan putus akses perangkat lama"
+                >
+                  🔄 Reset Link
+                </button>
+              )}
+            </div>
+
+            {/* Share Box */}
+            {config?.access_code && (
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  border: "1px dashed rgba(59, 130, 246, 0.45)",
+                  backgroundColor: "var(--bg-primary)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "10px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ minWidth: 0, flex: "1 1 240px" }}>
+                  <div style={{ fontSize: "0.74rem", fontWeight: "700", color: "var(--text-secondary)" }}>
+                    Tautan Khusus Perwakilan Kelas {tingkatan} {rombelNama}:
+                  </div>
+                  <div style={{ fontSize: "0.8rem", fontFamily: "monospace", color: "var(--primary)", wordBreak: "break-all", marginTop: "2px" }}>
+                    {shareUrl}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(shareUrl, "Link absen kelas")}
+                    className="btn btn-secondary"
+                    style={{ minHeight: "36px", padding: "6px 12px", fontSize: "0.76rem", fontWeight: "700" }}
+                  >
+                    📋 Salin Link
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopy(
+                        `Halo perwakilan Kelas ${tingkatan} ${rombelNama},\nSilakan isi presensi harian kelas setiap pagi melalui tautan ini:\n${shareUrl}\n\nCukup masukkan PIN dari Wali Kelas sekali, lalu simpan ke Bookmark/Home Screen HP agar tidak perlu login ulang.`,
+                        "Pesan undangan WA"
+                      )
+                    }
+                    className="btn btn-secondary"
+                    style={{ minHeight: "36px", padding: "6px 12px", fontSize: "0.76rem", fontWeight: "700" }}
+                  >
+                    💬 Salin Teks WA
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* SubView Content */}
+      {subView === "harian" ? (
+        <div className="glass-card" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+              className="form-input"
+              style={{ padding: "6px 10px", fontSize: "16px", minHeight: "38px", width: "auto" }}
+            />
+            <div style={{ display: "flex", gap: "6px", overflowX: "auto", flex: 1, paddingBottom: "2px" }}>
+              <button
+                type="button"
+                onClick={() => setSelectedDate(todayStr)}
+                style={{
+                  padding: "6px 10px",
+                  minHeight: "36px",
+                  borderRadius: "8px",
+                  border: selectedDate === todayStr ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                  backgroundColor: selectedDate === todayStr ? "rgba(59, 130, 246, 0.12)" : "var(--bg-secondary)",
+                  color: selectedDate === todayStr ? "var(--primary)" : "var(--text-secondary)",
+                  fontSize: "0.75rem",
+                  fontWeight: "700",
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Hari Ini ({todayStr.slice(5)})
+              </button>
+              {sessions
+                .filter((s) => s.tanggal !== todayStr)
+                .slice(0, 7)
+                .map((s) => (
+                  <button
+                    key={s.tanggal}
+                    type="button"
+                    onClick={() => setSelectedDate(s.tanggal)}
+                    style={{
+                      padding: "6px 10px",
+                      minHeight: "36px",
+                      borderRadius: "8px",
+                      border: selectedDate === s.tanggal ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                      backgroundColor: selectedDate === s.tanggal ? "rgba(59, 130, 246, 0.12)" : "var(--bg-secondary)",
+                      color: selectedDate === s.tanggal ? "var(--primary)" : "var(--text-secondary)",
+                      fontSize: "0.74rem",
+                      fontWeight: "700",
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {s.is_submitted ? "✓" : "•"} {s.tanggal.slice(5)}
+                  </button>
+                ))}
+            </div>
+          </div>
+
+          <DailyPresensiEditor
+            key={`${selectedDate}-${activeSession?.updated_at || "new"}`}
+            students={students}
+            initialEntries={activeSession?.entries || {}}
+            isSubmitted={Boolean(activeSession?.is_submitted)}
+            submittedBy={activeSession?.submitted_by}
+            submittedAt={activeSession?.submitted_at}
+            saving={savingSession}
+            onSave={handleSaveEntries}
+          />
+        </div>
+      ) : (
+        <div className="glass-card" style={{ padding: "0", overflow: "hidden" }}>
+          <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)", fontSize: "0.82rem", fontWeight: "700" }}>
+            Rekap Ketidakhadiran Harian Kelas ({sessions.filter((s) => s.is_submitted).length} hari tercatat)
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="premium-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: "left", padding: "10px 14px" }}>No</th>
+                  <th style={{ textAlign: "left", padding: "10px 14px" }}>Nama Siswa</th>
+                  <th style={{ textAlign: "center", padding: "10px 10px", color: "#b45309" }}>Sakit (S)</th>
+                  <th style={{ textAlign: "center", padding: "10px 10px", color: "#1d4ed8" }}>Izin (I)</th>
+                  <th style={{ textAlign: "center", padding: "10px 10px", color: "#b91c1c" }}>Alpha (A)</th>
+                  <th style={{ textAlign: "center", padding: "10px 10px" }}>Total S/I/A</th>
+                </tr>
+              </thead>
+              <tbody>
+                {semesterRekap.map((row, idx) => {
+                  const total = row.S + row.I + row.A;
+                  return (
+                    <tr key={row.nisn}>
+                      <td style={{ padding: "9px 14px", color: "var(--text-muted)", fontSize: "0.8rem" }}>{idx + 1}</td>
+                      <td style={{ padding: "9px 14px", fontWeight: "600", fontSize: "0.86rem" }}>{maskName(row.nama)}</td>
+                      <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.S > 0 ? "800" : "500", color: row.S > 0 ? "#b45309" : "var(--text-muted)" }}>{row.S}</td>
+                      <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.I > 0 ? "800" : "500", color: row.I > 0 ? "#1d4ed8" : "var(--text-muted)" }}>{row.I}</td>
+                      <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.A > 0 ? "800" : "500", color: row.A > 0 ? "#b91c1c" : "var(--text-muted)" }}>{row.A}</td>
+                      <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: "800" }}>{total}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
