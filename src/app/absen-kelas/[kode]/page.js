@@ -65,6 +65,8 @@ export default function AbsenKelasRepresentativePage() {
   const [students, setStudents] = useState([]);
   const [saving, setSaving] = useState(false);
   const [saveToast, setSaveToast] = useState("");
+  const [conflictInfo, setConflictInfo] = useState(null);
+  const [remoteUpdateNotice, setRemoteUpdateNotice] = useState(null);
 
   const tokenStorageKey = `ceknilai_rep_token_${kode}`;
   const nameStorageKey = `ceknilai_rep_name_${kode}`;
@@ -107,6 +109,8 @@ export default function AbsenKelasRepresentativePage() {
         if (data.repName && !storedName) setRepName(data.repName);
         setSelectedDate(data.tanggal || data.rombelInfo?.todayWita || "");
         setSession(data.session || null);
+        setConflictInfo(null);
+        setRemoteUpdateNotice(null);
         setRecentSessions(data.recentSessions || []);
         setStudents(data.students || []);
       } catch {
@@ -151,6 +155,8 @@ export default function AbsenKelasRepresentativePage() {
         if (data.repName && !storedName) setRepName(data.repName);
         setSelectedDate(data.tanggal || data.rombelInfo?.todayWita || "");
         setSession(data.session || null);
+        setConflictInfo(null);
+        setRemoteUpdateNotice(null);
         setRecentSessions(data.recentSessions || []);
         setStudents(data.students || []);
         setLoading(false);
@@ -200,7 +206,7 @@ export default function AbsenKelasRepresentativePage() {
     }
   };
 
-  const handleSaveEntries = async (entries) => {
+  const handleSaveEntries = async (entries, meta = {}) => {
     const storedToken =
       typeof window !== "undefined" ? localStorage.getItem(tokenStorageKey) : null;
     if (!storedToken) {
@@ -210,6 +216,7 @@ export default function AbsenKelasRepresentativePage() {
 
     setSaving(true);
     setSaveToast("");
+    setConflictInfo(null);
     try {
       const res = await fetch(`/api/absen-kelas/${encodeURIComponent(kode)}`, {
         method: "PUT",
@@ -220,6 +227,9 @@ export default function AbsenKelasRepresentativePage() {
         body: JSON.stringify({
           tanggal: selectedDate,
           entries,
+          changedNisns: meta.changedNisns,
+          expectedUpdatedAt: session?.updated_at || null,
+          forceOverwrite: Boolean(meta.forceOverwrite),
           repName: repName.trim() || "Perwakilan Kelas",
         }),
       });
@@ -230,11 +240,17 @@ export default function AbsenKelasRepresentativePage() {
         setAuthError("PIN kelas telah diperbarui oleh Wali Kelas. Masukkan PIN terbaru.");
         return false;
       }
+      if (res.status === 409 && data.conflict) {
+        setConflictInfo(data);
+        return false;
+      }
       if (!res.ok) {
         setSaveToast(data.error || "Gagal menyimpan presensi.");
         return false;
       }
       setSession(data.session);
+      setConflictInfo(null);
+      setRemoteUpdateNotice(null);
       setSaveToast("✓ Absen kelas berhasil disimpan!");
       await loadData(selectedDate);
       return true;
@@ -245,6 +261,43 @@ export default function AbsenKelasRepresentativePage() {
       setSaving(false);
     }
   };
+
+  useEffect(() => {
+    if (!authenticated || !kode || !selectedDate) return;
+    const checkRemoteUpdates = async () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      const storedToken =
+        typeof window !== "undefined" ? localStorage.getItem(tokenStorageKey) : null;
+      if (!storedToken) return;
+      try {
+        const res = await fetch(
+          `/api/absen-kelas/${encodeURIComponent(kode)}?tanggal=${encodeURIComponent(selectedDate)}`,
+          { headers: { "x-rep-token": storedToken } }
+        );
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        const remoteUpdatedAt = data?.session?.updated_at;
+        if (remoteUpdatedAt && remoteUpdatedAt !== session?.updated_at) {
+          setRemoteUpdateNotice({
+            submittedBy: data.session.submitted_by,
+            submittedAt: data.session.submitted_at,
+          });
+        }
+      } catch {
+        // Ignore transient background check failures
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") checkRemoteUpdates();
+    };
+    window.addEventListener("focus", checkRemoteUpdates);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", checkRemoteUpdates);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [authenticated, kode, selectedDate, session?.updated_at, tokenStorageKey]);
 
   const handleResetDevice = () => {
     if (typeof window !== "undefined") {
@@ -374,7 +427,7 @@ export default function AbsenKelasRepresentativePage() {
                 📋 Kelas {rombelInfo?.tingkatan} {rombelInfo?.rombelNama}
               </h1>
               <div className="rep-subtitle">
-                Pengisi: <strong>{repName}</strong> • {formatReadableDate(selectedDate)}
+                Anda: <strong>{repName}</strong> • {formatReadableDate(selectedDate)}
               </div>
             </div>
             <button
@@ -496,6 +549,10 @@ export default function AbsenKelasRepresentativePage() {
             submittedBy={session?.submitted_by}
             submittedAt={session?.submitted_at}
             saving={saving}
+            remoteUpdateNotice={remoteUpdateNotice}
+            conflictInfo={conflictInfo}
+            onReloadLatest={() => loadData(selectedDate)}
+            onDismissConflict={() => setConflictInfo(null)}
             onSave={handleSaveEntries}
           />
         </div>

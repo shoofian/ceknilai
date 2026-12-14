@@ -62,12 +62,12 @@ export async function GET(request, { params }) {
 
     const entries = session.entries || {};
     const nameByNisn = new Map((kelas.siswa || []).map((s) => [String(s.nisn), s.nama]));
-    const counts = { S: 0, I: 0, A: 0 };
+    const counts = { S: 0, I: 0, D: 0, A: 0 };
     const details = [];
 
     Object.entries(entries).forEach(([nisn, info]) => {
       const st = String(info?.status || 'H').toUpperCase();
-      if (st === 'S' || st === 'I' || st === 'A') {
+      if (st === 'S' || st === 'I' || st === 'D' || st === 'A') {
         counts[st] += 1;
         details.push({
           nisn,

@@ -6,8 +6,17 @@ const STATUS_META = [
   { id: "H", label: "H", full: "Hadir", bg: "rgba(16, 185, 129, 0.14)", activeBg: "#10b981", color: "#059669", border: "rgba(16, 185, 129, 0.4)" },
   { id: "S", label: "S", full: "Sakit", bg: "rgba(245, 158, 11, 0.14)", activeBg: "#f59e0b", color: "#b45309", border: "rgba(245, 158, 11, 0.4)" },
   { id: "I", label: "I", full: "Izin", bg: "rgba(59, 130, 246, 0.14)", activeBg: "#3b82f6", color: "#1d4ed8", border: "rgba(59, 130, 246, 0.4)" },
+  { id: "D", label: "D", full: "Dispen", bg: "rgba(139, 92, 246, 0.14)", activeBg: "#8b5cf6", color: "#6d28d9", border: "rgba(139, 92, 246, 0.4)" },
   { id: "A", label: "A", full: "Alpha", bg: "rgba(239, 68, 68, 0.14)", activeBg: "#ef4444", color: "#b91c1c", border: "rgba(239, 68, 68, 0.4)" },
 ];
+
+const NOTE_PLACEHOLDERS = {
+  H: "Tambah catatan (opsional)...",
+  S: "Catatan sakit (mis. demam)...",
+  I: "Catatan izin (mis. acara keluarga)...",
+  D: "Catatan dispen (mis. lomba OSN)...",
+  A: "Catatan alpha (opsional)...",
+};
 
 export default function DailyPresensiEditor({
   students = [],
@@ -17,16 +26,28 @@ export default function DailyPresensiEditor({
   submittedAt = null,
   saving = false,
   readOnly = false,
+  remoteUpdateNotice = null,
+  conflictInfo = null,
+  onReloadLatest = null,
+  onDismissConflict = null,
   onSave,
 }) {
   const [entries, setEntries] = useState(() => ({ ...(initialEntries || {}) }));
+  const [changedNisns, setChangedNisns] = useState(() => new Set());
   const [searchTerm, setSearchTerm] = useState("");
-  const [filterMode, setFilterMode] = useState("all"); // "all" | "absent"
+  const [filterMode, setFilterMode] = useState("all"); // "all" | "absent" | "dispen"
   const [openNoteNisn, setOpenNoteNisn] = useState(null);
-  const [dirty, setDirty] = useState(false);
+  const [lastUndo, setLastUndo] = useState(null);
+
+  const dirty = changedNisns.size > 0;
+
+  const studentNameByNisn = useMemo(
+    () => new Map(students.map((s) => [String(s.nisn), s.nama])),
+    [students]
+  );
 
   const summary = useMemo(() => {
-    const counts = { H: 0, S: 0, I: 0, A: 0 };
+    const counts = { H: 0, S: 0, I: 0, D: 0, A: 0 };
     students.forEach((s) => {
       const st = String(entries[s.nisn]?.status || "H").toUpperCase();
       if (counts[st] !== undefined) counts[st] += 1;
@@ -39,7 +60,8 @@ export default function DailyPresensiEditor({
     const q = searchTerm.trim().toLowerCase();
     return students.filter((s) => {
       const st = String(entries[s.nisn]?.status || "H").toUpperCase();
-      if (filterMode === "absent" && st === "H") return false;
+      if (filterMode === "absent" && (st === "H" || st === "D")) return false;
+      if (filterMode === "dispen" && st !== "D") return false;
       if (!q) return true;
       return (
         String(s.nama || "").toLowerCase().includes(q) ||
@@ -48,9 +70,30 @@ export default function DailyPresensiEditor({
     });
   }, [students, entries, searchTerm, filterMode]);
 
+  const markDirtyNisn = (nisn) => {
+    setChangedNisns((prev) => {
+      if (prev.has(nisn)) return prev;
+      const next = new Set(prev);
+      next.add(nisn);
+      return next;
+    });
+  };
+
   const handleSetStatus = (nisn, status) => {
     if (readOnly || saving) return;
-    setDirty(true);
+    const prevEntry = entries[nisn] ? { ...entries[nisn] } : null;
+    const prevStatus = String(prevEntry?.status || "H").toUpperCase();
+    if (prevStatus === status) return;
+
+    setLastUndo({
+      nisn,
+      nama: studentNameByNisn.get(String(nisn)) || "Siswa",
+      prevEntry,
+      nextStatus: status,
+      wasAlreadyDirty: changedNisns.has(nisn),
+    });
+
+    markDirtyNisn(nisn);
     setEntries((prev) => {
       const existing = prev[nisn] || {};
       const nextCatatan = status === "H" ? "" : (existing.catatan || "");
@@ -58,10 +101,11 @@ export default function DailyPresensiEditor({
       if (status === "H" && !nextCatatan) {
         delete next[nisn];
       } else {
-        next[nisn] = { status, catatan: nextCatatan };
+        next[nisn] = { ...existing, status, catatan: nextCatatan };
       }
       return next;
     });
+
     if (status !== "H") {
       setOpenNoteNisn(nisn);
     } else if (openNoteNisn === nisn) {
@@ -69,23 +113,47 @@ export default function DailyPresensiEditor({
     }
   };
 
+  const handleUndo = () => {
+    if (!lastUndo || readOnly || saving) return;
+    const { nisn, prevEntry, wasAlreadyDirty } = lastUndo;
+    setEntries((prev) => {
+      const next = { ...prev };
+      if (prevEntry) next[nisn] = prevEntry;
+      else delete next[nisn];
+      return next;
+    });
+    if (!wasAlreadyDirty) {
+      setChangedNisns((prev) => {
+        const next = new Set(prev);
+        next.delete(nisn);
+        return next;
+      });
+    }
+    setOpenNoteNisn(null);
+    setLastUndo(null);
+  };
+
   const handleNoteChange = (nisn, catatan) => {
     if (readOnly || saving) return;
-    setDirty(true);
+    markDirtyNisn(nisn);
     setEntries((prev) => {
       const existing = prev[nisn] || { status: "H" };
       return {
         ...prev,
-        [nisn]: { status: existing.status || "H", catatan },
+        [nisn]: { ...existing, status: existing.status || "H", catatan },
       };
     });
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (forceOverwrite = false) => {
     if (readOnly || saving) return;
-    const ok = await onSave?.(entries);
+    const ok = await onSave?.(entries, {
+      changedNisns: Array.from(changedNisns),
+      forceOverwrite,
+    });
     if (ok !== false) {
-      setDirty(false);
+      setChangedNisns(new Set());
+      setLastUndo(null);
     }
   };
 
@@ -93,19 +161,43 @@ export default function DailyPresensiEditor({
 
   return (
     <div className="dpe-root">
+      {/* Awareness Banner when another role updates concurrently */}
+      {remoteUpdateNotice && (
+        <div className="dpe-awareness-banner" role="status">
+          <span>
+            🔔 Data baru diperbarui oleh <strong>{remoteUpdateNotice.submittedBy || "pengisi lain"}</strong>
+            {remoteUpdateNotice.submittedAt
+              ? ` (${new Date(remoteUpdateNotice.submittedAt).toLocaleTimeString("id-ID", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })})`
+              : ""}
+            .
+          </span>
+          {onReloadLatest && (
+            <button type="button" onClick={onReloadLatest} className="dpe-inline-action">
+              Muat Terbaru
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Status & Summary Strip */}
       <div className="dpe-summary-bar">
         <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-          <span className="dpe-stat-pill" style={{ backgroundColor: "rgba(16, 185, 129, 0.12)", color: "#059669" }}>
+          <span className="dpe-stat-pill" title="Hadir" style={{ backgroundColor: "rgba(16, 185, 129, 0.12)", color: "#059669" }}>
             ✓ Hadir: {summary.H}
           </span>
-          <span className="dpe-stat-pill" style={{ backgroundColor: "rgba(245, 158, 11, 0.14)", color: "#b45309" }}>
+          <span className="dpe-stat-pill" title="Sakit" style={{ backgroundColor: "rgba(245, 158, 11, 0.14)", color: "#b45309" }}>
             S: {summary.S}
           </span>
-          <span className="dpe-stat-pill" style={{ backgroundColor: "rgba(59, 130, 246, 0.14)", color: "#1d4ed8" }}>
+          <span className="dpe-stat-pill" title="Izin" style={{ backgroundColor: "rgba(59, 130, 246, 0.14)", color: "#1d4ed8" }}>
             I: {summary.I}
           </span>
-          <span className="dpe-stat-pill" style={{ backgroundColor: "rgba(239, 68, 68, 0.14)", color: "#b91c1c" }}>
+          <span className="dpe-stat-pill" title="Dispen" style={{ backgroundColor: "rgba(139, 92, 246, 0.14)", color: "#6d28d9" }}>
+            D: {summary.D}
+          </span>
+          <span className="dpe-stat-pill" title="Alpha" style={{ backgroundColor: "rgba(239, 68, 68, 0.14)", color: "#b91c1c" }}>
             A: {summary.A}
           </span>
         </div>
@@ -113,18 +205,17 @@ export default function DailyPresensiEditor({
         <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
           {isSubmitted ? (
             <span style={{ color: "#059669", fontWeight: "700" }}>
-              ✓ Tersimpan ({submittedBy || "Perwakilan"}
+              ✓ Terakhir disimpan: {submittedBy || "Perwakilan"}
               {submittedAt
                 ? ` • ${new Date(submittedAt).toLocaleTimeString("id-ID", {
                     hour: "2-digit",
                     minute: "2-digit",
                   })}`
                 : ""}
-              )
             </span>
           ) : (
             <span style={{ color: "#d97706", fontWeight: "700" }}>
-              ⏳ Belum disimpan — default semua Hadir, tandai yang S/I/A lalu simpan
+              ⏳ Belum disimpan — default Hadir, tandai S/I/D/A lalu simpan
             </span>
           )}
         </div>
@@ -139,7 +230,7 @@ export default function DailyPresensiEditor({
           placeholder="🔍 Cari nama siswa..."
           className="form-input dpe-search-input"
         />
-        <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+        <div className="dpe-filter-pills">
           <button
             type="button"
             onClick={() => setFilterMode("all")}
@@ -154,6 +245,13 @@ export default function DailyPresensiEditor({
           >
             Tidak Hadir ({absentCount})
           </button>
+          <button
+            type="button"
+            onClick={() => setFilterMode("dispen")}
+            className={`dpe-filter-btn ${filterMode === "dispen" ? "is-active is-dispen" : ""}`}
+          >
+            Dispen ({summary.D})
+          </button>
         </div>
       </div>
 
@@ -166,15 +264,18 @@ export default function DailyPresensiEditor({
         ) : filteredStudents.length === 0 ? (
           <div style={{ padding: "28px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.85rem" }}>
             {filterMode === "absent"
-              ? "Semua siswa hadir (0 yang S/I/A)."
-              : "Tidak ada siswa yang cocok dengan pencarian."}
+              ? "Tidak ada siswa yang Sakit / Izin / Alpha."
+              : filterMode === "dispen"
+                ? "Tidak ada siswa yang berstatus Dispen."
+                : "Tidak ada siswa yang cocok dengan pencarian."}
           </div>
         ) : (
           filteredStudents.map((s, idx) => {
             const entry = entries[s.nisn] || {};
             const activeStatus = String(entry.status || "H").toUpperCase();
             const hasNote = Boolean(entry.catatan && entry.catatan.trim());
-            const showNoteBox = openNoteNisn === s.nisn || (activeStatus !== "H" && hasNote);
+            const showNoteBox = openNoteNisn === s.nisn;
+            const activeMeta = STATUS_META.find((m) => m.id === activeStatus);
 
             return (
               <div
@@ -183,11 +284,11 @@ export default function DailyPresensiEditor({
                 style={{
                   borderColor:
                     activeStatus !== "H"
-                      ? STATUS_META.find((m) => m.id === activeStatus)?.border || "var(--border-color)"
+                      ? activeMeta?.border || "var(--border-color)"
                       : "var(--border-color)",
                   backgroundColor:
                     activeStatus !== "H"
-                      ? STATUS_META.find((m) => m.id === activeStatus)?.bg || "var(--bg-secondary)"
+                      ? activeMeta?.bg || "var(--bg-secondary)"
                       : "var(--bg-secondary)",
                 }}
               >
@@ -199,11 +300,14 @@ export default function DailyPresensiEditor({
                       </span>
                       {s.nama}
                     </div>
-                    {hasNote && !showNoteBox && (
-                      <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginTop: "3px" }}>
-                        💬 {entry.catatan}
+                    {(hasNote && !showNoteBox) || (activeStatus !== "H" && entry.updatedBy) ? (
+                      <div className="dpe-row-meta">
+                        {hasNote && !showNoteBox && <span>💬 {entry.catatan}</span>}
+                        {activeStatus !== "H" && entry.updatedBy && (
+                          <span className="dpe-row-actor">• oleh {entry.updatedBy}</span>
+                        )}
                       </div>
-                    )}
+                    ) : null}
                   </div>
 
                   <div className="dpe-status-group" role="group" aria-label={`Status kehadiran ${s.nama}`}>
@@ -233,11 +337,12 @@ export default function DailyPresensiEditor({
                       onClick={() => setOpenNoteNisn(openNoteNisn === s.nisn ? null : s.nisn)}
                       title="Tambah / ubah catatan singkat"
                       aria-label={`Catatan untuk ${s.nama}`}
+                      aria-expanded={showNoteBox}
                       className="dpe-note-toggle"
                       style={{
-                        borderColor: hasNote ? "var(--primary)" : "var(--border-color)",
-                        color: hasNote ? "var(--primary)" : "var(--text-muted)",
-                        backgroundColor: hasNote ? "rgba(59, 130, 246, 0.1)" : "var(--bg-primary)",
+                        borderColor: hasNote || showNoteBox ? "var(--primary)" : "var(--border-color)",
+                        color: hasNote || showNoteBox ? "var(--primary)" : "var(--text-muted)",
+                        backgroundColor: hasNote || showNoteBox ? "rgba(59, 130, 246, 0.1)" : "var(--bg-primary)",
                       }}
                     >
                       💬
@@ -253,7 +358,7 @@ export default function DailyPresensiEditor({
                       disabled={readOnly || saving}
                       value={entry.catatan || ""}
                       onChange={(e) => handleNoteChange(s.nisn, e.target.value)}
-                      placeholder="Keterangan singkat (opsional), mis. Sakit demam, izin lomba..."
+                      placeholder={NOTE_PLACEHOLDERS[activeStatus] || NOTE_PLACEHOLDERS.H}
                       className="form-input dpe-note-input"
                     />
                   </div>
@@ -264,12 +369,63 @@ export default function DailyPresensiEditor({
         )}
       </div>
 
+      {/* Conflict Resolution Banner when two roles edited the same student */}
+      {conflictInfo?.conflicts?.length > 0 && (
+        <div className="dpe-conflict-box" role="alert">
+          <div style={{ fontWeight: "800", fontSize: "0.82rem", color: "#b91c1c" }}>
+            ⚠️ Perubahan Bersamaan Terdeteksi
+          </div>
+          <div style={{ fontSize: "0.76rem", color: "var(--text-primary)", lineHeight: 1.45 }}>
+            {conflictInfo.conflicts.map((c) => (
+              <div key={c.nisn}>
+                • <strong>{studentNameByNisn.get(String(c.nisn)) || c.nisn}</strong> baru saja diubah menjadi{" "}
+                <strong>{c.existingStatus}</strong> oleh {c.existingBy || "pengisi lain"} (pilihan Anda:{" "}
+                <strong>{c.incomingStatus}</strong>).
+              </div>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "4px" }}>
+            {onReloadLatest && (
+              <button type="button" onClick={onReloadLatest} className="btn btn-secondary" style={{ fontSize: "0.76rem", padding: "6px 12px" }}>
+                Muat Data Terbaru
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleSubmit(true)}
+              className="btn btn-primary"
+              style={{ fontSize: "0.76rem", padding: "6px 12px", backgroundColor: "#dc2626", borderColor: "#dc2626" }}
+            >
+              Tetap Simpan Pilihan Saya
+            </button>
+            {onDismissConflict && (
+              <button type="button" onClick={onDismissConflict} className="btn btn-secondary" style={{ fontSize: "0.76rem", padding: "6px 10px" }}>
+                Tutup
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Quick Undo Bar to prevent accidental tap-while-scrolling errors */}
+      {lastUndo && !readOnly && (
+        <div className="dpe-undo-bar" role="status">
+          <span style={{ fontSize: "0.76rem", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <strong>{lastUndo.nama}</strong> → <strong>{lastUndo.nextStatus}</strong>
+          </span>
+          <button type="button" onClick={handleUndo} className="dpe-undo-btn">
+            Urungkan
+          </button>
+        </div>
+      )}
+
       {/* Sticky Bottom Save Bar */}
       {!readOnly && students.length > 0 && (
         <div className="dpe-save-bar">
           <div style={{ fontSize: "0.78rem", color: dirty ? "var(--primary)" : "var(--text-secondary)", fontWeight: dirty ? "700" : "500" }}>
             {dirty
-              ? "● Perubahan belum disimpan"
+              ? `● ${changedNisns.size} siswa diubah (belum disimpan)`
               : isSubmitted
                 ? "✓ Data absen sudah sah & tersimpan"
                 : "Ketuk Simpan untuk mengesahkan absen"}
@@ -277,7 +433,7 @@ export default function DailyPresensiEditor({
           <button
             type="button"
             disabled={saving}
-            onClick={handleSubmit}
+            onClick={() => handleSubmit(false)}
             className="btn btn-primary dpe-save-btn"
           >
             {saving ? "⏳ Menyimpan..." : isSubmitted && !dirty ? "✓ Simpan Ulang Absen" : "💾 Simpan Absen"}

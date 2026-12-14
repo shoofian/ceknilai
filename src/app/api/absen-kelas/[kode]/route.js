@@ -5,8 +5,8 @@ import {
   ensureTodayDailySessionIfDue,
   getRombelStudentsForDaily,
   getWitaDateParts,
+  mergeDailySessionEntries,
   normalizeActiveDays,
-  sanitizeDailyEntries,
   signRepresentativeToken,
   verifyDailyPin,
   verifyRepresentativeToken,
@@ -174,7 +174,40 @@ export async function PUT(request, { params }) {
     const repName =
       String(body.repName || repPayload.repName || 'Perwakilan Kelas').trim().slice(0, 60) ||
       'Perwakilan Kelas';
-    const sanitizedEntries = sanitizeDailyEntries(body.entries);
+
+    const { data: existingSession } = await supabase
+      .from('presensi_harian_kelas')
+      .select('*')
+      .eq('sekolah_id', config.sekolah_id)
+      .eq('tingkatan', Number(config.tingkatan))
+      .ilike('rombel_nama', config.rombel_nama.trim())
+      .eq('tanggal', tanggal)
+      .maybeSingle();
+
+    const nowIso = new Date().toISOString();
+    const { entries: mergedEntries, conflicts } = mergeDailySessionEntries({
+      existingEntries: existingSession?.entries || {},
+      incomingEntries: body.entries,
+      changedNisns: body.changedNisns,
+      actorName: repName,
+      expectedUpdatedAt: body.expectedUpdatedAt || null,
+      existingUpdatedAt: existingSession?.updated_at || null,
+      forceOverwrite: Boolean(body.forceOverwrite),
+      nowIso,
+    });
+
+    if (conflicts.length > 0) {
+      return NextResponse.json(
+        {
+          error: 'Terjadi perubahan bersamaan oleh pengisi lain pada siswa yang sama.',
+          conflict: true,
+          conflicts,
+          latestSession: existingSession,
+        },
+        { status: 409 }
+      );
+    }
+
     const term = getExpectedAcademicTerm(new Date(`${tanggal}T08:00:00+08:00`));
 
     const { data: saved, error } = await supabase
@@ -187,11 +220,11 @@ export async function PUT(request, { params }) {
           tanggal,
           tahun_ajaran: term.tahunAjaran,
           semester: term.semester,
-          entries: sanitizedEntries,
+          entries: mergedEntries,
           is_submitted: true,
           submitted_by: repName,
-          submitted_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
+          submitted_at: nowIso,
+          updated_at: nowIso,
         },
         { onConflict: 'sekolah_id,tingkatan,rombel_nama,tanggal' }
       )

@@ -189,7 +189,7 @@ export default function WalikelasDailyPresensiPanel({
     }
   };
 
-  const handleSaveEntries = async (entries) => {
+  const handleSaveEntries = async (entries, meta = {}) => {
     if (!selectedDate) return false;
     setSavingSession(true);
     try {
@@ -203,9 +203,20 @@ export default function WalikelasDailyPresensiPanel({
           tahun_ajaran: tahunAjaran,
           semester,
           entries,
+          changedNisns: meta.changedNisns,
+          expectedUpdatedAt: activeSession?.updated_at || null,
+          forceOverwrite: Boolean(meta.forceOverwrite),
         }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.conflict) {
+        await alertAsync(
+          "Perwakilan kelas baru saja mengubah siswa yang sama. Data akan dimuat ulang agar Anda melihat versi terbaru.",
+          "Perubahan Bersamaan"
+        );
+        await fetchDailyData();
+        return false;
+      }
       if (!res.ok) {
         await alertAsync(data.error || "Gagal menyimpan presensi harian.", "Gagal");
         return false;

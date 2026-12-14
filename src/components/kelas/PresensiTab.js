@@ -308,9 +308,12 @@ export default function PresensiTab({
                 </span>
                 {dailyClassInfo.isSubmitted ? (
                   <span style={{ fontSize: "0.76rem", fontWeight: "700", color: "var(--text-primary)" }}>
-                    {dailyClassInfo.counts?.S === 0 && dailyClassInfo.counts?.I === 0 && dailyClassInfo.counts?.A === 0
+                    {(dailyClassInfo.counts?.S || 0) === 0 &&
+                    (dailyClassInfo.counts?.I || 0) === 0 &&
+                    (dailyClassInfo.counts?.D || 0) === 0 &&
+                    (dailyClassInfo.counts?.A || 0) === 0
                       ? "✅ Semua Hadir"
-                      : `S: ${dailyClassInfo.counts?.S || 0} • I: ${dailyClassInfo.counts?.I || 0} • A: ${dailyClassInfo.counts?.A || 0}`}
+                      : `S: ${dailyClassInfo.counts?.S || 0} • I: ${dailyClassInfo.counts?.I || 0} • D: ${dailyClassInfo.counts?.D || 0} • A: ${dailyClassInfo.counts?.A || 0}`}
                     {dailyClassInfo.submittedBy ? ` (${dailyClassInfo.submittedBy})` : ""}
                   </span>
                 ) : (
@@ -358,8 +361,22 @@ export default function PresensiTab({
                             fontWeight: "800",
                             padding: "1px 6px",
                             borderRadius: "6px",
-                            backgroundColor: d.status === "S" ? "rgba(245, 158, 11, 0.16)" : d.status === "I" ? "rgba(59, 130, 246, 0.16)" : "rgba(239, 68, 68, 0.16)",
-                            color: d.status === "S" ? "#b45309" : d.status === "I" ? "#1d4ed8" : "#b91c1c",
+                            backgroundColor:
+                              d.status === "S"
+                                ? "rgba(245, 158, 11, 0.16)"
+                                : d.status === "I"
+                                  ? "rgba(59, 130, 246, 0.16)"
+                                  : d.status === "D"
+                                    ? "rgba(139, 92, 246, 0.16)"
+                                    : "rgba(239, 68, 68, 0.16)",
+                            color:
+                              d.status === "S"
+                                ? "#b45309"
+                                : d.status === "I"
+                                  ? "#1d4ed8"
+                                  : d.status === "D"
+                                    ? "#6d28d9"
+                                    : "#b91c1c",
                           }}
                         >
                           {d.status}
@@ -371,7 +388,7 @@ export default function PresensiTab({
                   </div>
                 ) : (
                   <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                    {dailyClassInfo.isSubmitted ? "Tidak ada siswa yang Sakit / Izin / Alpha pada tanggal ini." : "Belum ada catatan ketidakhadiran."}
+                    {dailyClassInfo.isSubmitted ? "Tidak ada siswa yang Sakit / Izin / Dispen / Alpha pada tanggal ini." : "Belum ada catatan ketidakhadiran."}
                   </div>
                 )}
               </div>

@@ -118,7 +118,7 @@ export async function verifyRepresentativeToken(token) {
 export function sanitizeDailyEntries(rawEntries = {}) {
   const result = {};
   if (!rawEntries || typeof rawEntries !== 'object') return result;
-  const validStatuses = new Set(['H', 'S', 'I', 'A']);
+  const validStatuses = new Set(['H', 'S', 'I', 'D', 'A']);
 
   Object.entries(rawEntries).forEach(([nisn, val]) => {
     const cleanNisn = String(nisn || '').trim();
@@ -128,10 +128,102 @@ export function sanitizeDailyEntries(rawEntries = {}) {
     const catatan = String(val.catatan || '').trim().slice(0, 160);
     // Only persist non-H or entries with a note so payload stays minimal
     if (status !== 'H' || catatan) {
-      result[cleanNisn] = { status, catatan };
+      const entry = { status, catatan };
+      if (val.updatedBy) entry.updatedBy = String(val.updatedBy).trim().slice(0, 60);
+      if (val.updatedAt) entry.updatedAt = String(val.updatedAt).trim().slice(0, 40);
+      result[cleanNisn] = entry;
     }
   });
   return result;
+}
+
+/**
+ * Merges incoming daily attendance changes safely when multiple roles edit concurrently.
+ * - If changedNisns is provided, only those NISNs are updated/removed against existingEntries.
+ * - If expectedUpdatedAt is older than existingUpdatedAt and the same NISN was modified by
+ *   another actor, returns conflicts unless forceOverwrite is true.
+ */
+export function mergeDailySessionEntries({
+  existingEntries = {},
+  incomingEntries = {},
+  changedNisns = null,
+  actorName = 'Perwakilan Kelas',
+  expectedUpdatedAt = null,
+  existingUpdatedAt = null,
+  forceOverwrite = false,
+  nowIso = new Date().toISOString(),
+}) {
+  const base = sanitizeDailyEntries(existingEntries);
+  const incoming = sanitizeDailyEntries(incomingEntries);
+  const hasScopedChanges = Array.isArray(changedNisns);
+
+  if (!hasScopedChanges) {
+    const stamped = {};
+    Object.entries(incoming).forEach(([nisn, val]) => {
+      const prev = base[nisn];
+      const changed = !prev || prev.status !== val.status || prev.catatan !== val.catatan;
+      stamped[nisn] = changed
+        ? { ...val, updatedBy: actorName, updatedAt: nowIso }
+        : prev;
+    });
+    return { entries: stamped, conflicts: [] };
+  }
+
+  const targetNisns = Array.from(
+    new Set(changedNisns.map((n) => String(n || '').trim()).filter(Boolean))
+  );
+
+  const isStale =
+    Boolean(expectedUpdatedAt) &&
+    Boolean(existingUpdatedAt) &&
+    String(expectedUpdatedAt) !== String(existingUpdatedAt);
+
+  const conflicts = [];
+  if (isStale && !forceOverwrite) {
+    const expectedMs = Date.parse(expectedUpdatedAt);
+    targetNisns.forEach((nisn) => {
+      const existing = base[nisn];
+      const next = incoming[nisn] || { status: 'H', catatan: '' };
+      const existingAtMs = existing?.updatedAt ? Date.parse(existing.updatedAt) : NaN;
+      const modifiedAfterLoad =
+        existing &&
+        (Number.isNaN(expectedMs) || Number.isNaN(existingAtMs) || existingAtMs > expectedMs);
+
+      if (
+        modifiedAfterLoad &&
+        (existing.status !== next.status || (existing.catatan || '') !== (next.catatan || ''))
+      ) {
+        conflicts.push({
+          nisn,
+          existingStatus: existing.status,
+          existingCatatan: existing.catatan || '',
+          existingBy: existing.updatedBy || null,
+          existingAt: existing.updatedAt || existingUpdatedAt,
+          incomingStatus: next.status,
+          incomingCatatan: next.catatan || '',
+        });
+      }
+    });
+
+    if (conflicts.length > 0) {
+      return { entries: base, conflicts };
+    }
+  }
+
+  const merged = { ...base };
+  targetNisns.forEach((nisn) => {
+    if (incoming[nisn]) {
+      merged[nisn] = {
+        ...incoming[nisn],
+        updatedBy: actorName,
+        updatedAt: nowIso,
+      };
+    } else {
+      delete merged[nisn];
+    }
+  });
+
+  return { entries: merged, conflicts: [] };
 }
 
 /**
