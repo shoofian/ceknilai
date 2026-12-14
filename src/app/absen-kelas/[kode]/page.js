@@ -1,8 +1,50 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import DailyPresensiEditor from "@/components/DailyPresensiEditor";
+
+const SHORT_DAYS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+
+function buildPastDaysStrip(todayStr, recentSessions = [], activeDays = [1, 2, 3, 4, 5], count = 10) {
+  if (!todayStr || !/^\d{4}-\d{2}-\d{2}$/.test(todayStr)) return [];
+  const sessionMap = new Map(recentSessions.map((s) => [String(s.tanggal), s]));
+  const activeSet = new Set(activeDays);
+  const [y, m, d] = todayStr.split("-").map(Number);
+  const baseUtc = Date.UTC(y, m - 1, d);
+
+  const items = [];
+  for (let offset = 0; offset < count; offset++) {
+    const dt = new Date(baseUtc - offset * 86400000);
+    const iso = dt.toISOString().slice(0, 10);
+    const weekday = dt.getUTCDay();
+    const sess = sessionMap.get(iso);
+    const isSchoolDay = activeSet.has(weekday);
+    let label = `${SHORT_DAYS[weekday]} ${dt.getUTCDate()}`;
+    if (offset === 0) label = "Hari Ini";
+    else if (offset === 1) label = "Kemarin";
+
+    items.push({
+      dateStr: iso,
+      label,
+      subLabel: `${SHORT_DAYS[weekday]}, ${dt.getUTCDate()}/${dt.getUTCMonth() + 1}`,
+      isSubmitted: Boolean(sess?.is_submitted),
+      isSchoolDay,
+    });
+  }
+  return items;
+}
+
+function formatReadableDate(isoDate) {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || "";
+  const dt = new Date(`${isoDate}T08:00:00+08:00`);
+  return dt.toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
 
 export default function AbsenKelasRepresentativePage() {
   const { kode } = useParams();
@@ -212,6 +254,12 @@ export default function AbsenKelasRepresentativePage() {
     setAuthenticated(false);
   };
 
+  const todayWita = rombelInfo?.todayWita || selectedDate;
+  const pastDaysStrip = useMemo(
+    () => buildPastDaysStrip(todayWita, recentSessions, rombelInfo?.activeDays, 10),
+    [todayWita, recentSessions, rombelInfo?.activeDays]
+  );
+
   if (loading && !rombelInfo) {
     return (
       <div style={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px", backgroundColor: "var(--bg-secondary)" }}>
@@ -313,115 +361,133 @@ export default function AbsenKelasRepresentativePage() {
     );
   }
 
-  const todayWita = rombelInfo?.todayWita || selectedDate;
+  const isPastDate = Boolean(todayWita && selectedDate && selectedDate < todayWita);
 
   return (
-    <div style={{ minHeight: "100dvh", backgroundColor: "var(--bg-secondary)", padding: "14px 12px 28px" }}>
-      <div style={{ maxWidth: "720px", margin: "0 auto", display: "flex", flexDirection: "column", gap: "12px" }}>
-        {/* Header Card */}
-        <div className="glass-card" style={{ padding: "14px 16px", backgroundColor: "var(--bg-primary)", display: "flex", flexDirection: "column", gap: "10px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", flexWrap: "wrap" }}>
-            <div>
-              <h1 style={{ margin: 0, fontSize: "1.12rem", fontWeight: "800", color: "var(--text-primary)" }}>
-                📋 Absen Harian — Kelas {rombelInfo?.tingkatan} {rombelInfo?.rombelNama}
+    <div className="rep-shell">
+      {/* Sticky Mobile-First Top App Bar */}
+      <header className="rep-sticky-header">
+        <div className="rep-header-inner">
+          <div className="rep-header-top">
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h1 className="rep-title">
+                📋 Kelas {rombelInfo?.tingkatan} {rombelInfo?.rombelNama}
               </h1>
-              <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                Pengisi: <strong>{repName}</strong>
+              <div className="rep-subtitle">
+                Pengisi: <strong>{repName}</strong> • {formatReadableDate(selectedDate)}
               </div>
             </div>
             <button
               type="button"
               onClick={handleResetDevice}
-              className="btn btn-secondary"
-              style={{ padding: "6px 10px", fontSize: "0.74rem", minHeight: "34px" }}
+              className="btn btn-secondary rep-switch-btn"
+              title="Ganti pengisi atau PIN"
             >
-              Ganti Pengisi
+              Ganti
             </button>
           </div>
 
-          {/* Date Selector & Quick Recent Dates */}
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", paddingTop: "8px", borderTop: "1px solid var(--border-color)" }}>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => {
-                const next = e.target.value;
-                if (next) {
-                  setSelectedDate(next);
-                  loadData(next);
-                }
-              }}
-              className="form-input"
-              style={{ padding: "6px 10px", fontSize: "16px", minHeight: "38px", width: "auto" }}
-            />
-            <div style={{ display: "flex", gap: "6px", overflowX: "auto", flex: 1, paddingBottom: "2px" }}>
-              <button
-                type="button"
-                onClick={() => loadData(todayWita)}
-                style={{
-                  padding: "6px 10px",
-                  minHeight: "36px",
-                  borderRadius: "8px",
-                  border: selectedDate === todayWita ? "1px solid var(--primary)" : "1px solid var(--border-color)",
-                  backgroundColor: selectedDate === todayWita ? "rgba(59, 130, 246, 0.12)" : "var(--bg-secondary)",
-                  color: selectedDate === todayWita ? "var(--primary)" : "var(--text-secondary)",
-                  fontSize: "0.75rem",
-                  fontWeight: "700",
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Hari Ini ({todayWita.slice(5)})
-              </button>
-              {recentSessions
-                .filter((rs) => rs.tanggal !== todayWita)
-                .slice(0, 5)
-                .map((rs) => (
+          {/* 10-Day Past Date Ribbon + Full Calendar Jump */}
+          <div className="rep-date-bar">
+            <div className="rep-date-ribbon" role="tablist" aria-label="Pilih tanggal presensi">
+              {pastDaysStrip.map((day) => {
+                const active = selectedDate === day.dateStr;
+                return (
                   <button
-                    key={rs.tanggal}
+                    key={day.dateStr}
                     type="button"
-                    onClick={() => loadData(rs.tanggal)}
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setSelectedDate(day.dateStr);
+                      loadData(day.dateStr);
+                    }}
+                    className={`rep-date-pill ${active ? "is-active" : ""}`}
                     style={{
-                      padding: "6px 10px",
-                      minHeight: "36px",
-                      borderRadius: "8px",
-                      border: selectedDate === rs.tanggal ? "1px solid var(--primary)" : "1px solid var(--border-color)",
-                      backgroundColor: selectedDate === rs.tanggal ? "rgba(59, 130, 246, 0.12)" : "var(--bg-secondary)",
-                      color: selectedDate === rs.tanggal ? "var(--primary)" : "var(--text-secondary)",
-                      fontSize: "0.74rem",
-                      fontWeight: "700",
-                      cursor: "pointer",
-                      whiteSpace: "nowrap",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "4px",
+                      opacity: !active && !day.isSchoolDay && !day.isSubmitted ? 0.65 : 1,
                     }}
                   >
-                    <span>{rs.is_submitted ? "✓" : "•"}</span>
-                    <span>{rs.tanggal.slice(5)}</span>
+                    <span className="rep-date-pill-top">
+                      <span
+                        style={{
+                          color: active
+                            ? "#fff"
+                            : day.isSubmitted
+                              ? "#059669"
+                              : day.isSchoolDay
+                                ? "#d97706"
+                                : "var(--text-muted)",
+                        }}
+                      >
+                        {day.isSubmitted ? "✓" : "•"}
+                      </span>
+                      <span>{day.label}</span>
+                    </span>
+                    <span className="rep-date-pill-sub">{day.subLabel}</span>
                   </button>
-                ))}
+                );
+              })}
             </div>
+
+            <label className="rep-calendar-btn" title="Pilih tanggal lain yang sudah lewat">
+              <span>📅</span>
+              <input
+                type="date"
+                max={todayWita || undefined}
+                value={selectedDate}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (next) {
+                    setSelectedDate(next);
+                    loadData(next);
+                  }
+                }}
+                aria-label="Pilih tanggal presensi lainnya"
+                className="rep-calendar-input"
+              />
+            </label>
           </div>
-
-          {saveToast && (
-            <div
-              style={{
-                padding: "8px 12px",
-                borderRadius: "8px",
-                backgroundColor: saveToast.startsWith("✓") ? "rgba(16, 185, 129, 0.12)" : "rgba(239, 68, 68, 0.12)",
-                color: saveToast.startsWith("✓") ? "#059669" : "#dc2626",
-                fontSize: "0.8rem",
-                fontWeight: "700",
-              }}
-            >
-              {saveToast}
-            </div>
-          )}
         </div>
+      </header>
 
-        {/* Roll Call Editor */}
-        <div className="glass-card" style={{ padding: "14px", backgroundColor: "var(--bg-primary)" }}>
+      {/* Main Content */}
+      <main className="rep-main">
+        {isPastDate && (
+          <div className="rep-past-banner">
+            <span>
+              ⏪ Mengisi tanggal lewat: <strong>{formatReadableDate(selectedDate)}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedDate(todayWita);
+                loadData(todayWita);
+              }}
+              className="rep-today-link"
+            >
+              Ke Hari Ini →
+            </button>
+          </div>
+        )}
+
+        {saveToast && (
+          <div
+            style={{
+              padding: "10px 14px",
+              borderRadius: "10px",
+              backgroundColor: saveToast.startsWith("✓")
+                ? "rgba(16, 185, 129, 0.14)"
+                : "rgba(239, 68, 68, 0.14)",
+              color: saveToast.startsWith("✓") ? "#059669" : "#dc2626",
+              fontSize: "0.84rem",
+              fontWeight: "700",
+            }}
+          >
+            {saveToast}
+          </div>
+        )}
+
+        <div className="glass-card rep-editor-card">
           <DailyPresensiEditor
             key={`${selectedDate}-${session?.updated_at || "new"}`}
             students={students}
@@ -433,7 +499,181 @@ export default function AbsenKelasRepresentativePage() {
             onSave={handleSaveEntries}
           />
         </div>
-      </div>
+      </main>
+
+      <style jsx global>{`
+        .rep-shell {
+          min-height: 100dvh;
+          background-color: var(--bg-secondary);
+          padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+        }
+        .rep-sticky-header {
+          position: sticky;
+          top: 0;
+          z-index: 30;
+          background-color: var(--bg-primary);
+          border-bottom: 1px solid var(--border-color);
+          box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+          padding-top: env(safe-area-inset-top, 0px);
+        }
+        .rep-header-inner {
+          max-width: 680px;
+          margin: 0 auto;
+          padding: 10px 14px 10px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .rep-header-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+        }
+        .rep-title {
+          margin: 0;
+          font-size: 1.05rem;
+          font-weight: 800;
+          color: var(--text-primary);
+          line-height: 1.25;
+        }
+        .rep-subtitle {
+          font-size: 0.74rem;
+          color: var(--text-secondary);
+          margin-top: 2px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .rep-switch-btn {
+          min-height: 36px;
+          padding: 6px 12px;
+          font-size: 0.76rem;
+          font-weight: 700;
+          flex-shrink: 0;
+        }
+        .rep-date-bar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .rep-date-ribbon {
+          display: flex;
+          gap: 6px;
+          overflow-x: auto;
+          scrollbar-width: none;
+          flex: 1;
+          padding-bottom: 2px;
+        }
+        .rep-date-ribbon::-webkit-scrollbar {
+          display: none;
+        }
+        .rep-date-pill {
+          min-height: 44px;
+          padding: 5px 11px;
+          border-radius: 10px;
+          border: 1px solid var(--border-color);
+          background-color: var(--bg-secondary);
+          color: var(--text-primary);
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          justify-content: center;
+          gap: 1px;
+          flex-shrink: 0;
+          transition: all 0.15s ease;
+        }
+        .rep-date-pill.is-active {
+          border-color: var(--primary);
+          background-color: var(--primary);
+          color: #ffffff;
+          box-shadow: 0 2px 8px rgba(59, 130, 246, 0.25);
+        }
+        .rep-date-pill-top {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          font-size: 0.76rem;
+          font-weight: 800;
+          white-space: nowrap;
+        }
+        .rep-date-pill-sub {
+          font-size: 0.66rem;
+          opacity: 0.82;
+          white-space: nowrap;
+        }
+        .rep-calendar-btn {
+          position: relative;
+          width: 44px;
+          height: 44px;
+          min-width: 44px;
+          border-radius: 10px;
+          border: 1px solid var(--border-color);
+          background-color: var(--bg-secondary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 1.1rem;
+          cursor: pointer;
+          flex-shrink: 0;
+          overflow: hidden;
+        }
+        .rep-calendar-input {
+          position: absolute;
+          inset: 0;
+          opacity: 0;
+          width: 100%;
+          height: 100%;
+          font-size: 16px;
+          cursor: pointer;
+        }
+        .rep-main {
+          max-width: 680px;
+          margin: 0 auto;
+          padding: 12px 12px 0;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .rep-past-banner {
+          padding: 8px 12px;
+          border-radius: 10px;
+          border: 1px solid rgba(59, 130, 246, 0.35);
+          background-color: rgba(59, 130, 246, 0.08);
+          color: var(--text-primary);
+          font-size: 0.78rem;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .rep-today-link {
+          background: none;
+          border: none;
+          padding: 4px 6px;
+          font-size: 0.76rem;
+          font-weight: 800;
+          color: var(--primary);
+          cursor: pointer;
+          white-space: nowrap;
+        }
+        .rep-editor-card {
+          padding: 12px;
+          background-color: var(--bg-primary);
+        }
+
+        @media (max-width: 640px) {
+          .rep-main {
+            padding: 10px 8px 0;
+          }
+          .rep-editor-card {
+            padding: 10px;
+            border-radius: 14px;
+          }
+        }
+      `}</style>
     </div>
   );
 }

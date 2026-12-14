@@ -43,3 +43,6 @@ CREATE TABLE IF NOT EXISTS public.presensi_harian_kelas (
 
 CREATE INDEX IF NOT EXISTS idx_presensi_harian_kelas_lookup
   ON public.presensi_harian_kelas (sekolah_id, tingkatan, rombel_nama, tanggal DESC);
+
+-- Refresh PostgREST schema cache immediately
+NOTIFY pgrst, 'reload schema';
