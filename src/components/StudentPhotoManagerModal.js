@@ -46,9 +46,10 @@ function PolicySwitchRow({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-busy={loading}
         disabled={disabled || loading}
         onClick={onToggle}
-        className="spm-switch-btn"
+        className={`spm-switch-btn${loading ? " is-loading" : ""}`}
         style={{
           display: "inline-flex",
           alignItems: "center",
@@ -56,23 +57,41 @@ function PolicySwitchRow({
           padding: "6px 8px 6px 10px",
           minHeight: "38px",
           borderRadius: "10px",
-          border: "1px solid var(--border-color)",
+          border: loading ? `1px solid ${activeColor}` : "1px solid var(--border-color)",
           backgroundColor: "var(--bg-secondary)",
-          cursor: disabled || loading ? "not-allowed" : "pointer",
-          opacity: disabled ? 0.6 : 1,
+          cursor: loading ? "wait" : disabled ? "not-allowed" : "pointer",
+          opacity: loading ? 0.92 : disabled ? 0.55 : 1,
           flexShrink: 0,
+          transition: "border-color 0.15s ease, opacity 0.15s ease",
         }}
       >
         <span
           style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            gap: "5px",
             fontSize: "0.74rem",
             fontWeight: "700",
-            color: checked ? activeColor : "var(--text-muted)",
+            color: loading ? activeColor : checked ? activeColor : "var(--text-muted)",
             minWidth: "48px",
-            textAlign: "right",
+            whiteSpace: "nowrap",
           }}
         >
-          {loading ? "..." : checked ? activeStatusText : inactiveStatusText}
+          {loading ? (
+            <>
+              <span
+                aria-hidden="true"
+                className="spm-spinner"
+                style={{ borderTopColor: activeColor }}
+              />
+              <span>Menyimpan...</span>
+            </>
+          ) : checked ? (
+            activeStatusText
+          ) : (
+            inactiveStatusText
+          )}
         </span>
         <span
           aria-hidden="true"
@@ -122,7 +141,8 @@ export default function StudentPhotoManagerModal({
   const [filterMode, setFilterMode] = useState("all"); // 'all' | 'missing' | 'student_uploaded'
   const [policyExpanded, setPolicyExpanded] = useState(false);
   const [bulkExpanded, setBulkExpanded] = useState(false);
-  const [savingToggle, setSavingToggle] = useState(false);
+  const [savingToggleKey, setSavingToggleKey] = useState(null);
+  const [optimisticSkema, setOptimisticSkema] = useState(null);
   const [busyNisn, setBusyNisn] = useState(null);
   const [cropTargetStudent, setCropTargetStudent] = useState(null);
 
@@ -148,9 +168,10 @@ export default function StudentPhotoManagerModal({
     [students]
   );
 
-  const allowStudentUpload = Boolean(kelas?.skemaPenilaian?.allowStudentPhotoUpload);
-  const requireStudentPhoto = Boolean(kelas?.skemaPenilaian?.requireStudentPhoto);
-  const requireFormalPhoto = kelas?.skemaPenilaian?.requireFormalPhoto !== false;
+  const effectiveSkema = optimisticSkema ?? kelas?.skemaPenilaian;
+  const allowStudentUpload = Boolean(effectiveSkema?.allowStudentPhotoUpload);
+  const requireStudentPhoto = Boolean(effectiveSkema?.requireStudentPhoto);
+  const requireFormalPhoto = effectiveSkema?.requireFormalPhoto !== false;
   const isReadOnly = Boolean(kelas?.archived) || Boolean(isLocked);
 
   const stats = useMemo(() => {
@@ -189,14 +210,15 @@ export default function StudentPhotoManagerModal({
     onStudentsUpdated?.(nextStudents);
   };
 
-  const updatePhotoSkemaPatch = async (patch) => {
-    if (isReadOnly || savingToggle) return;
-    setSavingToggle(true);
+  const updatePhotoSkemaPatch = async (toggleKey, patch) => {
+    if (isReadOnly || savingToggleKey) return;
+    const nextSkema = {
+      ...(kelas.skemaPenilaian || {}),
+      ...patch,
+    };
+    setSavingToggleKey(toggleKey);
+    setOptimisticSkema(nextSkema);
     try {
-      const nextSkema = {
-        ...(kelas.skemaPenilaian || {}),
-        ...patch,
-      };
       const res = await fetch(`/api/kelas/${kelas.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -206,15 +228,18 @@ export default function StudentPhotoManagerModal({
       if (!res.ok) throw new Error(data.error || "Gagal mengubah pengaturan foto siswa.");
       onSkemaUpdated?.(data?.kelas?.skemaPenilaian || nextSkema);
     } catch (err) {
+      setOptimisticSkema(null);
       await alertAsync(err?.message || "Gagal memperbarui pengaturan.", { isDanger: true });
     } finally {
-      setSavingToggle(false);
+      setOptimisticSkema(null);
+      setSavingToggleKey(null);
     }
   };
 
   const handleToggleAllowStudent = () => {
     const nextVal = !allowStudentUpload;
     return updatePhotoSkemaPatch(
+      "allowStudentPhotoUpload",
       nextVal
         ? { allowStudentPhotoUpload: true }
         : { allowStudentPhotoUpload: false, requireStudentPhoto: false }
@@ -222,10 +247,10 @@ export default function StudentPhotoManagerModal({
   };
 
   const handleToggleRequirePhoto = () =>
-    updatePhotoSkemaPatch({ requireStudentPhoto: !requireStudentPhoto });
+    updatePhotoSkemaPatch("requireStudentPhoto", { requireStudentPhoto: !requireStudentPhoto });
 
   const handleToggleRequireFormal = () =>
-    updatePhotoSkemaPatch({ requireFormalPhoto: !requireFormalPhoto });
+    updatePhotoSkemaPatch("requireFormalPhoto", { requireFormalPhoto: !requireFormalPhoto });
 
   const uploadSingleStudentPhoto = async (nisn, compressedFile) => {
     const fd = new FormData();
@@ -574,8 +599,8 @@ export default function StudentPhotoManagerModal({
                   title="🧑‍🎓 Izinkan siswa mengunggah foto profil sendiri"
                   description="Siswa di Portal Siswa dapat mengganti foto 1× setiap 7 hari. Foto yang Anda unggah atau kunci (🔒) tetap terlindungi."
                   checked={allowStudentUpload}
-                  disabled={isReadOnly}
-                  loading={savingToggle}
+                  disabled={isReadOnly || (Boolean(savingToggleKey) && savingToggleKey !== "allowStudentPhotoUpload")}
+                  loading={savingToggleKey === "allowStudentPhotoUpload"}
                   onToggle={handleToggleAllowStudent}
                   activeColor="#10b981"
                   activeStatusText="Aktif"
@@ -596,8 +621,8 @@ export default function StudentPhotoManagerModal({
                       title="🔒 Wajibkan unggah foto sebelum bisa cek nilai"
                       description="Siswa yang belum punya foto diminta unggah/ambil foto terlebih dahulu sebelum rapor kelas tampil."
                       checked={requireStudentPhoto}
-                      disabled={isReadOnly}
-                      loading={savingToggle}
+                      disabled={isReadOnly || (Boolean(savingToggleKey) && savingToggleKey !== "requireStudentPhoto")}
+                      loading={savingToggleKey === "requireStudentPhoto"}
                       onToggle={handleToggleRequirePhoto}
                       activeColor="#d97706"
                       activeStatusText="Wajib"
@@ -608,8 +633,8 @@ export default function StudentPhotoManagerModal({
                       title="🤖 Deteksi otomatis pose formal (AI)"
                       description="Tolak otomatis foto non-formal (kartun, meme, pose santai, foto beramai-ramai, atau wajah tertutup)."
                       checked={requireFormalPhoto}
-                      disabled={isReadOnly}
-                      loading={savingToggle}
+                      disabled={isReadOnly || (Boolean(savingToggleKey) && savingToggleKey !== "requireFormalPhoto")}
+                      loading={savingToggleKey === "requireFormalPhoto"}
                       onToggle={handleToggleRequireFormal}
                       activeColor="#2563eb"
                       activeStatusText="Wajib Formal"
@@ -1059,6 +1084,20 @@ export default function StudentPhotoManagerModal({
           display: flex;
           flex-direction: column;
           gap: 10px;
+        }
+        .spm-spinner {
+          width: 12px;
+          height: 12px;
+          border-radius: 50%;
+          border: 2px solid rgba(148, 163, 184, 0.35);
+          border-top-color: var(--primary);
+          animation: spm-spin 0.7s linear infinite;
+          flex-shrink: 0;
+        }
+        @keyframes spm-spin {
+          to {
+            transform: rotate(360deg);
+          }
         }
         .spm-bulk-drawer {
           border: 1px dashed rgba(59, 130, 246, 0.45);
