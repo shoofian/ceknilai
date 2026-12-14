@@ -945,6 +945,42 @@ export async function addSiswaToKelas(kelasId, siswaBaru, guruUsername = null) {
   }
 }
 
+/**
+ * Look up an active student profile across all classes by NISN.
+ * Prefers rows that have a valid tanggal_lahir (not '1900-01-01').
+ */
+export async function findExistingSiswaProfileByNisn(nisn) {
+  if (!supabase || !nisn) return null;
+  const cleanNisn = String(nisn).trim();
+  if (!cleanNisn || isTemporaryNisn(cleanNisn)) return null;
+
+  const { data, error } = await supabase
+    .from('siswa')
+    .select('kelas_id, nisn, nama, tanggal_lahir')
+    .eq('nisn', cleanNisn)
+    .is('deleted_at', null)
+    .limit(20);
+
+  if (error || !Array.isArray(data) || data.length === 0) {
+    return null;
+  }
+
+  const best =
+    data.find((row) => row.nama && row.tanggal_lahir && row.tanggal_lahir !== '1900-01-01') ||
+    data.find((row) => Boolean(row.nama)) ||
+    data[0];
+
+  return {
+    nisn: best.nisn,
+    nama: String(best.nama || '').trim(),
+    tanggalLahir:
+      best.tanggal_lahir && best.tanggal_lahir !== '1900-01-01'
+        ? String(best.tanggal_lahir).trim()
+        : '',
+    kelasIds: data.map((row) => row.kelas_id).filter(Boolean),
+  };
+}
+
 export async function updateSiswaInKelas(kelasId, nisn, updatedSiswa, guruUsername = null) {
   if (!supabase) return null;
   try {

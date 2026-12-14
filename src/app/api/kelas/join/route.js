@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getKelasById, addSiswaToKelas } from '@/lib/db';
+import { getKelasById, addSiswaToKelas, findExistingSiswaProfileByNisn } from '@/lib/db';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 import { isTemporaryNisn } from '@/lib/studentIdentity';
 
@@ -17,17 +17,17 @@ export async function POST(request) {
     const body = await request.json();
     const { kodeKelas, nisn, nama, tanggalLahir } = body;
 
-    if (!kodeKelas || !nisn || !nama || !tanggalLahir) {
+    const cleanKode = String(kodeKelas || '').trim();
+    const cleanNisn = String(nisn || '').trim();
+    const cleanNama = String(nama || '').trim();
+    const cleanTgl = String(tanggalLahir || '').trim();
+
+    if (!cleanKode || !cleanNisn) {
       return NextResponse.json(
-        { error: "Mohon lengkapi Kode Kelas, NISN, Nama, dan Tanggal Lahir." },
+        { error: "Mohon lengkapi Kode Kelas dan NISN." },
         { status: 400 }
       );
     }
-
-    const cleanKode = kodeKelas.trim();
-    const cleanNisn = String(nisn).trim();
-    const cleanNama = String(nama).trim();
-    const cleanTgl = String(tanggalLahir).trim();
 
     if (isTemporaryNisn(cleanNisn)) {
       return NextResponse.json(
@@ -36,13 +36,6 @@ export async function POST(request) {
       );
     }
 
-    if (!cleanTgl || cleanTgl === "1900-01-01" || cleanTgl === "-") {
-      return NextResponse.json(
-        { error: "Harap masukkan Tanggal Lahir asli yang valid." },
-        { status: 400 }
-      );
-    }
-    
     // Cek apakah kelas dengan kode tersebut ada
     // getKelasById dengan guruUsername null agar bisa diakses publik
     const kelas = await getKelasById(cleanKode, null);
@@ -59,10 +52,36 @@ export async function POST(request) {
       );
     }
 
+    const existingProfile = await findExistingSiswaProfileByNisn(cleanNisn);
+    if (existingProfile?.kelasIds?.includes(cleanKode)) {
+      return NextResponse.json(
+        { error: "Siswa dengan NISN tersebut sudah ada di kelas ini." },
+        { status: 409 }
+      );
+    }
+
+    // Jika NISN sudah terdaftar di sistem, gunakan nama (dan tanggal lahir jika ada) dari profil lama
+    const finalNama = existingProfile ? existingProfile.nama : cleanNama;
+    const finalTgl = existingProfile?.tanggalLahir || cleanTgl;
+
+    if (!finalNama) {
+      return NextResponse.json(
+        { error: "Mohon lengkapi Nama Lengkap." },
+        { status: 400 }
+      );
+    }
+
+    if (!finalTgl || finalTgl === "1900-01-01" || finalTgl === "-") {
+      return NextResponse.json(
+        { error: "Harap masukkan Tanggal Lahir asli yang valid." },
+        { status: 400 }
+      );
+    }
+
     const siswaBaru = {
       nisn: cleanNisn,
-      nama: cleanNama,
-      tanggalLahir: cleanTgl,
+      nama: finalNama,
+      tanggalLahir: finalTgl,
       nilai: {},
       catatan: ""
     };

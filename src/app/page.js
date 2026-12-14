@@ -280,6 +280,8 @@ function StudentPortalContent() {
   const [joinNisn, setJoinNisn] = useState("");
   const [joinNama, setJoinNama] = useState("");
   const [joinTglLahir, setJoinTglLahir] = useState("");
+  const [checkingJoinNisn, setCheckingJoinNisn] = useState(false);
+  const [joinLookupResult, setJoinLookupResult] = useState(null); // null | { found, profile?, kelas }
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState("");
   const [joinSuccess, setJoinSuccess] = useState("");
@@ -344,7 +346,7 @@ function StudentPortalContent() {
       if (pinPromptOpen) { setPinPromptOpen(false); return; }
       if (generatedImage) { setGeneratedImage(null); return; }
       if (infoModalItem) { setInfoModalItem(null); return; }
-      if (joinModalOpen) { setJoinModalOpen(false); return; }
+      if (joinModalOpen) { closeJoinModal(); return; }
       if (isPresensiOpen) { setIsPresensiOpen(false); return; }
       if (isSimulatorOpen) { setIsSimulatorOpen(false); }
     };
@@ -360,6 +362,48 @@ function StudentPortalContent() {
     setSelectedTingkatan("Semua");
   };
 
+  const closeJoinModal = () => {
+    setJoinModalOpen(false);
+    setJoinLookupResult(null);
+    setJoinError("");
+    setJoinSuccess("");
+  };
+
+  const handleCheckJoinNisn = async (e) => {
+    e.preventDefault();
+    setCheckingJoinNisn(true);
+    setJoinError("");
+    setJoinSuccess("");
+
+    try {
+      const res = await fetch("/api/kelas/join/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kodeKelas: joinKodeKelas,
+          nisn: joinNisn,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Gagal memeriksa NISN.");
+      }
+
+      setJoinLookupResult(data);
+      if (data.found && data.profile?.nama) {
+        setJoinNama(data.profile.nama);
+      } else {
+        setJoinNama("");
+      }
+      setJoinTglLahir("");
+    } catch (err) {
+      setJoinError(err.message);
+    } finally {
+      setCheckingJoinNisn(false);
+    }
+  };
+
   const handleJoinClass = async (e) => {
     e.preventDefault();
     setJoining(true);
@@ -367,14 +411,15 @@ function StudentPortalContent() {
     setJoinSuccess("");
 
     try {
+      const isExisting = Boolean(joinLookupResult?.found);
       const res = await fetch("/api/kelas/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           kodeKelas: joinKodeKelas,
           nisn: joinNisn,
-          nama: joinNama,
-          tanggalLahir: joinTglLahir
+          nama: isExisting ? joinLookupResult.profile?.nama : joinNama,
+          tanggalLahir: isExisting && joinLookupResult.profile?.hasTanggalLahir ? "" : joinTglLahir
         })
       });
       const data = await res.json();
@@ -386,12 +431,11 @@ function StudentPortalContent() {
       setJoinSuccess(data.message || "Berhasil bergabung ke kelas!");
       // Reset form on success after a short delay
       setTimeout(() => {
-        setJoinModalOpen(false);
+        closeJoinModal();
         setJoinKodeKelas("");
         setJoinNisn("");
         setJoinNama("");
         setJoinTglLahir("");
-        setJoinSuccess("");
       }, 2000);
       
     } catch (err) {
@@ -4752,7 +4796,7 @@ function StudentPortalContent() {
       {/* MODAL: GABUNG KELAS */}
       {joinModalOpen && (
         <div
-          onClick={() => setJoinModalOpen(false)}
+          onClick={closeJoinModal}
           style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", zIndex: 1100, display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}
         >
           <div onClick={(e) => e.stopPropagation()} className="glass-card animate-fade-in modal-content-scroll" style={{ width: "100%", maxWidth: "450px" }}>
@@ -4760,85 +4804,184 @@ function StudentPortalContent() {
               <h3 style={{ fontSize: "1.4rem", fontWeight: "800", color: "var(--primary)" }}>
                 🔗 Gabung Kelas Baru
               </h3>
-              <button aria-label="Tutup modal gabung kelas" onClick={() => setJoinModalOpen(false)} style={{ background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)", minWidth: "36px", minHeight: "36px" }}>✕</button>
+              <button aria-label="Tutup modal gabung kelas" onClick={closeJoinModal} style={{ background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)", minWidth: "36px", minHeight: "36px" }}>✕</button>
             </div>
 
-            <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "20px", lineHeight: "1.5" }}>
-              Masukkan Kode Kelas yang diberikan oleh Guru Anda beserta identitas lengkap untuk mendaftar ke kelas tersebut secara otomatis.
-            </p>
+            {!joinLookupResult ? (
+              <>
+                <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "20px", lineHeight: "1.5" }}>
+                  Masukkan Kode Kelas dari Guru dan NISN Anda terlebih dahulu untuk mengecek apakah profil Anda sudah terdaftar di sistem.
+                </p>
 
-            <form onSubmit={handleJoinClass} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Kode Kelas (Diberikan Guru)</label>
-                <input
-                  type="text"
-                  placeholder="Contoh: kelas-8fk2x9"
-                  className="form-input"
-                  value={joinKodeKelas}
-                  onChange={(e) => setJoinKodeKelas(e.target.value)}
-                  style={{ fontFamily: "monospace", letterSpacing: "1px" }}
-                  required
-                />
-              </div>
+                <form onSubmit={handleCheckJoinNisn} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label">Kode Kelas (Diberikan Guru)</label>
+                    <input
+                      type="text"
+                      placeholder="Contoh: kelas-8fk2x9"
+                      className="form-input"
+                      value={joinKodeKelas}
+                      onChange={(e) => setJoinKodeKelas(e.target.value)}
+                      style={{ fontFamily: "monospace", letterSpacing: "1px" }}
+                      required
+                    />
+                  </div>
 
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">NISN Siswa</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="Contoh: 1234567890"
-                  className="form-input"
-                  value={joinNisn}
-                  onChange={(e) => setJoinNisn(e.target.value)}
-                  maxLength={20}
-                  required
-                />
-              </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label">NISN Siswa</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Contoh: 1234567890"
+                      className="form-input"
+                      value={joinNisn}
+                      onChange={(e) => setJoinNisn(e.target.value)}
+                      maxLength={20}
+                      required
+                    />
+                  </div>
 
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Nama Lengkap (Sesuai Rapor)</label>
-                <input
-                  type="text"
-                  placeholder="Contoh: Aditya Pratama"
-                  className="form-input"
-                  value={joinNama}
-                  onChange={(e) => setJoinNama(e.target.value)}
-                  required
-                />
-              </div>
+                  {joinError && (
+                    <div style={{ padding: "10px", borderRadius: "var(--radius-sm)", backgroundColor: "var(--danger-glow)", color: "var(--danger)", fontSize: "0.85rem", border: "1px solid rgba(239, 68, 68, 0.2)", marginTop: "4px" }}>
+                      ❌ {joinError}
+                    </div>
+                  )}
 
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Tanggal Lahir</label>
-                <input
-                  type="date"
-                  className="form-input"
-                  value={joinTglLahir}
-                  onChange={(e) => setJoinTglLahir(e.target.value)}
-                  required
-                />
-              </div>
-
-              {joinError && (
-                <div style={{ padding: "10px", borderRadius: "var(--radius-sm)", backgroundColor: "var(--danger-glow)", color: "var(--danger)", fontSize: "0.85rem", border: "1px solid rgba(239, 68, 68, 0.2)", marginTop: "4px" }}>
-                  ❌ {joinError}
+                  <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "10px" }}>
+                    <button type="button" onClick={closeJoinModal} className="btn btn-secondary" disabled={checkingJoinNisn}>
+                      Batal
+                    </button>
+                    <button type="submit" className="btn btn-primary" disabled={checkingJoinNisn}>
+                      {checkingJoinNisn ? "Mengecek NISN..." : "Cek NISN & Lanjutkan →"}
+                    </button>
+                  </div>
+                </form>
+              </>
+            ) : (
+              <form onSubmit={handleJoinClass} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                <div style={{ padding: "10px 12px", borderRadius: "var(--radius-sm)", backgroundColor: "rgba(59, 130, 246, 0.08)", border: "1px solid rgba(59, 130, 246, 0.2)", fontSize: "0.82rem", color: "var(--text-primary)" }}>
+                  <div><strong>Kelas Tujuan:</strong> {joinLookupResult.kelas?.nama}</div>
+                  {joinLookupResult.kelas?.mataPelajaran && (
+                    <div style={{ color: "var(--text-secondary)", marginTop: "2px" }}>
+                      Mapel: {joinLookupResult.kelas.mataPelajaran}
+                    </div>
+                  )}
                 </div>
-              )}
-              
-              {joinSuccess && (
-                <div style={{ padding: "10px", borderRadius: "var(--radius-sm)", backgroundColor: "var(--success-glow)", color: "var(--success)", fontSize: "0.85rem", border: "1px solid rgba(16, 185, 129, 0.2)", marginTop: "4px", textAlign: "center", fontWeight: "600" }}>
-                  ✅ {joinSuccess}
-                </div>
-              )}
 
-              <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "10px" }}>
-                <button type="button" onClick={() => setJoinModalOpen(false)} className="btn btn-secondary" disabled={joining}>
-                  Batal
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={joining}>
-                  {joining ? "Memproses..." : "Daftar Sekarang"}
-                </button>
-              </div>
-            </form>
+                {joinLookupResult.found ? (
+                  <>
+                    <div style={{ padding: "14px", borderRadius: "var(--radius-sm)", backgroundColor: "rgba(16, 185, 129, 0.08)", border: "1px solid rgba(16, 185, 129, 0.28)", display: "flex", flexDirection: "column", gap: "8px" }}>
+                      <div style={{ fontSize: "0.84rem", fontWeight: "700", color: "var(--success)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                        <span>✅ Profil Siswa Ditemukan</span>
+                        <span style={{ fontSize: "0.72rem", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(16, 185, 129, 0.16)", fontWeight: "700" }}>
+                          🔒 Terkunci
+                        </span>
+                      </div>
+                      <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+                        NISN Anda sudah terdaftar di sistem. Anda akan langsung menggunakan profil berikut agar penulisan nama tetap konsisten:
+                      </p>
+                      <div style={{ display: "grid", gap: "6px", marginTop: "4px", fontSize: "0.85rem" }}>
+                        <div>
+                          <span style={{ color: "var(--text-muted)" }}>NISN: </span>
+                          <strong style={{ fontFamily: "monospace" }}>{joinLookupResult.profile?.nisn}</strong>
+                        </div>
+                        <div>
+                          <span style={{ color: "var(--text-muted)" }}>Nama Lengkap: </span>
+                          <strong>{joinLookupResult.profile?.nama}</strong>
+                        </div>
+                        {joinLookupResult.profile?.hasTanggalLahir && (
+                          <div>
+                            <span style={{ color: "var(--text-muted)" }}>Tanggal Lahir: </span>
+                            <span>Tersimpan di sistem (otomatis digunakan)</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {!joinLookupResult.profile?.hasTanggalLahir && (
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">Tanggal Lahir (Belum tercatat di profil)</label>
+                        <input
+                          type="date"
+                          className="form-input"
+                          value={joinTglLahir}
+                          onChange={(e) => setJoinTglLahir(e.target.value)}
+                          required
+                        />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div style={{ padding: "10px 12px", borderRadius: "var(--radius-sm)", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+                      NISN <strong style={{ fontFamily: "monospace", color: "var(--text-primary)" }}>{joinNisn.trim()}</strong> belum terdaftar di sistem. Silakan lengkapi data diri Anda:
+                    </div>
+
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label className="form-label">Nama Lengkap (Sesuai Rapor)</label>
+                      <input
+                        type="text"
+                        placeholder="Contoh: Aditya Pratama"
+                        className="form-input"
+                        value={joinNama}
+                        onChange={(e) => setJoinNama(e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label className="form-label">Tanggal Lahir</label>
+                      <input
+                        type="date"
+                        className="form-input"
+                        value={joinTglLahir}
+                        onChange={(e) => setJoinTglLahir(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </>
+                )}
+
+                {joinError && (
+                  <div style={{ padding: "10px", borderRadius: "var(--radius-sm)", backgroundColor: "var(--danger-glow)", color: "var(--danger)", fontSize: "0.85rem", border: "1px solid rgba(239, 68, 68, 0.2)", marginTop: "4px" }}>
+                    ❌ {joinError}
+                  </div>
+                )}
+
+                {joinSuccess && (
+                  <div style={{ padding: "10px", borderRadius: "var(--radius-sm)", backgroundColor: "var(--success-glow)", color: "var(--success)", fontSize: "0.85rem", border: "1px solid rgba(16, 185, 129, 0.2)", marginTop: "4px", textAlign: "center", fontWeight: "600" }}>
+                    ✅ {joinSuccess}
+                  </div>
+                )}
+
+                <div style={{ display: "flex", gap: "10px", justifyContent: "space-between", marginTop: "10px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setJoinLookupResult(null);
+                      setJoinError("");
+                      setJoinSuccess("");
+                    }}
+                    className="btn btn-secondary"
+                    disabled={joining}
+                  >
+                    ← Ganti NISN
+                  </button>
+                  <div style={{ display: "flex", gap: "10px" }}>
+                    <button type="button" onClick={closeJoinModal} className="btn btn-secondary" disabled={joining}>
+                      Batal
+                    </button>
+                    <button type="submit" className="btn btn-primary" disabled={joining}>
+                      {joining
+                        ? "Memproses..."
+                        : joinLookupResult.found
+                          ? "Gabung dengan Profil Ini"
+                          : "Daftar Sekarang"}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}
