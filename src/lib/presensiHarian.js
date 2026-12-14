@@ -10,6 +10,7 @@ export const WEEKDAY_OPTIONS = [
   { id: 4, short: 'Kam', label: 'Kamis' },
   { id: 5, short: 'Jum', label: 'Jumat' },
   { id: 6, short: 'Sab', label: 'Sabtu' },
+  { id: 0, short: 'Min', label: 'Minggu' },
 ];
 
 export const DEFAULT_ACTIVE_DAYS = [1, 2, 3, 4, 5];

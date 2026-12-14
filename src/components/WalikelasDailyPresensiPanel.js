@@ -398,7 +398,7 @@ export default function WalikelasDailyPresensiPanel({
                 <span style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-primary)" }}>
                   📅 Hari Sekolah Aktif (Otomatis Buat Kolom 06.00 WITA):
                 </span>
-                <div style={{ display: "flex", gap: "6px" }}>
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                   <button
                     type="button"
                     onClick={() => setActiveDays([1, 2, 3, 4, 5])}
@@ -412,6 +412,13 @@ export default function WalikelasDailyPresensiPanel({
                     style={{ padding: "3px 8px", borderRadius: "6px", border: "1px solid var(--border-color)", background: "var(--bg-primary)", fontSize: "0.72rem", fontWeight: "700", cursor: "pointer" }}
                   >
                     6 Hari (Sen–Sab)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveDays([0, 1, 2, 3, 4, 5, 6])}
+                    style={{ padding: "3px 8px", borderRadius: "6px", border: "1px solid var(--border-color)", background: "var(--bg-primary)", fontSize: "0.72rem", fontWeight: "700", cursor: "pointer" }}
+                  >
+                    🏫 Boarding (Sen–Min)
                   </button>
                 </div>
               </div>
