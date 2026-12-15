@@ -31,7 +31,8 @@ export function isSchoolDayDate(isoDate, activeDays = [1, 2, 3, 4, 5]) {
 }
 
 /**
- * Builds a chronological strip of recent days (today backwards) with weekday labels and submission status.
+ * Builds a chronological strip of recent school days (today backwards) with weekday labels and submission status.
+ * Non-school days (holidays/weekends) are omitted unless a session was explicitly submitted on that date.
  */
 export function buildPresensiDayStrip(
   todayStr,
@@ -46,16 +47,21 @@ export function buildPresensiDayStrip(
   const baseUtc = Date.UTC(y, m - 1, d);
 
   const items = [];
-  for (let offset = 0; offset < count; offset++) {
+  const maxScanDays = Math.max(count * 3, 45);
+  for (let offset = 0; offset < maxScanDays && items.length < count; offset++) {
     const dt = new Date(baseUtc - offset * 86400000);
     const iso = dt.toISOString().slice(0, 10);
     const weekday = dt.getUTCDay();
-    const dayNum = dt.getUTCDate();
-    const monthShort = SHORT_MONTHS_ID[dt.getUTCMonth()] || "";
-    const shortDay = SHORT_DAYS_ID[weekday] || "";
     const sess = sessionMap.get(iso) || null;
     const isSchoolDay = activeSet.has(weekday);
     const isSubmitted = Boolean(sess?.is_submitted);
+
+    // Skip non-school days unless already submitted
+    if (!isSchoolDay && !isSubmitted) continue;
+
+    const dayNum = dt.getUTCDate();
+    const monthShort = SHORT_MONTHS_ID[dt.getUTCMonth()] || "";
+    const shortDay = SHORT_DAYS_ID[weekday] || "";
 
     let label = `${shortDay} ${dayNum}`;
     if (offset === 0) label = "Hari Ini";
