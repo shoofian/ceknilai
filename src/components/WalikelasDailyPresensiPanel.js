@@ -5,7 +5,9 @@ import DailyPresensiEditor from "@/components/DailyPresensiEditor";
 import { WEEKDAY_OPTIONS } from "@/lib/presensiHarian";
 import {
   buildPresensiDayStrip,
+  buildPresensiMonthDays,
   formatReadableDateId,
+  getAvailablePresensiMonths,
   isSchoolDayDate,
   summarizeSessionEntries,
 } from "@/lib/presensiDateHelpers";
@@ -30,6 +32,7 @@ export default function WalikelasDailyPresensiPanel({
   const [students, setStudents] = useState([]);
 
   const [subView, setSubView] = useState("harian"); // "harian" | "rekap"
+  const [monitoringPeriod, setMonitoringPeriod] = useState("recent14"); // "recent14" | "all_submitted" | "YYYY-MM"
   const [monitoringFilter, setMonitoringFilter] = useState("all"); // "all" | "missing" | "submitted"
   const [configOpen, setConfigOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState("");
@@ -150,15 +153,43 @@ export default function WalikelasDailyPresensiPanel({
     () => buildPresensiDayStrip(effectiveTodayStr, sessions, activeDays, 14),
     [effectiveTodayStr, sessions, activeDays]
   );
+  const availableMonths = useMemo(
+    () => getAvailablePresensiMonths(effectiveTodayStr, sessions),
+    [effectiveTodayStr, sessions]
+  );
+  const monitoringBaseDays = useMemo(() => {
+    if (monitoringPeriod === "recent14") return dayStrip;
+    if (monitoringPeriod === "all_submitted") {
+      return sessions
+        .filter((s) => s?.is_submitted)
+        .sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)))
+        .map((s) => ({
+          dateStr: String(s.tanggal),
+          fullDateLabel: formatReadableDateId(String(s.tanggal)),
+          isToday: String(s.tanggal) === effectiveTodayStr,
+          isSchoolDay: isSchoolDayDate(String(s.tanggal), activeDays),
+          isSubmitted: true,
+          isMissing: false,
+          submittedBy: s.submitted_by || null,
+          submittedAt: s.submitted_at || null,
+          session: s,
+        }));
+    }
+    return buildPresensiMonthDays(monitoringPeriod, effectiveTodayStr, sessions, activeDays);
+  }, [monitoringPeriod, dayStrip, sessions, effectiveTodayStr, activeDays]);
   const missingDaysCount = useMemo(
     () => dayStrip.filter((d) => d.isMissing).length,
     [dayStrip]
   );
+  const periodMissingCount = useMemo(
+    () => monitoringBaseDays.filter((d) => d.isMissing).length,
+    [monitoringBaseDays]
+  );
   const filteredMonitoringDays = useMemo(() => {
-    if (monitoringFilter === "missing") return dayStrip.filter((d) => d.isMissing);
-    if (monitoringFilter === "submitted") return dayStrip.filter((d) => d.isSubmitted);
-    return dayStrip;
-  }, [dayStrip, monitoringFilter]);
+    if (monitoringFilter === "missing") return monitoringBaseDays.filter((d) => d.isMissing);
+    if (monitoringFilter === "submitted") return monitoringBaseDays.filter((d) => d.isSubmitted);
+    return monitoringBaseDays;
+  }, [monitoringBaseDays, monitoringFilter]);
 
   const handleToggleDay = (dayId) => {
     setActiveDays((prev) => {
@@ -685,17 +716,45 @@ export default function WalikelasDailyPresensiPanel({
             >
               <div>
                 <div style={{ fontSize: "0.84rem", fontWeight: "800" }}>
-                  📅 Monitoring Pengisian Harian (14 Hari Terakhir)
+                  📅 Monitoring Pengisian Harian
                 </div>
                 <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                  Klik tombol aksi pada hari yang belum diisi untuk langsung melengkapi presensi.
+                  Pilih bulan atau rentang waktu untuk melihat seluruh hari yang sudah maupun belum diisi.
                 </div>
               </div>
-              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                <select
+                  value={monitoringPeriod}
+                  onChange={(e) => {
+                    setMonitoringPeriod(e.target.value);
+                    if (e.target.value === "all_submitted" && monitoringFilter === "missing") {
+                      setMonitoringFilter("all");
+                    }
+                  }}
+                  aria-label="Pilih bulan atau periode monitoring"
+                  className="form-input"
+                  style={{
+                    padding: "5px 10px",
+                    fontSize: "0.76rem",
+                    fontWeight: "700",
+                    minHeight: "32px",
+                    width: "auto",
+                  }}
+                >
+                  <option value="recent14">14 Hari Terakhir</option>
+                  {availableMonths.map((m) => (
+                    <option key={m.monthStr} value={m.monthStr}>
+                      {m.label} ({m.submittedCount} terisi)
+                    </option>
+                  ))}
+                  <option value="all_submitted">
+                    Semua Terisi ({sessions.filter((s) => s.is_submitted).length} hari)
+                  </option>
+                </select>
                 {[
-                  { id: "all", label: `Semua (${dayStrip.length})` },
-                  { id: "missing", label: `Belum Diisi (${missingDaysCount})` },
-                  { id: "submitted", label: `Sudah (${dayStrip.filter((d) => d.isSubmitted).length})` },
+                  { id: "all", label: `Semua (${monitoringBaseDays.length})` },
+                  { id: "missing", label: `Belum Diisi (${periodMissingCount})` },
+                  { id: "submitted", label: `Sudah (${monitoringBaseDays.filter((d) => d.isSubmitted).length})` },
                 ].map((tab) => {
                   const active = monitoringFilter === tab.id;
                   return (

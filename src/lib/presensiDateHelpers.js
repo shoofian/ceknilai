@@ -3,6 +3,10 @@ const SHORT_MONTHS_ID = [
   "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
   "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
 ];
+const FULL_MONTHS_ID = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
 
 /**
  * Formats YYYY-MM-DD into a readable Indonesian date with weekday, e.g. "Selasa, 15 Des 2026".
@@ -84,6 +88,83 @@ export function buildPresensiDayStrip(
     });
   }
   return items;
+}
+
+/**
+ * Builds all active school days (and any submitted non-school days) for a given YYYY-MM month,
+ * ordered from newest to oldest, capped at todayStr so future dates are not listed.
+ */
+export function buildPresensiMonthDays(
+  monthStr,
+  todayStr,
+  sessions = [],
+  activeDays = [1, 2, 3, 4, 5]
+) {
+  if (!monthStr || !/^\d{4}-\d{2}$/.test(monthStr)) return [];
+  const [y, m] = monthStr.split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const sessionMap = new Map(sessions.map((s) => [String(s.tanggal), s]));
+  const activeSet = new Set(Array.isArray(activeDays) ? activeDays : [1, 2, 3, 4, 5]);
+
+  const items = [];
+  for (let dayNum = daysInMonth; dayNum >= 1; dayNum--) {
+    const dt = new Date(Date.UTC(y, m - 1, dayNum));
+    const iso = dt.toISOString().slice(0, 10);
+    if (todayStr && iso > todayStr) continue;
+
+    const weekday = dt.getUTCDay();
+    const sess = sessionMap.get(iso) || null;
+    const isSchoolDay = activeSet.has(weekday);
+    const isSubmitted = Boolean(sess?.is_submitted);
+    if (!isSchoolDay && !isSubmitted) continue;
+
+    const monthShort = SHORT_MONTHS_ID[m - 1] || "";
+    const shortDay = SHORT_DAYS_ID[weekday] || "";
+
+    items.push({
+      dateStr: iso,
+      shortDay,
+      label: iso === todayStr ? "Hari Ini" : `${shortDay} ${dayNum}`,
+      subLabel: `${shortDay}, ${dayNum} ${monthShort}`,
+      fullDateLabel: formatReadableDateId(iso),
+      isToday: iso === todayStr,
+      isSchoolDay,
+      isSubmitted,
+      isMissing: isSchoolDay && !isSubmitted,
+      submittedBy: sess?.submitted_by || null,
+      submittedAt: sess?.submitted_at || null,
+      session: sess,
+    });
+  }
+  return items;
+}
+
+/**
+ * Returns distinct YYYY-MM months present in sessions (plus current month), newest first.
+ */
+export function getAvailablePresensiMonths(todayStr, sessions = []) {
+  const counts = new Map();
+  if (todayStr && /^\d{4}-\d{2}-\d{2}$/.test(todayStr)) {
+    counts.set(todayStr.slice(0, 7), 0);
+  }
+  sessions.forEach((s) => {
+    const m = String(s?.tanggal || "").slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(m)) return;
+    const prev = counts.get(m) || 0;
+    counts.set(m, prev + (s?.is_submitted ? 1 : 0));
+  });
+
+  return Array.from(counts.entries())
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([monthStr, submittedCount]) => {
+      const [y, m] = monthStr.split("-").map(Number);
+      const monthName = FULL_MONTHS_ID[m - 1] || monthStr;
+      return {
+        monthStr,
+        label: `${monthName} ${y}`,
+        submittedCount,
+      };
+    });
 }
 
 /**
