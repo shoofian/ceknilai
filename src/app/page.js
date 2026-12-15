@@ -60,6 +60,8 @@ function StudentPortalContent() {
   const [quickPin, setQuickPin] = useState("");
   const [forgotPinHint, setForgotPinHint] = useState(false);
   const [autoOpenReset, setAutoOpenReset] = useState(false);
+  const [pinFlowMode, setPinFlowMode] = useState(""); // "" | "setup" | "reset"
+  const [pinReturnTo, setPinReturnTo] = useState("");
   const [rememberNisn, setRememberNisn] = useState(false);
   const [pinRequired, setPinRequired] = useState(false);
   const [hasPin, setHasPin] = useState(false);
@@ -293,6 +295,8 @@ function StudentPortalContent() {
       const nisnParam = params.get("nisn");
       const kelasIdParam = params.get("kelasId");
       const fromParam = params.get("from");
+      const pinFlowParam = params.get("pinFlow");
+      const returnToParam = params.get("returnTo");
       queueMicrotask(() => {
         let shouldCleanUrl = false;
         if (kelas) {
@@ -306,6 +310,20 @@ function StudentPortalContent() {
           if (fromParam === "notif") {
             setFromNotifBanner(true);
           }
+          shouldCleanUrl = true;
+        }
+        if (pinFlowParam === "setup" || pinFlowParam === "reset") {
+          setPinFlowMode(pinFlowParam);
+          setLoginMode("dob");
+          if (pinFlowParam === "reset") {
+            setAutoOpenReset(true);
+          }
+          if (returnToParam && returnToParam.startsWith("/absen-kelas/")) {
+            setPinReturnTo(returnToParam);
+          }
+          shouldCleanUrl = true;
+        } else if (returnToParam && returnToParam.startsWith("/absen-kelas/")) {
+          setPinReturnTo(returnToParam);
           shouldCleanUrl = true;
         }
         if (shouldCleanUrl) {
@@ -595,13 +613,17 @@ function StudentPortalContent() {
         setSimulationScores({});
 
         if (!data.hasPin) {
-          try {
-            const dismissed = localStorage.getItem(`pin_prompt_dismissed_${resolvedNisn}`);
-            if (dismissed !== "true") {
+          if (pinFlowMode === "setup") {
+            setPinModalOpen(true);
+          } else {
+            try {
+              const dismissed = localStorage.getItem(`pin_prompt_dismissed_${resolvedNisn}`);
+              if (dismissed !== "true") {
+                setPinPromptOpen(true);
+              }
+            } catch (_) {
               setPinPromptOpen(true);
             }
-          } catch (_) {
-            setPinPromptOpen(true);
           }
         }
 
@@ -689,6 +711,13 @@ function StudentPortalContent() {
       setResetAnswer("");
       setResetNewPin("");
       setPinInput(newPinVal);
+      if (pinReturnTo && typeof window !== "undefined") {
+        const sep = pinReturnTo.includes("?") ? "&" : "?";
+        window.location.assign(
+          `${pinReturnTo}${sep}nisn=${encodeURIComponent(nisn.trim())}&pinReady=1`
+        );
+        return;
+      }
       await executeSearch(newPinVal, "dob");
     } catch (err) {
       setPinError(err.message || "Gagal mereset PIN.");
@@ -737,6 +766,13 @@ function StudentPortalContent() {
       setSetupCurrentPin("");
       setSetupNewPin("");
       setSetupAnswer("");
+      if (pinReturnTo && typeof window !== "undefined") {
+        const sep = pinReturnTo.includes("?") ? "&" : "?";
+        window.location.assign(
+          `${pinReturnTo}${sep}nisn=${encodeURIComponent(nisn.trim())}&pinReady=1`
+        );
+        return;
+      }
       await alertAsync(data.message || "PIN pengaman berhasil diaktifkan!");
     } catch (err) {
       setSetupError(err.message || "Gagal menyimpan PIN.");
@@ -997,6 +1033,59 @@ function StudentPortalContent() {
                   >
                     ✕
                   </button>
+                </div>
+              )}
+              {(pinFlowMode === "setup" || pinFlowMode === "reset") && (
+                <div
+                  style={{
+                    marginBottom: "14px",
+                    padding: "12px 14px",
+                    borderRadius: "12px",
+                    backgroundColor: "rgba(59, 130, 246, 0.08)",
+                    border: "1px solid rgba(59, 130, 246, 0.3)",
+                    color: "var(--text-primary)",
+                    fontSize: "0.78rem",
+                    lineHeight: 1.5,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "6px",
+                  }}
+                >
+                  <div style={{ fontWeight: "800", color: "var(--primary)", fontSize: "0.84rem" }}>
+                    {pinFlowMode === "setup"
+                      ? "🔑 Langkah Buat PIN untuk Presensi Kelas"
+                      : "🔓 Langkah Reset PIN untuk Presensi Kelas"}
+                  </div>
+                  <ol style={{ margin: 0, paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "2px" }}>
+                    <li>
+                      Masukkan <strong>NISN</strong> dan <strong>Tanggal Lahir</strong> Anda di bawah, lalu ketuk <strong>Lihat Nilai</strong>.
+                    </li>
+                    <li>
+                      {pinFlowMode === "setup"
+                        ? "Setelah masuk, buat PIN 6 digit pada jendela yang muncul."
+                        : "Jawab pertanyaan keamanan untuk membuat PIN 6 digit baru."}
+                    </li>
+                    <li>
+                      {pinReturnTo
+                        ? "Setelah selesai, Anda akan otomatis kembali ke halaman Presensi Kelas."
+                        : "Setelah selesai, kembali ke halaman Presensi Kelas untuk login."}
+                    </li>
+                  </ol>
+                  {pinReturnTo && (
+                    <a
+                      href={pinReturnTo}
+                      style={{
+                        alignSelf: "flex-start",
+                        fontSize: "0.75rem",
+                        fontWeight: "700",
+                        color: "var(--primary)",
+                        textDecoration: "none",
+                        marginTop: "2px",
+                      }}
+                    >
+                      ← Kembali ke Presensi Kelas
+                    </a>
+                  )}
                 </div>
               )}
               <div style={{ marginBottom: "14px", textAlign: "center" }}>

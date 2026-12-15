@@ -23,6 +23,7 @@ export default function AbsenKelasRepresentativePage() {
   const [nisnInput, setNisnInput] = useState("");
   const [studentPinInput, setStudentPinInput] = useState("");
   const [needsPinSetup, setNeedsPinSetup] = useState(false);
+  const [pinReadyNotice, setPinReadyNotice] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [authError, setAuthError] = useState("");
 
@@ -106,6 +107,27 @@ export default function AbsenKelasRepresentativePage() {
     },
     [kode, rombelInfo]
   );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const nisnParam = params.get("nisn");
+    const pinReadyParam = params.get("pinReady");
+    queueMicrotask(() => {
+      let clean = false;
+      if (nisnParam && nisnParam.trim()) {
+        setNisnInput(nisnParam.trim().replace(/\D/g, ""));
+        clean = true;
+      }
+      if (pinReadyParam === "1") {
+        setPinReadyNotice(true);
+        clean = true;
+      }
+      if (clean) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     if (!kode) return;
@@ -375,6 +397,15 @@ export default function AbsenKelasRepresentativePage() {
   }
 
   if (!authenticated) {
+    const cleanNisnForUrl = nisnInput.trim();
+    const returnPath = `/absen-kelas/${encodeURIComponent(String(kode || ""))}`;
+    const setupHref = `/?pinFlow=setup&returnTo=${encodeURIComponent(returnPath)}${
+      cleanNisnForUrl ? `&nisn=${encodeURIComponent(cleanNisnForUrl)}` : ""
+    }`;
+    const resetHref = `/?pinFlow=reset&returnTo=${encodeURIComponent(returnPath)}${
+      cleanNisnForUrl ? `&nisn=${encodeURIComponent(cleanNisnForUrl)}` : ""
+    }`;
+
     return (
       <div style={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", backgroundColor: "var(--bg-secondary)" }}>
         <form
@@ -400,6 +431,12 @@ export default function AbsenKelasRepresentativePage() {
             </p>
           </div>
 
+          {pinReadyNotice && (
+            <div style={{ padding: "10px 12px", borderRadius: "10px", backgroundColor: "rgba(16, 185, 129, 0.12)", border: "1px solid rgba(16, 185, 129, 0.35)", color: "#059669", fontSize: "0.78rem", fontWeight: "700", lineHeight: 1.4 }}>
+              ✓ PIN berhasil diatur! Masukkan PIN 6 digit Anda di bawah untuk masuk.
+            </div>
+          )}
+
           <div className="form-group" style={{ margin: 0 }}>
             <label className="form-label" style={{ fontSize: "0.82rem" }}>NISN Siswa</label>
             <input
@@ -419,16 +456,23 @@ export default function AbsenKelasRepresentativePage() {
           </div>
 
           <div className="form-group" style={{ margin: 0 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px", gap: "8px" }}>
               <label className="form-label" style={{ fontSize: "0.82rem", margin: 0 }}>PIN 6 Digit</label>
-              <Link
-                href="/"
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--primary)", textDecoration: "none" }}
-              >
-                Lupa / Belum punya PIN?
-              </Link>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <Link
+                  href={setupHref}
+                  style={{ fontSize: "0.74rem", fontWeight: "700", color: "var(--primary)", textDecoration: "none" }}
+                >
+                  Belum punya PIN?
+                </Link>
+                <span style={{ color: "var(--border-color)", fontSize: "0.74rem" }}>|</span>
+                <Link
+                  href={resetHref}
+                  style={{ fontSize: "0.74rem", fontWeight: "700", color: "var(--primary)", textDecoration: "none" }}
+                >
+                  Lupa PIN?
+                </Link>
+              </div>
             </div>
             <PinDigitInput
               value={studentPinInput}
@@ -442,13 +486,11 @@ export default function AbsenKelasRepresentativePage() {
               <span>⚠️ {authError}</span>
               {needsPinSetup && (
                 <Link
-                  href="/"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={setupHref}
                   className="btn btn-secondary"
                   style={{ width: "100%", textAlign: "center", fontSize: "0.78rem", fontWeight: "700", padding: "8px 12px", textDecoration: "none" }}
                 >
-                  🔑 Atur PIN di Halaman Cek Nilai →
+                  🔑 Buat PIN Sekarang (Otomatis Kembali) →
                 </Link>
               )}
             </div>
