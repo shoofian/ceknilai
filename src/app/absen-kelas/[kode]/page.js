@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import DailyPresensiEditor from "@/components/DailyPresensiEditor";
+import PinDigitInput from "@/components/PinDigitInput";
 import {
   buildPresensiDayStrip,
   formatReadableDateId,
@@ -18,15 +20,9 @@ export default function AbsenKelasRepresentativePage() {
   const [rombelInfo, setRombelInfo] = useState(null);
 
   const [repName, setRepName] = useState("Perwakilan Kelas");
-  const [authStep, setAuthStep] = useState("nisn"); // "nisn" | "pin" | "setup"
-  const [checkedStudentName, setCheckedStudentName] = useState("");
   const [nisnInput, setNisnInput] = useState("");
-  const [dobInput, setDobInput] = useState("");
   const [studentPinInput, setStudentPinInput] = useState("");
-  const [newPinInput, setNewPinInput] = useState("");
-  const [confirmPinInput, setConfirmPinInput] = useState("");
-  const [securityQuestion, setSecurityQuestion] = useState("Apa nama SD asal Anda?");
-  const [securityAnswer, setSecurityAnswer] = useState("");
+  const [needsPinSetup, setNeedsPinSetup] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [authError, setAuthError] = useState("");
 
@@ -162,106 +158,32 @@ export default function AbsenKelasRepresentativePage() {
     };
   }, [kode]);
 
-  const handleCheckNisn = async (e) => {
-    e.preventDefault();
-    if (!nisnInput.trim() || verifying) return;
-    setVerifying(true);
-    setAuthError("");
-    try {
-      const res = await fetch(`/api/absen-kelas/${encodeURIComponent(kode)}`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "check_nisn",
-          nisn: nisnInput.trim(),
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setAuthError(data.error || "NISN tidak dapat diverifikasi.");
-        return;
-      }
-      setCheckedStudentName(data.studentName || "");
-      setStudentPinInput("");
-      setNewPinInput("");
-      setConfirmPinInput("");
-      setAuthStep(data.hasPin ? "pin" : "setup");
-    } catch {
-      setAuthError("Terjadi kesalahan jaringan saat memeriksa NISN.");
-    } finally {
-      setVerifying(false);
-    }
-  };
-
   const handleLoginWithPin = async (e) => {
     e.preventDefault();
     if (!nisnInput.trim() || studentPinInput.length !== 6 || verifying) return;
     setVerifying(true);
     setAuthError("");
+    setNeedsPinSetup(false);
     try {
       const res = await fetch(`/api/absen-kelas/${encodeURIComponent(kode)}`, {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "login",
           nisn: nisnInput.trim(),
           studentPin: studentPinInput.trim(),
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setAuthError(data.error || "PIN tidak sesuai.");
+        setAuthError(data.error || "NISN atau PIN tidak sesuai.");
+        setNeedsPinSetup(Boolean(data.needsPinSetup));
         return;
       }
       setStudentPinInput("");
       await loadData();
     } catch {
-      setAuthError("Terjadi kesalahan jaringan saat memverifikasi PIN.");
-    } finally {
-      setVerifying(false);
-    }
-  };
-
-  const handleSetupAndLogin = async (e) => {
-    e.preventDefault();
-    if (!nisnInput.trim() || verifying) return;
-    if (!/^\d{6}$/.test(newPinInput)) {
-      setAuthError("PIN baru harus berupa tepat 6 digit angka.");
-      return;
-    }
-    if (newPinInput !== confirmPinInput) {
-      setAuthError("Konfirmasi PIN tidak sama dengan PIN baru.");
-      return;
-    }
-    setVerifying(true);
-    setAuthError("");
-    try {
-      const res = await fetch(`/api/absen-kelas/${encodeURIComponent(kode)}`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "setup_and_login",
-          nisn: nisnInput.trim(),
-          tanggalLahir: dobInput.trim(),
-          newPin: newPinInput.trim(),
-          question: securityQuestion.trim(),
-          answer: securityAnswer.trim(),
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setAuthError(data.error || "Gagal membuat PIN baru.");
-        return;
-      }
-      setNewPinInput("");
-      setConfirmPinInput("");
-      setSecurityAnswer("");
-      await loadData();
-    } catch {
-      setAuthError("Terjadi kesalahan jaringan saat menyimpan PIN baru.");
+      setAuthError("Terjadi kesalahan jaringan saat memverifikasi login.");
     } finally {
       setVerifying(false);
     }
@@ -453,17 +375,10 @@ export default function AbsenKelasRepresentativePage() {
   }
 
   if (!authenticated) {
-    const onSubmitAuth =
-      authStep === "nisn"
-        ? handleCheckNisn
-        : authStep === "pin"
-          ? handleLoginWithPin
-          : handleSetupAndLogin;
-
     return (
       <div style={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", backgroundColor: "var(--bg-secondary)" }}>
         <form
-          onSubmit={onSubmitAuth}
+          onSubmit={handleLoginWithPin}
           className="glass-card animate-fade-in"
           style={{
             width: "100%",
@@ -481,184 +396,71 @@ export default function AbsenKelasRepresentativePage() {
               Presensi Harian Kelas {rombelInfo?.tingkatan} {rombelInfo?.rombelNama}
             </h1>
             <p style={{ margin: "6px 0 0 0", fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
-              {authStep === "nisn"
-                ? "Masukkan NISN Anda untuk masuk. Perangkat ini akan diingat selama 30 hari."
-                : authStep === "pin"
-                  ? "Masukkan PIN 6 digit Anda (sama dengan PIN halaman Cek Nilai)."
-                  : "Anda belum memiliki PIN. Buat PIN baru sekarang (otomatis sinkron dengan Cek Nilai)."}
+              Masuk dengan NISN &amp; PIN 6 digit (sama dengan halaman Cek Nilai). Perangkat ini akan diingat selama 30 hari.
             </p>
           </div>
 
-          {authStep === "nisn" && (
-            <div className="form-group" style={{ margin: 0 }}>
-              <label className="form-label" style={{ fontSize: "0.82rem" }}>NISN Siswa</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={nisnInput}
-                onChange={(e) => setNisnInput(e.target.value.replace(/\D/g, ""))}
-                placeholder="Masukkan NISN Anda"
-                className="form-input"
-                style={{ width: "100%", padding: "10px 12px", fontSize: "16px" }}
-                autoFocus
-                required
-              />
-            </div>
-          )}
-
-          {authStep !== "nisn" && (
-            <div
-              style={{
-                padding: "10px 12px",
-                borderRadius: "10px",
-                border: "1px solid var(--border-color)",
-                backgroundColor: "var(--bg-secondary)",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: "8px",
+          <div className="form-group" style={{ margin: 0 }}>
+            <label className="form-label" style={{ fontSize: "0.82rem" }}>NISN Siswa</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={nisnInput}
+              onChange={(e) => {
+                setNisnInput(e.target.value.replace(/\D/g, ""));
+                setNeedsPinSetup(false);
               }}
-            >
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: "0.84rem", fontWeight: "800", color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {checkedStudentName || "Siswa"}
-                </div>
-                <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
-                  NISN: {nisnInput}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthStep("nisn");
-                  setAuthError("");
-                }}
-                className="rep-today-link"
+              placeholder="Masukkan NISN Anda"
+              className="form-input"
+              style={{ width: "100%", padding: "10px 12px", fontSize: "16px" }}
+              autoFocus
+              required
+            />
+          </div>
+
+          <div className="form-group" style={{ margin: 0 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+              <label className="form-label" style={{ fontSize: "0.82rem", margin: 0 }}>PIN 6 Digit</label>
+              <Link
+                href="/"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--primary)", textDecoration: "none" }}
               >
-                Ganti NISN
-              </button>
+                Lupa / Belum punya PIN?
+              </Link>
             </div>
-          )}
-
-          {authStep === "pin" && (
-            <div className="form-group" style={{ margin: 0 }}>
-              <label className="form-label" style={{ fontSize: "0.82rem" }}>PIN Siswa (6 digit)</label>
-              <input
-                type="password"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={6}
-                value={studentPinInput}
-                onChange={(e) => setStudentPinInput(e.target.value.replace(/\D/g, ""))}
-                placeholder="••••••"
-                className="form-input"
-                style={{ width: "100%", padding: "10px 12px", fontSize: "16px", textAlign: "center", letterSpacing: "0.25em", fontWeight: "800" }}
-                autoFocus
-                required
-              />
-            </div>
-          )}
-
-          {authStep === "setup" && (
-            <>
-              <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label" style={{ fontSize: "0.82rem" }}>Verifikasi Tanggal Lahir</label>
-                <input
-                  type="date"
-                  value={dobInput}
-                  onChange={(e) => setDobInput(e.target.value)}
-                  className="form-input"
-                  style={{ width: "100%", padding: "10px 12px", fontSize: "16px" }}
-                  required
-                />
-              </div>
-
-              <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label" style={{ fontSize: "0.82rem" }}>Buat PIN Baru (6 digit angka)</label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={6}
-                  value={newPinInput}
-                  onChange={(e) => setNewPinInput(e.target.value.replace(/\D/g, ""))}
-                  placeholder="6 digit angka"
-                  className="form-input"
-                  style={{ width: "100%", padding: "10px 12px", fontSize: "16px", textAlign: "center", letterSpacing: "0.2em", fontWeight: "700" }}
-                  required
-                />
-              </div>
-
-              <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label" style={{ fontSize: "0.82rem" }}>Konfirmasi PIN Baru</label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={6}
-                  value={confirmPinInput}
-                  onChange={(e) => setConfirmPinInput(e.target.value.replace(/\D/g, ""))}
-                  placeholder="Ulangi 6 digit PIN"
-                  className="form-input"
-                  style={{ width: "100%", padding: "10px 12px", fontSize: "16px", textAlign: "center", letterSpacing: "0.2em", fontWeight: "700" }}
-                  required
-                />
-              </div>
-
-              <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label" style={{ fontSize: "0.82rem" }}>Pertanyaan Keamanan (Untuk Lupa PIN)</label>
-                <select
-                  value={securityQuestion}
-                  onChange={(e) => setSecurityQuestion(e.target.value)}
-                  className="form-input"
-                  style={{ width: "100%", padding: "10px 12px", fontSize: "16px" }}
-                >
-                  <option value="Apa nama SD asal Anda?">Apa nama SD asal Anda?</option>
-                  <option value="Siapa nama ibu kandung Anda?">Siapa nama ibu kandung Anda?</option>
-                  <option value="Apa makanan favorit Anda?">Apa makanan favorit Anda?</option>
-                  <option value="Apa hobi favorit Anda?">Apa hobi favorit Anda?</option>
-                </select>
-              </div>
-
-              <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label" style={{ fontSize: "0.82rem" }}>Jawaban Keamanan</label>
-                <input
-                  type="text"
-                  value={securityAnswer}
-                  onChange={(e) => setSecurityAnswer(e.target.value)}
-                  placeholder="Minimal 2 huruf"
-                  className="form-input"
-                  style={{ width: "100%", padding: "10px 12px", fontSize: "16px" }}
-                  required
-                />
-              </div>
-            </>
-          )}
+            <PinDigitInput
+              value={studentPinInput}
+              onChange={setStudentPinInput}
+              disabled={verifying}
+            />
+          </div>
 
           {authError && (
-            <div style={{ padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(239, 68, 68, 0.1)", color: "#dc2626", fontSize: "0.8rem", fontWeight: "700" }}>
-              ⚠️ {authError}
+            <div style={{ padding: "10px 12px", borderRadius: "10px", backgroundColor: "rgba(239, 68, 68, 0.1)", color: "#dc2626", fontSize: "0.8rem", fontWeight: "700", display: "flex", flexDirection: "column", gap: "8px" }}>
+              <span>⚠️ {authError}</span>
+              {needsPinSetup && (
+                <Link
+                  href="/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary"
+                  style={{ width: "100%", textAlign: "center", fontSize: "0.78rem", fontWeight: "700", padding: "8px 12px", textDecoration: "none" }}
+                >
+                  🔑 Atur PIN di Halaman Cek Nilai →
+                </Link>
+              )}
             </div>
           )}
 
           <button
             type="submit"
-            disabled={
-              verifying ||
-              !nisnInput.trim() ||
-              (authStep === "pin" && studentPinInput.length !== 6) ||
-              (authStep === "setup" && (newPinInput.length !== 6 || confirmPinInput.length !== 6 || !dobInput || securityAnswer.trim().length < 2))
-            }
+            disabled={verifying || !nisnInput.trim() || studentPinInput.length !== 6}
             className="btn btn-primary"
             style={{ width: "100%", minHeight: "44px", fontSize: "0.9rem", fontWeight: "700" }}
           >
-            {verifying
-              ? "Memproses..."
-              : authStep === "nisn"
-                ? "Lanjut →"
-                : authStep === "pin"
-                  ? "🔓 Masuk & Ingat Perangkat"
-                  : "💾 Simpan PIN & Masuk"}
+            {verifying ? "Memverifikasi..." : "🔓 Masuk & Ingat Perangkat"}
           </button>
         </form>
       </div>

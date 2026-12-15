@@ -565,7 +565,7 @@ export default function WalikelasDailyPresensiPanel({
                     type="button"
                     onClick={() =>
                       handleCopy(
-                        `Halo perwakilan Kelas ${tingkatan} ${rombelNama},\nSilakan isi presensi harian kelas setiap pagi melalui tautan ini:\n${shareUrl}\n\nCukup masuk sekali menggunakan NISN & PIN Pribadi (atau Tanggal Lahir) Anda, lalu simpan ke Bookmark/Home Screen HP agar tidak perlu login ulang.`,
+                        `Halo perwakilan Kelas ${tingkatan} ${rombelNama},\nSilakan isi presensi harian kelas setiap pagi melalui tautan ini:\n${shareUrl}\n\nCukup masuk sekali menggunakan NISN & PIN 6 digit (yang sudah diatur di halaman Cek Nilai), lalu simpan ke Bookmark/Home Screen HP agar tidak perlu login ulang.`,
                         "Pesan undangan WA"
                       )
                     }

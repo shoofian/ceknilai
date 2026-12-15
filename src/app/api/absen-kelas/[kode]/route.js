@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSiswaPinConfig, supabase } from '@/lib/db';
 import { getExpectedAcademicTerm } from '@/lib/semesterPhase';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
-import { setupFirstTimeStudentPin, verifyStudentPortalCredentials } from '@/lib/studentAuth';
+import { verifyStudentPortalCredentials } from '@/lib/studentAuth';
 import {
   REP_COOKIE_NAME,
   ensureTodayDailySessionIfDue,
@@ -135,11 +135,14 @@ export async function POST(request, { params }) {
     }
 
     const body = await request.json();
-    const action = String(body.action || 'login').trim();
     const nisn = String(body.nisn || '').trim();
+    const studentPin = body.studentPin ? String(body.studentPin).trim() : '';
 
     if (!nisn) {
       return NextResponse.json({ error: 'NISN siswa wajib diisi.' }, { status: 400 });
+    }
+    if (!/^\d{6}$/.test(studentPin)) {
+      return NextResponse.json({ error: 'PIN 6 digit wajib diisi.' }, { status: 400 });
     }
 
     // Verify that the student actually belongs to this class rombel
@@ -158,45 +161,28 @@ export async function POST(request, { params }) {
       );
     }
 
-    // Step 1: Check whether this student already has a synchronized PIN from Cek Nilai
-    if (action === 'check_nisn') {
-      const { pinConfig } = await getSiswaPinConfig(nisn, null);
-      return NextResponse.json({
-        existsInClass: true,
-        hasPin: Boolean(pinConfig?.pinHash),
-        studentName: matchedStudent.nama,
-      });
+    // Ensure student has already set up a 6-digit PIN in the main Cek Nilai portal
+    const { pinConfig } = await getSiswaPinConfig(nisn, null);
+    if (!pinConfig?.pinHash) {
+      return NextResponse.json(
+        {
+          error: 'Anda belum mengatur PIN 6 digit. Silakan atur PIN terlebih dahulu di halaman Cek Nilai.',
+          needsPinSetup: true,
+        },
+        { status: 400 }
+      );
     }
 
-    // Step 2B: First-time PIN creation (synchronized with Cek Nilai) + immediate login
-    if (action === 'setup_and_login') {
-      const setupResult = await setupFirstTimeStudentPin({
-        nisn,
-        tanggalLahir: body.tanggalLahir,
-        newPin: body.newPin,
-        question: body.question,
-        answer: body.answer,
-      });
-      if (!setupResult.ok) {
-        return NextResponse.json(
-          { error: setupResult.error },
-          { status: setupResult.status || 400 }
-        );
-      }
-    } else {
-      // Step 2A: Login using NISN + 6-digit PIN
-      const studentPin = body.studentPin ? String(body.studentPin).trim() : null;
-      const credCheck = await verifyStudentPortalCredentials({
-        nisn,
-        pin: studentPin,
-        loginMode: 'pin',
-      });
-      if (!credCheck.ok) {
-        return NextResponse.json(
-          { error: credCheck.error },
-          { status: credCheck.status || 401 }
-        );
-      }
+    const credCheck = await verifyStudentPortalCredentials({
+      nisn,
+      pin: studentPin,
+      loginMode: 'pin',
+    });
+    if (!credCheck.ok) {
+      return NextResponse.json(
+        { error: credCheck.error },
+        { status: credCheck.status || 401 }
+      );
     }
 
     const officialRepName = String(matchedStudent.nama || 'Perwakilan Kelas').trim().slice(0, 60);
