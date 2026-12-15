@@ -202,15 +202,6 @@ export default function WalikelasDailyPresensiPanel({
   };
 
   const handleSaveConfig = async (regenerateCode = false) => {
-    if (!config && !/^\d{4,6}$/.test(pinDraft.trim())) {
-      await alertAsync("Masukkan PIN 4–6 digit angka terlebih dahulu untuk mengaktifkan akses perwakilan kelas.", "PIN Diperlukan");
-      return;
-    }
-    if (pinDraft.trim() && !/^\d{4,6}$/.test(pinDraft.trim())) {
-      await alertAsync("PIN harus terdiri dari 4 hingga 6 digit angka.", "Format PIN Salah");
-      return;
-    }
-
     setSavingConfig(true);
     try {
       const res = await fetch("/api/walikelas/presensi-harian", {
@@ -221,7 +212,6 @@ export default function WalikelasDailyPresensiPanel({
           rombel_nama: rombelNama,
           is_enabled: isEnabled,
           active_days: activeDays,
-          pin: pinDraft.trim() || undefined,
           regenerate_code: regenerateCode,
         }),
       });
@@ -514,23 +504,8 @@ export default function WalikelasDailyPresensiPanel({
               </div>
             </div>
 
-            {/* PIN & Save Config */}
-            <div style={{ display: "flex", alignItems: "flex-end", gap: "10px", flexWrap: "wrap" }}>
-              <div style={{ flex: "1 1 200px" }}>
-                <label style={{ display: "block", fontSize: "0.78rem", fontWeight: "700", color: "var(--text-primary)", marginBottom: "4px" }}>
-                  {config?.has_pin ? "Ganti PIN Kelas (Opsional, 4–6 angka)" : "Buat PIN Kelas (Wajib 4–6 angka)"}
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={pinDraft}
-                  onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, ""))}
-                  placeholder={config?.has_pin ? "Kosongkan jika tidak diubah" : "Contoh: 123456"}
-                  className="form-input"
-                  style={{ width: "100%", padding: "8px 12px", fontSize: "16px", minHeight: "40px" }}
-                />
-              </div>
+            {/* Save Config & Reset Link */}
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <button
                 type="button"
                 disabled={savingConfig}
@@ -590,7 +565,7 @@ export default function WalikelasDailyPresensiPanel({
                     type="button"
                     onClick={() =>
                       handleCopy(
-                        `Halo perwakilan Kelas ${tingkatan} ${rombelNama},\nSilakan isi presensi harian kelas setiap pagi melalui tautan ini:\n${shareUrl}\n\nCukup masukkan PIN dari Wali Kelas sekali, lalu simpan ke Bookmark/Home Screen HP agar tidak perlu login ulang.`,
+                        `Halo perwakilan Kelas ${tingkatan} ${rombelNama},\nSilakan isi presensi harian kelas setiap pagi melalui tautan ini:\n${shareUrl}\n\nCukup masuk sekali menggunakan NISN & PIN Pribadi (atau Tanggal Lahir) Anda, lalu simpan ke Bookmark/Home Screen HP agar tidak perlu login ulang.`,
                         "Pesan undangan WA"
                       )
                     }

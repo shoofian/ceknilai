@@ -12,7 +12,6 @@ import {
   mergeDailySessionEntries,
   normalizeActiveDays,
   signRepresentativeToken,
-  verifyDailyPin,
   verifyRepresentativeToken,
 } from '@/lib/presensiHarian';
 
@@ -136,15 +135,10 @@ export async function POST(request, { params }) {
     }
 
     const body = await request.json();
-    const classPin = String(body.pin || '').trim();
     const nisn = String(body.nisn || '').trim();
     const loginMode = body.loginMode === 'pin' ? 'pin' : 'dob';
     const tanggalLahir = body.tanggalLahir ? String(body.tanggalLahir).trim() : null;
     const studentPin = body.studentPin ? String(body.studentPin).trim() : null;
-
-    if (!verifyDailyPin(classPin, config.pin_hash)) {
-      return NextResponse.json({ error: 'PIN kelas tidak sesuai. Periksa kembali PIN dari Wali Kelas.' }, { status: 401 });
-    }
 
     if (!nisn) {
       return NextResponse.json({ error: 'NISN siswa wajib diisi untuk masuk.' }, { status: 400 });

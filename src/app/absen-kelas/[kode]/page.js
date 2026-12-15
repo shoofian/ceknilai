@@ -22,7 +22,6 @@ export default function AbsenKelasRepresentativePage() {
   const [loginMode, setLoginMode] = useState("pin"); // "pin" | "dob"
   const [dobInput, setDobInput] = useState("");
   const [studentPinInput, setStudentPinInput] = useState("");
-  const [pinInput, setPinInput] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [authError, setAuthError] = useState("");
 
@@ -160,7 +159,7 @@ export default function AbsenKelasRepresentativePage() {
 
   const handleVerifyPin = async (e) => {
     e.preventDefault();
-    if (!pinInput.trim() || !nisnInput.trim() || verifying) return;
+    if (!nisnInput.trim() || verifying) return;
     setVerifying(true);
     setAuthError("");
     try {
@@ -169,7 +168,6 @@ export default function AbsenKelasRepresentativePage() {
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          pin: pinInput.trim(),
           nisn: nisnInput.trim(),
           loginMode,
           tanggalLahir: loginMode === "dob" ? dobInput.trim() : null,
@@ -182,7 +180,6 @@ export default function AbsenKelasRepresentativePage() {
         setVerifying(false);
         return;
       }
-      setPinInput("");
       setStudentPinInput("");
       await loadData();
     } catch {
@@ -399,7 +396,7 @@ export default function AbsenKelasRepresentativePage() {
               Presensi Harian Kelas {rombelInfo?.tingkatan} {rombelInfo?.rombelNama}
             </h1>
             <p style={{ margin: "6px 0 0 0", fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
-              Masuk dengan akun siswa Anda + PIN Kelas dari Wali Kelas. Perangkat ini akan diingat selama 30 hari.
+              Masuk dengan akun siswa Anda. Perangkat ini akan diingat selama 30 hari.
             </p>
           </div>
 
@@ -483,22 +480,6 @@ export default function AbsenKelasRepresentativePage() {
             </>
           )}
 
-          <div className="form-group" style={{ margin: 0 }}>
-            <label className="form-label" style={{ fontSize: "0.82rem" }}>PIN Akses Kelas (dari Wali Kelas)</label>
-            <input
-              type="password"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={6}
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ""))}
-              placeholder="4–6 digit PIN kelas"
-              className="form-input"
-              style={{ width: "100%", padding: "10px 12px", fontSize: "16px", textAlign: "center", letterSpacing: "0.25em", fontWeight: "800" }}
-              required
-            />
-          </div>
-
           {authError && (
             <div style={{ padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(239, 68, 68, 0.1)", color: "#dc2626", fontSize: "0.8rem", fontWeight: "700" }}>
               ⚠️ {authError}
@@ -507,7 +488,7 @@ export default function AbsenKelasRepresentativePage() {
 
           <button
             type="submit"
-            disabled={verifying || pinInput.length < 4 || !nisnInput.trim()}
+            disabled={verifying || !nisnInput.trim()}
             className="btn btn-primary"
             style={{ width: "100%", minHeight: "44px", fontSize: "0.9rem", fontWeight: "700" }}
           >

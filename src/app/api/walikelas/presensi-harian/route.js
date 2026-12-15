@@ -171,14 +171,7 @@ export async function POST(request) {
     const newPinRaw = body.pin !== undefined ? String(body.pin).trim() : null;
     if (newPinRaw !== null && newPinRaw !== '' && !/^\d{4,6}$/.test(newPinRaw)) {
       return NextResponse.json(
-        { error: 'PIN akses perwakilan kelas harus berupa 4 hingga 6 digit angka.' },
-        { status: 400 }
-      );
-    }
-
-    if (!existing && (!newPinRaw || !/^\d{4,6}$/.test(newPinRaw))) {
-      return NextResponse.json(
-        { error: 'Buat PIN 4–6 digit terlebih dahulu untuk mengaktifkan link perwakilan.' },
+        { error: 'PIN harus berupa 4 hingga 6 digit angka.' },
         { status: 400 }
       );
     }
@@ -202,7 +195,7 @@ export async function POST(request) {
       rombel_nama: existing?.rombel_nama || rombelNama,
       wali_username: username,
       access_code: accessCode,
-      pin_hash: newPinRaw ? hashDailyPin(newPinRaw) : existing.pin_hash,
+      pin_hash: newPinRaw ? hashDailyPin(newPinRaw) : (existing?.pin_hash || null),
       pin_version: existing ? (shouldRotateVersion ? (existing.pin_version || 1) + 1 : existing.pin_version) : 1,
       is_enabled: body.is_enabled !== undefined ? Boolean(body.is_enabled) : existing ? existing.is_enabled : true,
       active_days: activeDays,
