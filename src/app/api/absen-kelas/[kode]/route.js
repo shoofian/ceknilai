@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/db';
 import { getExpectedAcademicTerm } from '@/lib/semesterPhase';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+import { verifyStudentPortalCredentials } from '@/lib/studentAuth';
 import {
+  REP_COOKIE_NAME,
   ensureTodayDailySessionIfDue,
   getRombelStudentsForDaily,
   getWitaDateParts,
+  isDateWithinRepWindow,
   mergeDailySessionEntries,
   normalizeActiveDays,
   signRepresentativeToken,
@@ -26,7 +30,9 @@ async function loadConfigByCode(kode) {
 }
 
 async function authorizeRep(request, config) {
-  const token = request.headers.get('x-rep-token');
+  const cookieToken = request.cookies?.get(REP_COOKIE_NAME)?.value;
+  const headerToken = request.headers.get('x-rep-token');
+  const token = cookieToken || headerToken;
   if (!token) return null;
   const payload = await verifyRepresentativeToken(token);
   if (!payload) return null;
@@ -89,14 +95,17 @@ export async function GET(request, { params }) {
     return NextResponse.json({
       authenticated: true,
       repName: repPayload.repName || 'Perwakilan Kelas',
+      repNisn: repPayload.nisn || null,
       rombelInfo: {
         tingkatan: config.tingkatan,
         rombelNama: config.rombel_nama,
         todayWita: wita.dateStr,
         activeDays: normalizeActiveDays(config.active_days),
+        maxPastDays: 7,
       },
       tanggal: validDate,
       session: session || null,
+      isLockedByWali: Boolean(session?.submitted_by?.startsWith('Wali Kelas')),
       recentSessions: recentSessions || [],
       students,
     });
@@ -109,6 +118,15 @@ export async function GET(request, { params }) {
 export async function POST(request, { params }) {
   try {
     const { kode } = await params;
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`rep-login:${ip}:${kode}`, { limit: 6, windowMs: 15 * 60 * 1000 });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Terlalu banyak percobaan login. Silakan tunggu 15 menit lagi.' },
+        { status: 429 }
+      );
+    }
+
     const config = await loadConfigByCode(kode);
     if (!config || !config.is_enabled) {
       return NextResponse.json(
@@ -118,12 +136,47 @@ export async function POST(request, { params }) {
     }
 
     const body = await request.json();
-    const pin = String(body.pin || '').trim();
-    const repName = String(body.repName || 'Perwakilan Kelas').trim().slice(0, 60) || 'Perwakilan Kelas';
+    const classPin = String(body.pin || '').trim();
+    const nisn = String(body.nisn || '').trim();
+    const loginMode = body.loginMode === 'pin' ? 'pin' : 'dob';
+    const tanggalLahir = body.tanggalLahir ? String(body.tanggalLahir).trim() : null;
+    const studentPin = body.studentPin ? String(body.studentPin).trim() : null;
 
-    if (!verifyDailyPin(pin, config.pin_hash)) {
+    if (!verifyDailyPin(classPin, config.pin_hash)) {
       return NextResponse.json({ error: 'PIN kelas tidak sesuai. Periksa kembali PIN dari Wali Kelas.' }, { status: 401 });
     }
+
+    if (!nisn) {
+      return NextResponse.json({ error: 'NISN siswa wajib diisi untuk masuk.' }, { status: 400 });
+    }
+
+    const credCheck = await verifyStudentPortalCredentials({
+      nisn,
+      tanggalLahir,
+      pin: studentPin,
+      loginMode,
+    });
+    if (!credCheck.ok) {
+      return NextResponse.json({ error: credCheck.error }, { status: credCheck.status || 401 });
+    }
+
+    // Verify that the authenticated student actually belongs to this class rombel
+    const rombelStudents = await getRombelStudentsForDaily(
+      config.sekolah_id,
+      config.tingkatan,
+      config.rombel_nama
+    );
+    const matchedStudent = rombelStudents.find(
+      (s) => String(s.nisn).trim() === credCheck.cleanNisn
+    );
+    if (!matchedStudent) {
+      return NextResponse.json(
+        { error: 'NISN Anda tidak terdaftar pada kelas ini.' },
+        { status: 403 }
+      );
+    }
+
+    const officialRepName = String(matchedStudent.nama || 'Perwakilan Kelas').trim().slice(0, 60);
 
     const token = await signRepresentativeToken({
       scope: 'walikelas_presensi_rep',
@@ -132,23 +185,53 @@ export async function POST(request, { params }) {
       sekolahId: config.sekolah_id,
       tingkatan: Number(config.tingkatan),
       rombelNama: config.rombel_nama,
-      repName,
+      nisn: credCheck.cleanNisn,
+      repName: officialRepName,
     });
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       success: true,
-      token,
-      repName,
+      repName: officialRepName,
+      repNisn: credCheck.cleanNisn,
     });
+    res.cookies.set(REP_COOKIE_NAME, token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 30 * 24 * 60 * 60, // 30 days
+    });
+    return res;
   } catch (error) {
     console.error('Error in POST /api/absen-kelas/[kode]:', error);
-    return NextResponse.json({ error: 'Gagal memverifikasi PIN kelas.' }, { status: 500 });
+    return NextResponse.json({ error: 'Gagal memverifikasi login perwakilan kelas.' }, { status: 500 });
   }
+}
+
+export async function DELETE() {
+  const res = NextResponse.json({ success: true });
+  res.cookies.set(REP_COOKIE_NAME, '', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
+  return res;
 }
 
 export async function PUT(request, { params }) {
   try {
     const { kode } = await params;
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`rep-save:${ip}:${kode}`, { limit: 30, windowMs: 60 * 1000 });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Terlalu banyak permintaan simpan. Coba lagi sebentar.' },
+        { status: 429 }
+      );
+    }
+
     const config = await loadConfigByCode(kode);
     if (!config || !config.is_enabled) {
       return NextResponse.json(
@@ -171,8 +254,22 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: 'Format tanggal tidak valid (YYYY-MM-DD).' }, { status: 400 });
     }
 
+    const wita = getWitaDateParts();
+    if (!isDateWithinRepWindow(tanggal, wita.dateStr, 7)) {
+      return NextResponse.json(
+        {
+          error:
+            tanggal > wita.dateStr
+              ? 'Tidak dapat mengisi presensi untuk tanggal masa depan.'
+              : 'Perwakilan hanya dapat mengisi presensi hingga 7 hari ke belakang. Hubungi Wali Kelas untuk tanggal lebih lama.',
+        },
+        { status: 403 }
+      );
+    }
+
+    // Lock actor identity to the verified JWT payload (prevent spoofing via body.repName)
     const repName =
-      String(body.repName || repPayload.repName || 'Perwakilan Kelas').trim().slice(0, 60) ||
+      String(repPayload.repName || 'Perwakilan Kelas').trim().slice(0, 60) ||
       'Perwakilan Kelas';
 
     const { data: existingSession } = await supabase
@@ -183,6 +280,13 @@ export async function PUT(request, { params }) {
       .ilike('rombel_nama', config.rombel_nama.trim())
       .eq('tanggal', tanggal)
       .maybeSingle();
+
+    if (existingSession?.submitted_by && String(existingSession.submitted_by).startsWith('Wali Kelas')) {
+      return NextResponse.json(
+        { error: 'Presensi tanggal ini sudah diverifikasi oleh Wali Kelas dan terkunci untuk perwakilan.' },
+        { status: 403 }
+      );
+    }
 
     const nowIso = new Date().toISOString();
     const { entries: mergedEntries, conflicts } = mergeDailySessionEntries({

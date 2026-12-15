@@ -15,10 +15,17 @@ export const WEEKDAY_OPTIONS = [
 
 export const DEFAULT_ACTIVE_DAYS = [1, 2, 3, 4, 5];
 
-const FALLBACK_SECRET = 'ceknilai-super-secret-jwt-key-2026';
+export const REP_COOKIE_NAME = 'ceknilai_rep_session';
+const DEV_FALLBACK_SECRET = 'ceknilai-dev-only-jwt-secret-2026';
 
 function getRepJwtKey() {
-  const secret = process.env.JWT_SECRET || FALLBACK_SECRET;
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('JWT_SECRET environment variable must be configured in production.');
+    }
+    return new TextEncoder().encode(DEV_FALLBACK_SECRET);
+  }
   return new TextEncoder().encode(secret);
 }
 
@@ -101,8 +108,22 @@ export async function signRepresentativeToken(payload) {
   return new SignJWT(payload)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime('180d')
+    .setExpirationTime('30d')
     .sign(getRepJwtKey());
+}
+
+/**
+ * Validates that a YYYY-MM-DD date is not in the future and not older than maxPastDays from todayStr.
+ */
+export function isDateWithinRepWindow(tanggal, todayStr, maxPastDays = 7) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal) || !/^\d{4}-\d{2}-\d{2}$/.test(todayStr)) {
+    return false;
+  }
+  if (tanggal > todayStr) return false;
+  const [ty, tm, td] = todayStr.split('-').map(Number);
+  const [y, m, d] = tanggal.split('-').map(Number);
+  const diffDays = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86400000);
+  return diffDays >= 0 && diffDays <= maxPastDays;
 }
 
 export async function verifyRepresentativeToken(token) {

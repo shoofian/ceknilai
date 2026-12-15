@@ -17,13 +17,18 @@ export default function AbsenKelasRepresentativePage() {
   const [authenticated, setAuthenticated] = useState(false);
   const [rombelInfo, setRombelInfo] = useState(null);
 
-  const [repName, setRepName] = useState("Ketua Kelas");
+  const [repName, setRepName] = useState("Perwakilan Kelas");
+  const [nisnInput, setNisnInput] = useState("");
+  const [loginMode, setLoginMode] = useState("pin"); // "pin" | "dob"
+  const [dobInput, setDobInput] = useState("");
+  const [studentPinInput, setStudentPinInput] = useState("");
   const [pinInput, setPinInput] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [authError, setAuthError] = useState("");
 
   const [selectedDate, setSelectedDate] = useState("");
   const [session, setSession] = useState(null);
+  const [isLockedByWali, setIsLockedByWali] = useState(false);
   const [recentSessions, setRecentSessions] = useState([]);
   const [students, setStudents] = useState([]);
   const [switchingDate, setSwitchingDate] = useState(false);
@@ -35,8 +40,6 @@ export default function AbsenKelasRepresentativePage() {
 
   const sessionCacheRef = useRef({});
   const activeRequestDateRef = useRef("");
-  const tokenStorageKey = `ceknilai_rep_token_${kode}`;
-  const nameStorageKey = `ceknilai_rep_name_${kode}`;
 
   const loadData = useCallback(
     async (dateOverride = null, { silent = false } = {}) => {
@@ -47,15 +50,9 @@ export default function AbsenKelasRepresentativePage() {
       }
       setErrorMsg("");
       try {
-        const storedToken =
-          typeof window !== "undefined" ? localStorage.getItem(tokenStorageKey) : null;
-        const storedName =
-          typeof window !== "undefined" ? localStorage.getItem(nameStorageKey) : null;
-        if (storedName) setRepName(storedName);
-
         const qs = dateOverride ? `?tanggal=${encodeURIComponent(dateOverride)}` : "";
         const res = await fetch(`/api/absen-kelas/${encodeURIComponent(kode)}${qs}`, {
-          headers: storedToken ? { "x-rep-token": storedToken } : {},
+          credentials: "same-origin",
         });
         const data = await res.json().catch(() => ({}));
 
@@ -68,9 +65,6 @@ export default function AbsenKelasRepresentativePage() {
 
         setRombelInfo(data.rombelInfo || null);
         if (!data.authenticated) {
-          if (typeof window !== "undefined" && storedToken) {
-            localStorage.removeItem(tokenStorageKey);
-          }
           setAuthenticated(false);
           setLoading(false);
           setSwitchingDate(false);
@@ -78,7 +72,10 @@ export default function AbsenKelasRepresentativePage() {
         }
 
         const resolvedDate = data.tanggal || data.rombelInfo?.todayWita || "";
-        sessionCacheRef.current[resolvedDate] = data.session || null;
+        sessionCacheRef.current[resolvedDate] = {
+          session: data.session || null,
+          isLockedByWali: Boolean(data.isLockedByWali),
+        };
 
         // Ignore stale response if user already tapped another date
         if (
@@ -90,9 +87,10 @@ export default function AbsenKelasRepresentativePage() {
         }
 
         setAuthenticated(true);
-        if (data.repName && !storedName) setRepName(data.repName);
+        if (data.repName) setRepName(data.repName);
         setSelectedDate(resolvedDate);
         setSession(data.session || null);
+        setIsLockedByWali(Boolean(data.isLockedByWali));
         setConflictInfo(null);
         setRemoteUpdateNotice(null);
         setRecentSessions(data.recentSessions || []);
@@ -106,24 +104,19 @@ export default function AbsenKelasRepresentativePage() {
         setSwitchingDate(false);
       }
     },
-    [kode, rombelInfo, tokenStorageKey, nameStorageKey]
+    [kode, rombelInfo]
   );
 
   useEffect(() => {
     if (!kode) return;
     let active = true;
-    const storedToken =
-      typeof window !== "undefined" ? localStorage.getItem(tokenStorageKey) : null;
-    const storedName =
-      typeof window !== "undefined" ? localStorage.getItem(nameStorageKey) : null;
 
     fetch(`/api/absen-kelas/${encodeURIComponent(kode)}`, {
-      headers: storedToken ? { "x-rep-token": storedToken } : {},
+      credentials: "same-origin",
     })
       .then((res) => res.json().then((data) => ({ ok: res.ok, data })).catch(() => ({ ok: res.ok, data: {} })))
       .then(({ ok, data }) => {
         if (!active) return;
-        if (storedName) setRepName(storedName);
         if (!ok) {
           setErrorMsg(data.error || "Tautan absen kelas tidak tersedia.");
           setLoading(false);
@@ -131,21 +124,22 @@ export default function AbsenKelasRepresentativePage() {
         }
         setRombelInfo(data.rombelInfo || null);
         if (!data.authenticated) {
-          if (typeof window !== "undefined" && storedToken) {
-            localStorage.removeItem(tokenStorageKey);
-          }
           setAuthenticated(false);
           setLoading(false);
           return;
         }
         const resolvedDate = data.tanggal || data.rombelInfo?.todayWita || "";
-        sessionCacheRef.current[resolvedDate] = data.session || null;
+        sessionCacheRef.current[resolvedDate] = {
+          session: data.session || null,
+          isLockedByWali: Boolean(data.isLockedByWali),
+        };
         activeRequestDateRef.current = resolvedDate;
 
         setAuthenticated(true);
-        if (data.repName && !storedName) setRepName(data.repName);
+        if (data.repName) setRepName(data.repName);
         setSelectedDate(resolvedDate);
         setSession(data.session || null);
+        setIsLockedByWali(Boolean(data.isLockedByWali));
         setConflictInfo(null);
         setRemoteUpdateNotice(null);
         setRecentSessions(data.recentSessions || []);
@@ -162,58 +156,52 @@ export default function AbsenKelasRepresentativePage() {
     return () => {
       active = false;
     };
-  }, [kode, tokenStorageKey, nameStorageKey]);
+  }, [kode]);
 
   const handleVerifyPin = async (e) => {
     e.preventDefault();
-    if (!pinInput.trim() || verifying) return;
+    if (!pinInput.trim() || !nisnInput.trim() || verifying) return;
     setVerifying(true);
     setAuthError("");
     try {
       const res = await fetch(`/api/absen-kelas/${encodeURIComponent(kode)}`, {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           pin: pinInput.trim(),
-          repName: repName.trim() || "Perwakilan Kelas",
+          nisn: nisnInput.trim(),
+          loginMode,
+          tanggalLahir: loginMode === "dob" ? dobInput.trim() : null,
+          studentPin: studentPinInput.trim() || null,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setAuthError(data.error || "PIN kelas tidak valid.");
+        setAuthError(data.error || "Login perwakilan gagal.");
         setVerifying(false);
         return;
       }
-      if (typeof window !== "undefined") {
-        localStorage.setItem(tokenStorageKey, data.token);
-        localStorage.setItem(nameStorageKey, data.repName || repName);
-      }
       setPinInput("");
+      setStudentPinInput("");
       await loadData();
     } catch {
-      setAuthError("Terjadi kesalahan jaringan saat memverifikasi PIN.");
+      setAuthError("Terjadi kesalahan jaringan saat memverifikasi login.");
     } finally {
       setVerifying(false);
     }
   };
 
   const handleSaveEntries = async (entries, meta = {}) => {
-    const storedToken =
-      typeof window !== "undefined" ? localStorage.getItem(tokenStorageKey) : null;
-    if (!storedToken) {
-      setAuthenticated(false);
-      return false;
-    }
-
     setSaving(true);
     setSaveToast("");
     setConflictInfo(null);
     try {
       const res = await fetch(`/api/absen-kelas/${encodeURIComponent(kode)}`, {
         method: "PUT",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
-          "x-rep-token": storedToken,
         },
         body: JSON.stringify({
           tanggal: selectedDate,
@@ -221,14 +209,12 @@ export default function AbsenKelasRepresentativePage() {
           changedNisns: meta.changedNisns,
           expectedUpdatedAt: session?.updated_at || null,
           forceOverwrite: Boolean(meta.forceOverwrite),
-          repName: repName.trim() || "Perwakilan Kelas",
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) {
-        if (typeof window !== "undefined") localStorage.removeItem(tokenStorageKey);
         setAuthenticated(false);
-        setAuthError("PIN kelas telah diperbarui oleh Wali Kelas. Masukkan PIN terbaru.");
+        setAuthError(data.error || "Sesi berakhir atau PIN kelas telah diperbarui. Silakan login kembali.");
         return false;
       }
       if (res.status === 409 && data.conflict) {
@@ -239,7 +225,10 @@ export default function AbsenKelasRepresentativePage() {
         setSaveToast(data.error || "Gagal menyimpan presensi.");
         return false;
       }
-      sessionCacheRef.current[selectedDate] = data.session || null;
+      sessionCacheRef.current[selectedDate] = {
+        session: data.session || null,
+        isLockedByWali: false,
+      };
       setSession(data.session);
       setConflictInfo(null);
       setRemoteUpdateNotice(null);
@@ -258,13 +247,10 @@ export default function AbsenKelasRepresentativePage() {
     if (!authenticated || !kode || !selectedDate) return;
     const checkRemoteUpdates = async () => {
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-      const storedToken =
-        typeof window !== "undefined" ? localStorage.getItem(tokenStorageKey) : null;
-      if (!storedToken) return;
       try {
         const res = await fetch(
           `/api/absen-kelas/${encodeURIComponent(kode)}?tanggal=${encodeURIComponent(selectedDate)}`,
-          { headers: { "x-rep-token": storedToken } }
+          { credentials: "same-origin" }
         );
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
@@ -289,13 +275,18 @@ export default function AbsenKelasRepresentativePage() {
       window.removeEventListener("focus", checkRemoteUpdates);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [authenticated, kode, selectedDate, session?.updated_at, tokenStorageKey]);
+  }, [authenticated, kode, selectedDate, session?.updated_at]);
 
-  const handleResetDevice = () => {
-    if (typeof window !== "undefined") {
-      localStorage.removeItem(tokenStorageKey);
-      localStorage.removeItem(nameStorageKey);
+  const handleResetDevice = async () => {
+    try {
+      await fetch(`/api/absen-kelas/${encodeURIComponent(kode)}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+    } catch {
+      // Ignore network errors during logout
     }
+    sessionCacheRef.current = {};
     setAuthenticated(false);
   };
 
@@ -309,9 +300,10 @@ export default function AbsenKelasRepresentativePage() {
       setRemoteUpdateNotice(null);
       setHistoryOpen(false);
 
-      const hasCached = Object.prototype.hasOwnProperty.call(sessionCacheRef.current, nextDate);
-      if (hasCached) {
-        setSession(sessionCacheRef.current[nextDate]);
+      const cached = sessionCacheRef.current[nextDate];
+      if (cached !== undefined) {
+        setSession(cached.session);
+        setIsLockedByWali(Boolean(cached.isLockedByWali));
         setSwitchingDate(false);
         loadData(nextDate, { silent: true });
       } else {
@@ -328,6 +320,7 @@ export default function AbsenKelasRepresentativePage() {
               }
             : null
         );
+        setIsLockedByWali(Boolean(meta?.submitted_by?.startsWith("Wali Kelas")));
         loadData(nextDate);
       }
     },
@@ -335,6 +328,15 @@ export default function AbsenKelasRepresentativePage() {
   );
 
   const todayWita = rombelInfo?.todayWita || selectedDate;
+  const maxPastDays = rombelInfo?.maxPastDays ?? 7;
+  const isOutsideRepWindow = useMemo(() => {
+    if (!selectedDate || !todayWita) return false;
+    if (selectedDate > todayWita) return true;
+    const [ty, tm, td] = todayWita.split("-").map(Number);
+    const [y, m, d] = selectedDate.split("-").map(Number);
+    const diff = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86400000);
+    return diff > maxPastDays;
+  }, [selectedDate, todayWita, maxPastDays]);
   const pastDaysStrip = useMemo(
     () => buildPresensiDayStrip(todayWita, recentSessions, rombelInfo?.activeDays, 14),
     [todayWita, recentSessions, rombelInfo?.activeDays]
@@ -397,25 +399,92 @@ export default function AbsenKelasRepresentativePage() {
               Presensi Harian Kelas {rombelInfo?.tingkatan} {rombelInfo?.rombelNama}
             </h1>
             <p style={{ margin: "6px 0 0 0", fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
-              Cukup masukkan PIN sekali di HP ini. Setelah itu, buka bookmark langsung tanpa login ulang.
+              Masuk dengan akun siswa Anda + PIN Kelas dari Wali Kelas. Perangkat ini akan diingat selama 30 hari.
             </p>
           </div>
 
           <div className="form-group" style={{ margin: 0 }}>
-            <label className="form-label" style={{ fontSize: "0.82rem" }}>Nama / Jabatan Pengisi</label>
+            <label className="form-label" style={{ fontSize: "0.82rem" }}>NISN Siswa</label>
             <input
               type="text"
-              value={repName}
-              onChange={(e) => setRepName(e.target.value)}
-              placeholder="Contoh: Ketua Kelas — Budi"
+              inputMode="numeric"
+              value={nisnInput}
+              onChange={(e) => setNisnInput(e.target.value.replace(/\D/g, ""))}
+              placeholder="Masukkan NISN Anda"
               className="form-input"
               style={{ width: "100%", padding: "10px 12px", fontSize: "16px" }}
               required
             />
           </div>
 
+          <div style={{ display: "flex", gap: "6px" }}>
+            <button
+              type="button"
+              onClick={() => setLoginMode("pin")}
+              className={`btn ${loginMode === "pin" ? "btn-primary" : "btn-secondary"}`}
+              style={{ flex: 1, fontSize: "0.76rem", padding: "7px 8px", minHeight: "36px" }}
+            >
+              🔑 PIN Pribadi
+            </button>
+            <button
+              type="button"
+              onClick={() => setLoginMode("dob")}
+              className={`btn ${loginMode === "dob" ? "btn-primary" : "btn-secondary"}`}
+              style={{ flex: 1, fontSize: "0.76rem", padding: "7px 8px", minHeight: "36px" }}
+            >
+              🎂 Tanggal Lahir
+            </button>
+          </div>
+
+          {loginMode === "pin" ? (
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label" style={{ fontSize: "0.82rem" }}>PIN Pribadi Siswa (6 digit)</label>
+              <input
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={6}
+                value={studentPinInput}
+                onChange={(e) => setStudentPinInput(e.target.value.replace(/\D/g, ""))}
+                placeholder="PIN akun siswa Anda"
+                className="form-input"
+                style={{ width: "100%", padding: "10px 12px", fontSize: "16px", textAlign: "center", letterSpacing: "0.2em", fontWeight: "700" }}
+                required
+              />
+            </div>
+          ) : (
+            <>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label" style={{ fontSize: "0.82rem" }}>Tanggal Lahir</label>
+                <input
+                  type="date"
+                  value={dobInput}
+                  onChange={(e) => setDobInput(e.target.value)}
+                  className="form-input"
+                  style={{ width: "100%", padding: "10px 12px", fontSize: "16px" }}
+                  required
+                />
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label" style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                  PIN Pribadi (isi jika sudah mengaktifkan PIN)
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={studentPinInput}
+                  onChange={(e) => setStudentPinInput(e.target.value.replace(/\D/g, ""))}
+                  placeholder="Opsional jika belum atur PIN"
+                  className="form-input"
+                  style={{ width: "100%", padding: "10px 12px", fontSize: "16px" }}
+                />
+              </div>
+            </>
+          )}
+
           <div className="form-group" style={{ margin: 0 }}>
-            <label className="form-label" style={{ fontSize: "0.82rem" }}>PIN Akses Kelas</label>
+            <label className="form-label" style={{ fontSize: "0.82rem" }}>PIN Akses Kelas (dari Wali Kelas)</label>
             <input
               type="password"
               inputMode="numeric"
@@ -423,7 +492,7 @@ export default function AbsenKelasRepresentativePage() {
               maxLength={6}
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ""))}
-              placeholder="Masukkan 4–6 digit PIN"
+              placeholder="4–6 digit PIN kelas"
               className="form-input"
               style={{ width: "100%", padding: "10px 12px", fontSize: "16px", textAlign: "center", letterSpacing: "0.25em", fontWeight: "800" }}
               required
@@ -438,7 +507,7 @@ export default function AbsenKelasRepresentativePage() {
 
           <button
             type="submit"
-            disabled={verifying || pinInput.length < 4}
+            disabled={verifying || pinInput.length < 4 || !nisnInput.trim()}
             className="btn btn-primary"
             style={{ width: "100%", minHeight: "44px", fontSize: "0.9rem", fontWeight: "700" }}
           >
@@ -654,6 +723,24 @@ export default function AbsenKelasRepresentativePage() {
           </div>
         )}
 
+        {(isLockedByWali || isOutsideRepWindow) && (
+          <div
+            style={{
+              padding: "10px 14px",
+              borderRadius: "10px",
+              border: "1px solid rgba(100, 116, 139, 0.35)",
+              backgroundColor: "var(--bg-primary)",
+              color: "var(--text-secondary)",
+              fontSize: "0.78rem",
+              fontWeight: "600",
+            }}
+          >
+            {isLockedByWali
+              ? "🔒 Presensi tanggal ini sudah diverifikasi oleh Wali Kelas (mode baca saja)."
+              : `🔒 Tanggal lebih dari ${maxPastDays} hari lalu hanya dapat diubah oleh Wali Kelas (mode baca saja).`}
+          </div>
+        )}
+
         <div className="glass-card rep-editor-card">
           <DailyPresensiEditor
             key={`${selectedDate}-${session?.updated_at || "new"}-${switchingDate ? "loading" : "ready"}`}
@@ -663,6 +750,7 @@ export default function AbsenKelasRepresentativePage() {
             isToday={selectedDate === todayWita}
             isSchoolDay={selectedIsSchoolDay}
             loadingDate={switchingDate}
+            readOnly={isLockedByWali || isOutsideRepWindow}
             isSubmitted={Boolean(session?.is_submitted)}
             submittedBy={session?.submitted_by}
             submittedAt={session?.submitted_at}
