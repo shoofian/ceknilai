@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/db';
+import { getSiswaPinConfig, supabase } from '@/lib/db';
 import { getExpectedAcademicTerm } from '@/lib/semesterPhase';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
-import { verifyStudentPortalCredentials } from '@/lib/studentAuth';
+import { setupFirstTimeStudentPin, verifyStudentPortalCredentials } from '@/lib/studentAuth';
 import {
   REP_COOKIE_NAME,
   ensureTodayDailySessionIfDue,
@@ -135,39 +135,68 @@ export async function POST(request, { params }) {
     }
 
     const body = await request.json();
+    const action = String(body.action || 'login').trim();
     const nisn = String(body.nisn || '').trim();
-    const loginMode = body.loginMode === 'pin' ? 'pin' : 'dob';
-    const tanggalLahir = body.tanggalLahir ? String(body.tanggalLahir).trim() : null;
-    const studentPin = body.studentPin ? String(body.studentPin).trim() : null;
 
     if (!nisn) {
-      return NextResponse.json({ error: 'NISN siswa wajib diisi untuk masuk.' }, { status: 400 });
+      return NextResponse.json({ error: 'NISN siswa wajib diisi.' }, { status: 400 });
     }
 
-    const credCheck = await verifyStudentPortalCredentials({
-      nisn,
-      tanggalLahir,
-      pin: studentPin,
-      loginMode,
-    });
-    if (!credCheck.ok) {
-      return NextResponse.json({ error: credCheck.error }, { status: credCheck.status || 401 });
-    }
-
-    // Verify that the authenticated student actually belongs to this class rombel
+    // Verify that the student actually belongs to this class rombel
     const rombelStudents = await getRombelStudentsForDaily(
       config.sekolah_id,
       config.tingkatan,
       config.rombel_nama
     );
     const matchedStudent = rombelStudents.find(
-      (s) => String(s.nisn).trim() === credCheck.cleanNisn
+      (s) => String(s.nisn).trim() === nisn
     );
     if (!matchedStudent) {
       return NextResponse.json(
         { error: 'NISN Anda tidak terdaftar pada kelas ini.' },
         { status: 403 }
       );
+    }
+
+    // Step 1: Check whether this student already has a synchronized PIN from Cek Nilai
+    if (action === 'check_nisn') {
+      const { pinConfig } = await getSiswaPinConfig(nisn, null);
+      return NextResponse.json({
+        existsInClass: true,
+        hasPin: Boolean(pinConfig?.pinHash),
+        studentName: matchedStudent.nama,
+      });
+    }
+
+    // Step 2B: First-time PIN creation (synchronized with Cek Nilai) + immediate login
+    if (action === 'setup_and_login') {
+      const setupResult = await setupFirstTimeStudentPin({
+        nisn,
+        tanggalLahir: body.tanggalLahir,
+        newPin: body.newPin,
+        question: body.question,
+        answer: body.answer,
+      });
+      if (!setupResult.ok) {
+        return NextResponse.json(
+          { error: setupResult.error },
+          { status: setupResult.status || 400 }
+        );
+      }
+    } else {
+      // Step 2A: Login using NISN + 6-digit PIN
+      const studentPin = body.studentPin ? String(body.studentPin).trim() : null;
+      const credCheck = await verifyStudentPortalCredentials({
+        nisn,
+        pin: studentPin,
+        loginMode: 'pin',
+      });
+      if (!credCheck.ok) {
+        return NextResponse.json(
+          { error: credCheck.error },
+          { status: credCheck.status || 401 }
+        );
+      }
     }
 
     const officialRepName = String(matchedStudent.nama || 'Perwakilan Kelas').trim().slice(0, 60);
@@ -179,14 +208,14 @@ export async function POST(request, { params }) {
       sekolahId: config.sekolah_id,
       tingkatan: Number(config.tingkatan),
       rombelNama: config.rombel_nama,
-      nisn: credCheck.cleanNisn,
+      nisn,
       repName: officialRepName,
     });
 
     const res = NextResponse.json({
       success: true,
       repName: officialRepName,
-      repNisn: credCheck.cleanNisn,
+      repNisn: nisn,
     });
     res.cookies.set(REP_COOKIE_NAME, token, {
       httpOnly: true,
