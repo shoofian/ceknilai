@@ -3,6 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import DailyPresensiEditor from "@/components/DailyPresensiEditor";
 import { WEEKDAY_OPTIONS } from "@/lib/presensiHarian";
+import {
+  buildPresensiDayStrip,
+  formatReadableDateId,
+  isSchoolDayDate,
+  summarizeSessionEntries,
+} from "@/lib/presensiDateHelpers";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 import { useConfirm } from "@/components/ConfirmProvider";
 
@@ -24,6 +30,7 @@ export default function WalikelasDailyPresensiPanel({
   const [students, setStudents] = useState([]);
 
   const [subView, setSubView] = useState("harian"); // "harian" | "rekap"
+  const [monitoringFilter, setMonitoringFilter] = useState("all"); // "all" | "missing" | "submitted"
   const [configOpen, setConfigOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState("");
 
@@ -118,7 +125,7 @@ export default function WalikelasDailyPresensiPanel({
   const semesterRekap = useMemo(() => {
     const map = new Map();
     students.forEach((s) => {
-      map.set(String(s.nisn), { nisn: s.nisn, nama: s.nama, S: 0, I: 0, A: 0 });
+      map.set(String(s.nisn), { nisn: s.nisn, nama: s.nama, S: 0, I: 0, D: 0, A: 0 });
     });
 
     sessions.forEach((sess) => {
@@ -127,7 +134,7 @@ export default function WalikelasDailyPresensiPanel({
         const rec = map.get(String(nisn));
         if (!rec) return;
         const st = String(info?.status || "").toUpperCase();
-        if (st === "S" || st === "I" || st === "A") {
+        if (st === "S" || st === "I" || st === "D" || st === "A") {
           rec[st] += 1;
         }
       });
@@ -137,6 +144,21 @@ export default function WalikelasDailyPresensiPanel({
       String(a.nama || "").localeCompare(String(b.nama || ""), "id")
     );
   }, [students, sessions]);
+
+  const effectiveTodayStr = todayStatus?.dateStr || selectedDate || "";
+  const dayStrip = useMemo(
+    () => buildPresensiDayStrip(effectiveTodayStr, sessions, activeDays, 14),
+    [effectiveTodayStr, sessions, activeDays]
+  );
+  const missingDaysCount = useMemo(
+    () => dayStrip.filter((d) => d.isMissing).length,
+    [dayStrip]
+  );
+  const filteredMonitoringDays = useMemo(() => {
+    if (monitoringFilter === "missing") return dayStrip.filter((d) => d.isMissing);
+    if (monitoringFilter === "submitted") return dayStrip.filter((d) => d.isSubmitted);
+    return dayStrip;
+  }, [dayStrip, monitoringFilter]);
 
   const handleToggleDay = (dayId) => {
     setActiveDays((prev) => {
@@ -565,55 +587,79 @@ export default function WalikelasDailyPresensiPanel({
               style={{ padding: "6px 10px", fontSize: "16px", minHeight: "38px", width: "auto" }}
             />
             <div style={{ display: "flex", gap: "6px", overflowX: "auto", flex: 1, paddingBottom: "2px" }}>
-              <button
-                type="button"
-                onClick={() => setSelectedDate(todayStr)}
-                style={{
-                  padding: "6px 10px",
-                  minHeight: "36px",
-                  borderRadius: "8px",
-                  border: selectedDate === todayStr ? "1px solid var(--primary)" : "1px solid var(--border-color)",
-                  backgroundColor: selectedDate === todayStr ? "rgba(59, 130, 246, 0.12)" : "var(--bg-secondary)",
-                  color: selectedDate === todayStr ? "var(--primary)" : "var(--text-secondary)",
-                  fontSize: "0.75rem",
-                  fontWeight: "700",
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Hari Ini ({todayStr.slice(5)})
-              </button>
-              {sessions
-                .filter((s) => s.tanggal !== todayStr)
-                .slice(0, 7)
-                .map((s) => (
+              {dayStrip.map((day) => {
+                const active = selectedDate === day.dateStr;
+                return (
                   <button
-                    key={s.tanggal}
+                    key={day.dateStr}
                     type="button"
-                    onClick={() => setSelectedDate(s.tanggal)}
+                    onClick={() => setSelectedDate(day.dateStr)}
+                    title={day.fullDateLabel}
                     style={{
                       padding: "6px 10px",
                       minHeight: "36px",
                       borderRadius: "8px",
-                      border: selectedDate === s.tanggal ? "1px solid var(--primary)" : "1px solid var(--border-color)",
-                      backgroundColor: selectedDate === s.tanggal ? "rgba(59, 130, 246, 0.12)" : "var(--bg-secondary)",
-                      color: selectedDate === s.tanggal ? "var(--primary)" : "var(--text-secondary)",
+                      border: active
+                        ? "1px solid var(--primary)"
+                        : day.isMissing
+                          ? "1px solid rgba(245, 158, 11, 0.55)"
+                          : "1px solid var(--border-color)",
+                      backgroundColor: active
+                        ? "rgba(59, 130, 246, 0.12)"
+                        : day.isMissing
+                          ? "rgba(245, 158, 11, 0.08)"
+                          : "var(--bg-secondary)",
+                      color: active
+                        ? "var(--primary)"
+                        : day.isMissing
+                          ? "#b45309"
+                          : "var(--text-secondary)",
+                      opacity: !active && !day.isSchoolDay && !day.isSubmitted ? 0.6 : 1,
                       fontSize: "0.74rem",
                       fontWeight: "700",
                       cursor: "pointer",
                       whiteSpace: "nowrap",
                     }}
                   >
-                    {s.is_submitted ? "✓" : "•"} {s.tanggal.slice(5)}
+                    {day.isSubmitted ? "✓" : day.isSchoolDay ? "!" : "•"}{" "}
+                    {day.isToday ? `Hari Ini (${day.subLabel})` : day.subLabel}
                   </button>
-                ))}
+                );
+              })}
             </div>
+            {missingDaysCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMonitoringFilter("missing");
+                  setSubView("rekap");
+                }}
+                style={{
+                  padding: "6px 10px",
+                  minHeight: "36px",
+                  borderRadius: "8px",
+                  border: "1px solid rgba(245, 158, 11, 0.5)",
+                  backgroundColor: "rgba(245, 158, 11, 0.12)",
+                  color: "#b45309",
+                  fontSize: "0.74rem",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+                title="Lihat daftar hari yang belum diisi"
+              >
+                ⚠️ {missingDaysCount} Hari Belum Diisi
+              </button>
+            )}
           </div>
 
           <DailyPresensiEditor
             key={`${selectedDate}-${activeSession?.updated_at || "new"}`}
             students={students}
             initialEntries={activeSession?.entries || {}}
+            dateLabel={formatReadableDateId(selectedDate)}
+            isToday={selectedDate === todayStr}
+            isSchoolDay={isSchoolDayDate(selectedDate, activeDays)}
             isSubmitted={Boolean(activeSession?.is_submitted)}
             submittedBy={activeSession?.submitted_by}
             submittedAt={activeSession?.submitted_at}
@@ -622,38 +668,203 @@ export default function WalikelasDailyPresensiPanel({
           />
         </div>
       ) : (
-        <div className="glass-card" style={{ padding: "0", overflow: "hidden" }}>
-          <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)", fontSize: "0.82rem", fontWeight: "700" }}>
-            Rekap Ketidakhadiran Harian Kelas ({sessions.filter((s) => s.is_submitted).length} hari tercatat)
-          </div>
-          <div style={{ overflowX: "auto" }}>
-            <table className="premium-table" style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr>
-                  <th style={{ textAlign: "left", padding: "10px 14px" }}>No</th>
-                  <th style={{ textAlign: "left", padding: "10px 14px" }}>Nama Siswa</th>
-                  <th style={{ textAlign: "center", padding: "10px 10px", color: "#b45309" }}>Sakit (S)</th>
-                  <th style={{ textAlign: "center", padding: "10px 10px", color: "#1d4ed8" }}>Izin (I)</th>
-                  <th style={{ textAlign: "center", padding: "10px 10px", color: "#b91c1c" }}>Alpha (A)</th>
-                  <th style={{ textAlign: "center", padding: "10px 10px" }}>Total S/I/A</th>
-                </tr>
-              </thead>
-              <tbody>
-                {semesterRekap.map((row, idx) => {
-                  const total = row.S + row.I + row.A;
+        <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+          {/* Tabel Monitoring Pengisian Harian (14 Hari Terakhir) */}
+          <div className="glass-card" style={{ padding: "0", overflow: "hidden" }}>
+            <div
+              style={{
+                padding: "12px 16px",
+                borderBottom: "1px solid var(--border-color)",
+                backgroundColor: "var(--bg-secondary)",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "10px",
+                flexWrap: "wrap",
+              }}
+            >
+              <div>
+                <div style={{ fontSize: "0.84rem", fontWeight: "800" }}>
+                  📅 Monitoring Pengisian Harian (14 Hari Terakhir)
+                </div>
+                <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)", marginTop: "2px" }}>
+                  Klik tombol aksi pada hari yang belum diisi untuk langsung melengkapi presensi.
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                {[
+                  { id: "all", label: `Semua (${dayStrip.length})` },
+                  { id: "missing", label: `Belum Diisi (${missingDaysCount})` },
+                  { id: "submitted", label: `Sudah (${dayStrip.filter((d) => d.isSubmitted).length})` },
+                ].map((tab) => {
+                  const active = monitoringFilter === tab.id;
                   return (
-                    <tr key={row.nisn}>
-                      <td style={{ padding: "9px 14px", color: "var(--text-muted)", fontSize: "0.8rem" }}>{idx + 1}</td>
-                      <td style={{ padding: "9px 14px", fontWeight: "600", fontSize: "0.86rem" }}>{maskName(row.nama)}</td>
-                      <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.S > 0 ? "800" : "500", color: row.S > 0 ? "#b45309" : "var(--text-muted)" }}>{row.S}</td>
-                      <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.I > 0 ? "800" : "500", color: row.I > 0 ? "#1d4ed8" : "var(--text-muted)" }}>{row.I}</td>
-                      <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.A > 0 ? "800" : "500", color: row.A > 0 ? "#b91c1c" : "var(--text-muted)" }}>{row.A}</td>
-                      <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: "800" }}>{total}</td>
-                    </tr>
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setMonitoringFilter(tab.id)}
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: "8px",
+                        border: active ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                        backgroundColor: active ? "rgba(59, 130, 246, 0.12)" : "var(--bg-primary)",
+                        color: active ? "var(--primary)" : "var(--text-secondary)",
+                        fontSize: "0.74rem",
+                        fontWeight: "700",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {tab.label}
+                    </button>
                   );
                 })}
-              </tbody>
-            </table>
+              </div>
+            </div>
+            <div style={{ overflowX: "auto" }}>
+              <table className="premium-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: "left", padding: "10px 14px" }}>Hari &amp; Tanggal</th>
+                    <th style={{ textAlign: "left", padding: "10px 10px" }}>Status</th>
+                    <th style={{ textAlign: "left", padding: "10px 10px" }}>Penyimpan</th>
+                    <th style={{ textAlign: "center", padding: "10px 10px" }}>H / S / I / D / A</th>
+                    <th style={{ textAlign: "right", padding: "10px 14px" }}>Navigasi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredMonitoringDays.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ padding: "18px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.82rem" }}>
+                        Tidak ada hari pada filter ini.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredMonitoringDays.map((day) => {
+                      const counts = day.isSubmitted
+                        ? summarizeSessionEntries(day.session, students.length)
+                        : null;
+                      return (
+                        <tr
+                          key={day.dateStr}
+                          style={{
+                            backgroundColor: day.isMissing ? "rgba(245, 158, 11, 0.06)" : undefined,
+                          }}
+                        >
+                          <td style={{ padding: "9px 14px", fontSize: "0.82rem", fontWeight: "700" }}>
+                            {day.fullDateLabel}
+                            {day.isToday && (
+                              <span style={{ marginLeft: "6px", fontSize: "0.7rem", color: "var(--primary)" }}>
+                                (Hari Ini)
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ padding: "9px 10px", fontSize: "0.76rem", fontWeight: "700" }}>
+                            {day.isSubmitted ? (
+                              <span style={{ color: "#059669" }}>✓ Sudah Disimpan</span>
+                            ) : day.isSchoolDay ? (
+                              <span style={{ color: "#b45309" }}>⚠️ Belum Diisi</span>
+                            ) : (
+                              <span style={{ color: "var(--text-muted)" }}>⚪ Hari Libur</span>
+                            )}
+                          </td>
+                          <td style={{ padding: "9px 10px", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                            {day.isSubmitted ? (
+                              <>
+                                <strong>{day.submittedBy || "Perwakilan"}</strong>
+                                {day.submittedAt
+                                  ? ` • ${new Date(day.submittedAt).toLocaleTimeString("id-ID", {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}`
+                                  : ""}
+                              </>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                          <td style={{ textAlign: "center", padding: "9px 10px", fontSize: "0.78rem", fontWeight: "700" }}>
+                            {counts ? (
+                              <span>
+                                <span style={{ color: "#059669" }}>{counts.H}</span> /{" "}
+                                <span style={{ color: "#b45309" }}>{counts.S}</span> /{" "}
+                                <span style={{ color: "#1d4ed8" }}>{counts.I}</span> /{" "}
+                                <span style={{ color: "#6d28d9" }}>{counts.D}</span> /{" "}
+                                <span style={{ color: "#b91c1c" }}>{counts.A}</span>
+                              </span>
+                            ) : (
+                              <span style={{ color: "var(--text-muted)" }}>—</span>
+                            )}
+                          </td>
+                          <td style={{ textAlign: "right", padding: "9px 14px" }}>
+                            {(day.isSchoolDay || day.isSubmitted) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedDate(day.dateStr);
+                                  setSubView("harian");
+                                }}
+                                className={day.isMissing ? "btn btn-primary" : "btn btn-secondary"}
+                                style={{
+                                  padding: "5px 10px",
+                                  fontSize: "0.74rem",
+                                  fontWeight: "700",
+                                  minHeight: "32px",
+                                }}
+                              >
+                                {day.isMissing ? "Isi Sekarang →" : "Lihat / Edit"}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Rekap Ketidakhadiran Semester */}
+          <div className="glass-card" style={{ padding: "0", overflow: "hidden" }}>
+            <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)" }}>
+              <div style={{ fontSize: "0.82rem", fontWeight: "700" }}>
+                Rekap Ketidakhadiran Harian Kelas ({sessions.filter((s) => s.is_submitted).length} hari tercatat)
+              </div>
+              <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)", marginTop: "2px" }}>
+                Akumulasi dari absensi harian kelas (Wali Kelas / Perwakilan), terpisah dari absensi per mata pelajaran.
+              </div>
+            </div>
+            <div style={{ overflowX: "auto" }}>
+              <table className="premium-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: "left", padding: "10px 14px" }}>No</th>
+                    <th style={{ textAlign: "left", padding: "10px 14px" }}>Nama Siswa</th>
+                    <th style={{ textAlign: "center", padding: "10px 10px", color: "#b45309" }}>Sakit (S)</th>
+                    <th style={{ textAlign: "center", padding: "10px 10px", color: "#1d4ed8" }}>Izin (I)</th>
+                    <th style={{ textAlign: "center", padding: "10px 10px", color: "#6d28d9" }}>Dispen (D)</th>
+                    <th style={{ textAlign: "center", padding: "10px 10px", color: "#b91c1c" }}>Alpha (A)</th>
+                    <th style={{ textAlign: "center", padding: "10px 10px" }}>Total S/I/A</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {semesterRekap.map((row, idx) => {
+                    const total = row.S + row.I + row.A;
+                    return (
+                      <tr key={row.nisn}>
+                        <td style={{ padding: "9px 14px", color: "var(--text-muted)", fontSize: "0.8rem" }}>{idx + 1}</td>
+                        <td style={{ padding: "9px 14px", fontWeight: "600", fontSize: "0.86rem" }}>{maskName(row.nama)}</td>
+                        <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.S > 0 ? "800" : "500", color: row.S > 0 ? "#b45309" : "var(--text-muted)" }}>{row.S}</td>
+                        <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.I > 0 ? "800" : "500", color: row.I > 0 ? "#1d4ed8" : "var(--text-muted)" }}>{row.I}</td>
+                        <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.D > 0 ? "800" : "500", color: row.D > 0 ? "#6d28d9" : "var(--text-muted)" }}>{row.D}</td>
+                        <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.A > 0 ? "800" : "500", color: row.A > 0 ? "#b91c1c" : "var(--text-muted)" }}>{row.A}</td>
+                        <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: "800" }}>{total}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}

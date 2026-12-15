@@ -1,50 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import DailyPresensiEditor from "@/components/DailyPresensiEditor";
-
-const SHORT_DAYS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
-
-function buildPastDaysStrip(todayStr, recentSessions = [], activeDays = [1, 2, 3, 4, 5], count = 10) {
-  if (!todayStr || !/^\d{4}-\d{2}-\d{2}$/.test(todayStr)) return [];
-  const sessionMap = new Map(recentSessions.map((s) => [String(s.tanggal), s]));
-  const activeSet = new Set(activeDays);
-  const [y, m, d] = todayStr.split("-").map(Number);
-  const baseUtc = Date.UTC(y, m - 1, d);
-
-  const items = [];
-  for (let offset = 0; offset < count; offset++) {
-    const dt = new Date(baseUtc - offset * 86400000);
-    const iso = dt.toISOString().slice(0, 10);
-    const weekday = dt.getUTCDay();
-    const sess = sessionMap.get(iso);
-    const isSchoolDay = activeSet.has(weekday);
-    let label = `${SHORT_DAYS[weekday]} ${dt.getUTCDate()}`;
-    if (offset === 0) label = "Hari Ini";
-    else if (offset === 1) label = "Kemarin";
-
-    items.push({
-      dateStr: iso,
-      label,
-      subLabel: `${SHORT_DAYS[weekday]}, ${dt.getUTCDate()}/${dt.getUTCMonth() + 1}`,
-      isSubmitted: Boolean(sess?.is_submitted),
-      isSchoolDay,
-    });
-  }
-  return items;
-}
-
-function formatReadableDate(isoDate) {
-  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || "";
-  const dt = new Date(`${isoDate}T08:00:00+08:00`);
-  return dt.toLocaleDateString("id-ID", {
-    weekday: "long",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
+import {
+  buildPresensiDayStrip,
+  formatReadableDateId,
+  isSchoolDayDate,
+} from "@/lib/presensiDateHelpers";
 
 export default function AbsenKelasRepresentativePage() {
   const { kode } = useParams();
@@ -63,18 +26,25 @@ export default function AbsenKelasRepresentativePage() {
   const [session, setSession] = useState(null);
   const [recentSessions, setRecentSessions] = useState([]);
   const [students, setStudents] = useState([]);
+  const [switchingDate, setSwitchingDate] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveToast, setSaveToast] = useState("");
   const [conflictInfo, setConflictInfo] = useState(null);
   const [remoteUpdateNotice, setRemoteUpdateNotice] = useState(null);
 
+  const sessionCacheRef = useRef({});
+  const activeRequestDateRef = useRef("");
   const tokenStorageKey = `ceknilai_rep_token_${kode}`;
   const nameStorageKey = `ceknilai_rep_name_${kode}`;
 
   const loadData = useCallback(
-    async (dateOverride = null) => {
+    async (dateOverride = null, { silent = false } = {}) => {
       if (!kode) return;
-      setLoading(true);
+      if (!silent) {
+        if (rombelInfo) setSwitchingDate(true);
+        else setLoading(true);
+      }
       setErrorMsg("");
       try {
         const storedToken =
@@ -92,6 +62,7 @@ export default function AbsenKelasRepresentativePage() {
         if (!res.ok) {
           setErrorMsg(data.error || "Tautan absen kelas tidak tersedia.");
           setLoading(false);
+          setSwitchingDate(false);
           return;
         }
 
@@ -102,24 +73,40 @@ export default function AbsenKelasRepresentativePage() {
           }
           setAuthenticated(false);
           setLoading(false);
+          setSwitchingDate(false);
+          return;
+        }
+
+        const resolvedDate = data.tanggal || data.rombelInfo?.todayWita || "";
+        sessionCacheRef.current[resolvedDate] = data.session || null;
+
+        // Ignore stale response if user already tapped another date
+        if (
+          dateOverride &&
+          activeRequestDateRef.current &&
+          activeRequestDateRef.current !== dateOverride
+        ) {
           return;
         }
 
         setAuthenticated(true);
         if (data.repName && !storedName) setRepName(data.repName);
-        setSelectedDate(data.tanggal || data.rombelInfo?.todayWita || "");
+        setSelectedDate(resolvedDate);
         setSession(data.session || null);
         setConflictInfo(null);
         setRemoteUpdateNotice(null);
         setRecentSessions(data.recentSessions || []);
         setStudents(data.students || []);
       } catch {
-        setErrorMsg("Gagal terhubung ke server. Periksa koneksi internet Anda.");
+        if (!silent) {
+          setErrorMsg("Gagal terhubung ke server. Periksa koneksi internet Anda.");
+        }
       } finally {
         setLoading(false);
+        setSwitchingDate(false);
       }
     },
-    [kode, tokenStorageKey, nameStorageKey]
+    [kode, rombelInfo, tokenStorageKey, nameStorageKey]
   );
 
   useEffect(() => {
@@ -151,9 +138,13 @@ export default function AbsenKelasRepresentativePage() {
           setLoading(false);
           return;
         }
+        const resolvedDate = data.tanggal || data.rombelInfo?.todayWita || "";
+        sessionCacheRef.current[resolvedDate] = data.session || null;
+        activeRequestDateRef.current = resolvedDate;
+
         setAuthenticated(true);
         if (data.repName && !storedName) setRepName(data.repName);
-        setSelectedDate(data.tanggal || data.rombelInfo?.todayWita || "");
+        setSelectedDate(resolvedDate);
         setSession(data.session || null);
         setConflictInfo(null);
         setRemoteUpdateNotice(null);
@@ -248,11 +239,12 @@ export default function AbsenKelasRepresentativePage() {
         setSaveToast(data.error || "Gagal menyimpan presensi.");
         return false;
       }
+      sessionCacheRef.current[selectedDate] = data.session || null;
       setSession(data.session);
       setConflictInfo(null);
       setRemoteUpdateNotice(null);
       setSaveToast("✓ Absen kelas berhasil disimpan!");
-      await loadData(selectedDate);
+      await loadData(selectedDate, { silent: true });
       return true;
     } catch {
       setSaveToast("Gagal terhubung ke server.");
@@ -307,10 +299,53 @@ export default function AbsenKelasRepresentativePage() {
     setAuthenticated(false);
   };
 
+  const handleSelectDate = useCallback(
+    (nextDate) => {
+      if (!nextDate) return;
+      activeRequestDateRef.current = nextDate;
+      setSelectedDate(nextDate);
+      setSaveToast("");
+      setConflictInfo(null);
+      setRemoteUpdateNotice(null);
+      setHistoryOpen(false);
+
+      const hasCached = Object.prototype.hasOwnProperty.call(sessionCacheRef.current, nextDate);
+      if (hasCached) {
+        setSession(sessionCacheRef.current[nextDate]);
+        setSwitchingDate(false);
+        loadData(nextDate, { silent: true });
+      } else {
+        // Immediately show metadata from recentSessions so user sees who saved & when without waiting
+        const meta = recentSessions.find((s) => String(s.tanggal) === String(nextDate));
+        setSession(
+          meta
+            ? {
+                tanggal: nextDate,
+                is_submitted: Boolean(meta.is_submitted),
+                submitted_by: meta.submitted_by || null,
+                submitted_at: meta.submitted_at || null,
+                entries: {},
+              }
+            : null
+        );
+        loadData(nextDate);
+      }
+    },
+    [recentSessions, loadData]
+  );
+
   const todayWita = rombelInfo?.todayWita || selectedDate;
   const pastDaysStrip = useMemo(
-    () => buildPastDaysStrip(todayWita, recentSessions, rombelInfo?.activeDays, 10),
+    () => buildPresensiDayStrip(todayWita, recentSessions, rombelInfo?.activeDays, 14),
     [todayWita, recentSessions, rombelInfo?.activeDays]
+  );
+  const missingSchoolDaysCount = useMemo(
+    () => pastDaysStrip.filter((d) => d.isMissing).length,
+    [pastDaysStrip]
+  );
+  const selectedIsSchoolDay = useMemo(
+    () => isSchoolDayDate(selectedDate, rombelInfo?.activeDays),
+    [selectedDate, rombelInfo?.activeDays]
   );
 
   if (loading && !rombelInfo) {
@@ -427,7 +462,7 @@ export default function AbsenKelasRepresentativePage() {
                 📋 Kelas {rombelInfo?.tingkatan} {rombelInfo?.rombelNama}
               </h1>
               <div className="rep-subtitle">
-                Anda: <strong>{repName}</strong> • {formatReadableDate(selectedDate)}
+                Anda: <strong>{repName}</strong> • {formatReadableDateId(selectedDate)}
               </div>
             </div>
             <button
@@ -440,7 +475,7 @@ export default function AbsenKelasRepresentativePage() {
             </button>
           </div>
 
-          {/* 10-Day Past Date Ribbon + Full Calendar Jump */}
+          {/* 14-Day Past Date Ribbon + History Table Toggle + Calendar Jump */}
           <div className="rep-date-bar">
             <div className="rep-date-ribbon" role="tablist" aria-label="Pilih tanggal presensi">
               {pastDaysStrip.map((day) => {
@@ -451,13 +486,12 @@ export default function AbsenKelasRepresentativePage() {
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => {
-                      setSelectedDate(day.dateStr);
-                      loadData(day.dateStr);
-                    }}
-                    className={`rep-date-pill ${active ? "is-active" : ""}`}
+                    onClick={() => handleSelectDate(day.dateStr)}
+                    className={`rep-date-pill ${active ? "is-active" : ""} ${
+                      !active && day.isMissing ? "is-missing" : ""
+                    }`}
                     style={{
-                      opacity: !active && !day.isSchoolDay && !day.isSubmitted ? 0.65 : 1,
+                      opacity: !active && !day.isSchoolDay && !day.isSubmitted ? 0.6 : 1,
                     }}
                   >
                     <span className="rep-date-pill-top">
@@ -472,15 +506,30 @@ export default function AbsenKelasRepresentativePage() {
                                 : "var(--text-muted)",
                         }}
                       >
-                        {day.isSubmitted ? "✓" : "•"}
+                        {day.isSubmitted ? "✓" : day.isSchoolDay ? "!" : "•"}
                       </span>
                       <span>{day.label}</span>
                     </span>
-                    <span className="rep-date-pill-sub">{day.subLabel}</span>
+                    <span className="rep-date-pill-sub">
+                      {day.isSchoolDay || day.isSubmitted ? day.subLabel : `${day.subLabel} (Libur)`}
+                    </span>
                   </button>
                 );
               })}
             </div>
+
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((prev) => !prev)}
+              className={`rep-history-toggle ${historyOpen ? "is-open" : ""}`}
+              title="Lihat tabel status 14 hari terakhir"
+              aria-expanded={historyOpen}
+            >
+              <span>📋</span>
+              {missingSchoolDaysCount > 0 && (
+                <span className="rep-missing-badge">{missingSchoolDaysCount}</span>
+              )}
+            </button>
 
             <label className="rep-calendar-btn" title="Pilih tanggal lain yang sudah lewat">
               <span>📅</span>
@@ -490,10 +539,7 @@ export default function AbsenKelasRepresentativePage() {
                 value={selectedDate}
                 onChange={(e) => {
                   const next = e.target.value;
-                  if (next) {
-                    setSelectedDate(next);
-                    loadData(next);
-                  }
+                  if (next) handleSelectDate(next);
                 }}
                 aria-label="Pilih tanggal presensi lainnya"
                 className="rep-calendar-input"
@@ -505,17 +551,85 @@ export default function AbsenKelasRepresentativePage() {
 
       {/* Main Content */}
       <main className="rep-main">
+        {historyOpen && (
+          <section className="glass-card rep-history-card" aria-label="Tabel status pengisian 14 hari">
+            <div className="rep-history-head">
+              <div>
+                <div style={{ fontSize: "0.84rem", fontWeight: "800", color: "var(--text-primary)" }}>
+                  📋 Status Pengisian 14 Hari Terakhir
+                </div>
+                <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
+                  {missingSchoolDaysCount > 0
+                    ? `${missingSchoolDaysCount} hari sekolah belum diisi — ketuk baris untuk langsung mengisi.`
+                    : "Semua hari aktif sekolah sudah terisi."}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                className="rep-today-link"
+              >
+                Tutup ✕
+              </button>
+            </div>
+            <div className="rep-history-list">
+              {pastDaysStrip.map((day) => {
+                const active = selectedDate === day.dateStr;
+                return (
+                  <button
+                    key={day.dateStr}
+                    type="button"
+                    onClick={() => handleSelectDate(day.dateStr)}
+                    className={`rep-history-row ${active ? "is-active" : ""} ${
+                      day.isMissing ? "is-missing" : ""
+                    }`}
+                  >
+                    <div style={{ minWidth: 0, textAlign: "left" }}>
+                      <div style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-primary)" }}>
+                        {day.fullDateLabel}
+                        {day.isToday && (
+                          <span style={{ marginLeft: "6px", fontSize: "0.68rem", color: "var(--primary)" }}>
+                            (Hari Ini)
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: "0.71rem", color: "var(--text-secondary)", marginTop: "1px" }}>
+                        {day.isSubmitted
+                          ? `✓ ${day.submittedBy || "Perwakilan"}${
+                              day.submittedAt
+                                ? ` • ${new Date(day.submittedAt).toLocaleTimeString("id-ID", {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}`
+                                : ""
+                            }`
+                          : day.isSchoolDay
+                            ? "⚠️ Belum diisi — ketuk untuk isi"
+                            : "⚪ Hari libur sekolah"}
+                      </div>
+                    </div>
+                    <span
+                      className={`rep-history-pill ${
+                        day.isSubmitted ? "is-ok" : day.isSchoolDay ? "is-warn" : "is-off"
+                      }`}
+                    >
+                      {day.isSubmitted ? "Sudah" : day.isSchoolDay ? "Belum" : "Libur"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {isPastDate && (
           <div className="rep-past-banner">
             <span>
-              ⏪ Mengisi tanggal lewat: <strong>{formatReadableDate(selectedDate)}</strong>
+              ⏪ Mengisi tanggal lewat: <strong>{formatReadableDateId(selectedDate)}</strong>
             </span>
             <button
               type="button"
-              onClick={() => {
-                setSelectedDate(todayWita);
-                loadData(todayWita);
-              }}
+              onClick={() => handleSelectDate(todayWita)}
               className="rep-today-link"
             >
               Ke Hari Ini →
@@ -542,9 +656,13 @@ export default function AbsenKelasRepresentativePage() {
 
         <div className="glass-card rep-editor-card">
           <DailyPresensiEditor
-            key={`${selectedDate}-${session?.updated_at || "new"}`}
+            key={`${selectedDate}-${session?.updated_at || "new"}-${switchingDate ? "loading" : "ready"}`}
             students={students}
             initialEntries={session?.entries || {}}
+            dateLabel={formatReadableDateId(selectedDate)}
+            isToday={selectedDate === todayWita}
+            isSchoolDay={selectedIsSchoolDay}
+            loadingDate={switchingDate}
             isSubmitted={Boolean(session?.is_submitted)}
             submittedBy={session?.submitted_by}
             submittedAt={session?.submitted_at}
@@ -641,11 +759,112 @@ export default function AbsenKelasRepresentativePage() {
           flex-shrink: 0;
           transition: all 0.15s ease;
         }
+        .rep-date-pill.is-missing {
+          border-color: rgba(245, 158, 11, 0.55);
+          background-color: rgba(245, 158, 11, 0.08);
+        }
         .rep-date-pill.is-active {
           border-color: var(--primary);
           background-color: var(--primary);
           color: #ffffff;
           box-shadow: 0 2px 8px rgba(59, 130, 246, 0.25);
+        }
+        .rep-history-toggle {
+          position: relative;
+          width: 44px;
+          height: 44px;
+          min-width: 44px;
+          border-radius: 10px;
+          border: 1px solid var(--border-color);
+          background-color: var(--bg-secondary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 1.05rem;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+        .rep-history-toggle.is-open {
+          border-color: var(--primary);
+          background-color: rgba(59, 130, 246, 0.12);
+        }
+        .rep-missing-badge {
+          position: absolute;
+          top: -4px;
+          right: -4px;
+          min-width: 18px;
+          height: 18px;
+          padding: 0 4px;
+          border-radius: 999px;
+          background-color: #d97706;
+          color: #ffffff;
+          font-size: 0.65rem;
+          font-weight: 800;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border: 2px solid var(--bg-primary);
+        }
+        .rep-history-card {
+          padding: 12px;
+          background-color: var(--bg-primary);
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .rep-history-head {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 8px;
+        }
+        .rep-history-list {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          max-height: 280px;
+          overflow-y: auto;
+        }
+        .rep-history-row {
+          width: 100%;
+          padding: 8px 10px;
+          border-radius: 10px;
+          border: 1px solid var(--border-color);
+          background-color: var(--bg-secondary);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 8px;
+          cursor: pointer;
+        }
+        .rep-history-row.is-missing {
+          border-color: rgba(245, 158, 11, 0.45);
+          background-color: rgba(245, 158, 11, 0.07);
+        }
+        .rep-history-row.is-active {
+          border-color: var(--primary);
+          box-shadow: 0 0 0 1px var(--primary);
+        }
+        .rep-history-pill {
+          font-size: 0.68rem;
+          font-weight: 800;
+          padding: 3px 8px;
+          border-radius: 999px;
+          white-space: nowrap;
+          flex-shrink: 0;
+        }
+        .rep-history-pill.is-ok {
+          background-color: rgba(16, 185, 129, 0.14);
+          color: #059669;
+        }
+        .rep-history-pill.is-warn {
+          background-color: rgba(245, 158, 11, 0.18);
+          color: #b45309;
+        }
+        .rep-history-pill.is-off {
+          background-color: var(--bg-primary);
+          color: var(--text-muted);
+          border: 1px solid var(--border-color);
         }
         .rep-date-pill-top {
           display: inline-flex;

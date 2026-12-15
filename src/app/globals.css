@@ -3409,6 +3409,111 @@ html.dark[data-theme="bw"] .btn-theme-gradient {
   gap: 12px;
 }
 
+.dpe-context-banner {
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dpe-context-banner.is-saved {
+  border-color: rgba(16, 185, 129, 0.35);
+  background-color: rgba(16, 185, 129, 0.08);
+}
+
+.dpe-context-banner.is-pending {
+  border-color: rgba(245, 158, 11, 0.45);
+  background-color: rgba(245, 158, 11, 0.09);
+}
+
+.dpe-context-banner.is-holiday {
+  border-color: var(--border-color);
+  background-color: var(--bg-secondary);
+}
+
+.dpe-context-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dpe-context-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.dpe-day-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.dpe-day-badge.is-today {
+  background-color: var(--primary);
+  color: #ffffff;
+}
+
+.dpe-day-badge.is-holiday {
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+}
+
+.dpe-loading-chip {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.dpe-context-status {
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.dpe-skeleton-row {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-secondary);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dpe-skeleton-line {
+  height: 16px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--border-color) 25%, var(--bg-primary) 50%, var(--border-color) 75%);
+  background-size: 200% 100%;
+  animation: dpeShimmer 1.2s infinite linear;
+}
+
+.dpe-skeleton-pills {
+  width: 210px;
+  height: 36px;
+  border-radius: 9px;
+  background: linear-gradient(90deg, var(--border-color) 25%, var(--bg-primary) 50%, var(--border-color) 75%);
+  background-size: 200% 100%;
+  animation: dpeShimmer 1.2s infinite linear;
+}
+
+@keyframes dpeShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 .dpe-summary-bar {
   padding: 10px 14px;
   border-radius: 12px;

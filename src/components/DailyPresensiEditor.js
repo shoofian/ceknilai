@@ -21,6 +21,10 @@ const NOTE_PLACEHOLDERS = {
 export default function DailyPresensiEditor({
   students = [],
   initialEntries = {},
+  dateLabel = "",
+  isToday = false,
+  isSchoolDay = true,
+  loadingDate = false,
   isSubmitted = false,
   submittedBy = null,
   submittedAt = null,
@@ -182,43 +186,90 @@ export default function DailyPresensiEditor({
         </div>
       )}
 
+      {/* Active Day & Save Status Banner (always visible immediately on mobile & desktop) */}
+      {(dateLabel || isSubmitted || !isSchoolDay) && (
+        <div
+          className={`dpe-context-banner ${
+            isSubmitted ? "is-saved" : !isSchoolDay ? "is-holiday" : "is-pending"
+          }`}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="dpe-context-top">
+            <div className="dpe-context-date">
+              <span>📅 {dateLabel || "Presensi Harian"}</span>
+              {isToday && <span className="dpe-day-badge is-today">Hari Ini</span>}
+              {!isToday && dateLabel && !isSchoolDay && (
+                <span className="dpe-day-badge is-holiday">Hari Libur</span>
+              )}
+            </div>
+            {loadingDate && (
+              <span className="dpe-loading-chip">⏳ Memuat data...</span>
+            )}
+          </div>
+          <div className="dpe-context-status">
+            {isSubmitted ? (
+              <span style={{ color: "#059669", fontWeight: "700" }}>
+                ✓ Terakhir disimpan: <strong>{submittedBy || "Perwakilan"}</strong>
+                {submittedAt
+                  ? ` • pukul ${new Date(submittedAt).toLocaleTimeString("id-ID", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}`
+                  : ""}
+              </span>
+            ) : !isSchoolDay ? (
+              <span style={{ color: "var(--text-secondary)", fontWeight: "600" }}>
+                ⚪ Bukan hari aktif sekolah — pengisian opsional
+              </span>
+            ) : (
+              <span style={{ color: "#b45309", fontWeight: "700" }}>
+                ⚠️ Belum disimpan — default Hadir, tandai S/I/D/A lalu ketuk Simpan
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Status & Summary Strip */}
       <div className="dpe-summary-bar">
         <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
           <span className="dpe-stat-pill" title="Hadir" style={{ backgroundColor: "rgba(16, 185, 129, 0.12)", color: "#059669" }}>
-            ✓ Hadir: {summary.H}
+            ✓ Hadir: {loadingDate ? "…" : summary.H}
           </span>
           <span className="dpe-stat-pill" title="Sakit" style={{ backgroundColor: "rgba(245, 158, 11, 0.14)", color: "#b45309" }}>
-            S: {summary.S}
+            S: {loadingDate ? "…" : summary.S}
           </span>
           <span className="dpe-stat-pill" title="Izin" style={{ backgroundColor: "rgba(59, 130, 246, 0.14)", color: "#1d4ed8" }}>
-            I: {summary.I}
+            I: {loadingDate ? "…" : summary.I}
           </span>
           <span className="dpe-stat-pill" title="Dispen" style={{ backgroundColor: "rgba(139, 92, 246, 0.14)", color: "#6d28d9" }}>
-            D: {summary.D}
+            D: {loadingDate ? "…" : summary.D}
           </span>
           <span className="dpe-stat-pill" title="Alpha" style={{ backgroundColor: "rgba(239, 68, 68, 0.14)", color: "#b91c1c" }}>
-            A: {summary.A}
+            A: {loadingDate ? "…" : summary.A}
           </span>
         </div>
 
-        <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
-          {isSubmitted ? (
-            <span style={{ color: "#059669", fontWeight: "700" }}>
-              ✓ Terakhir disimpan: {submittedBy || "Perwakilan"}
-              {submittedAt
-                ? ` • ${new Date(submittedAt).toLocaleTimeString("id-ID", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}`
-                : ""}
-            </span>
-          ) : (
-            <span style={{ color: "#d97706", fontWeight: "700" }}>
-              ⏳ Belum disimpan — default Hadir, tandai S/I/D/A lalu simpan
-            </span>
-          )}
-        </div>
+        {!dateLabel && (
+          <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
+            {isSubmitted ? (
+              <span style={{ color: "#059669", fontWeight: "700" }}>
+                ✓ Terakhir disimpan: {submittedBy || "Perwakilan"}
+                {submittedAt
+                  ? ` • ${new Date(submittedAt).toLocaleTimeString("id-ID", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}`
+                  : ""}
+              </span>
+            ) : (
+              <span style={{ color: "#d97706", fontWeight: "700" }}>
+                ⏳ Belum disimpan — default Hadir, tandai S/I/D/A lalu simpan
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Search & Filter */}
@@ -257,7 +308,14 @@ export default function DailyPresensiEditor({
 
       {/* Student Roll Call List */}
       <div className="dpe-list">
-        {students.length === 0 ? (
+        {loadingDate ? (
+          Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="dpe-skeleton-row" aria-hidden="true">
+              <div className="dpe-skeleton-line" style={{ width: "55%" }} />
+              <div className="dpe-skeleton-pills" />
+            </div>
+          ))
+        ) : students.length === 0 ? (
           <div style={{ padding: "32px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.86rem" }}>
             Belum ada data siswa di rombel ini. Pastikan Bank Siswa atau kelas mapel sudah memiliki daftar siswa.
           </div>
@@ -421,7 +479,7 @@ export default function DailyPresensiEditor({
       )}
 
       {/* Sticky Bottom Save Bar */}
-      {!readOnly && students.length > 0 && (
+      {!readOnly && !loadingDate && students.length > 0 && (
         <div className="dpe-save-bar">
           <div style={{ fontSize: "0.78rem", color: dirty ? "var(--primary)" : "var(--text-secondary)", fontWeight: dirty ? "700" : "500" }}>
             {dirty
