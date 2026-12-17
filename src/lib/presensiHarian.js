@@ -19,14 +19,22 @@ export const REP_COOKIE_NAME = 'ceknilai_rep_session';
 const DEV_FALLBACK_SECRET = 'ceknilai-dev-only-jwt-secret-2026';
 
 function getRepJwtKey() {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('JWT_SECRET environment variable must be configured in production.');
-    }
-    return new TextEncoder().encode(DEV_FALLBACK_SECRET);
+  const directSecret = process.env.JWT_SECRET;
+  if (directSecret) {
+    return new TextEncoder().encode(directSecret);
   }
-  return new TextEncoder().encode(secret);
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (serviceKey) {
+    const derived = crypto
+      .createHmac('sha256', serviceKey)
+      .update('ceknilai-rep-jwt-v1')
+      .digest('hex');
+    return new TextEncoder().encode(derived);
+  }
+  if (process.env.NODE_ENV === 'production') {
+    console.error('[SECURITY WARNING] JWT_SECRET and SUPABASE_SERVICE_ROLE_KEY are not set. Using fallback secret.');
+  }
+  return new TextEncoder().encode(DEV_FALLBACK_SECRET);
 }
 
 /**
