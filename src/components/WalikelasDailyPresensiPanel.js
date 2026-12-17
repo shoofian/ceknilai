@@ -191,6 +191,50 @@ export default function WalikelasDailyPresensiPanel({
     return monitoringBaseDays;
   }, [monitoringBaseDays, monitoringFilter]);
 
+  const selectedDayAbsences = useMemo(() => {
+    const entries = activeSession?.entries || {};
+    const statusLabels = { S: "Sakit", I: "Izin", D: "Dispen", A: "Alpha" };
+    return students
+      .map((s) => {
+        const e = entries[s.nisn];
+        const st = String(e?.status || "H").toUpperCase();
+        if (st === "H") return null;
+        return {
+          nisn: s.nisn,
+          nama: s.nama,
+          status: st,
+          statusLabel: statusLabels[st] || st,
+          catatan: e?.catatan || "",
+        };
+      })
+      .filter(Boolean);
+  }, [activeSession, students]);
+
+  const handleDownloadRekapCsv = () => {
+    const header = ["No", "NISN", "Nama Siswa", "Sakit (S)", "Izin (I)", "Dispen (D)", "Alpha (A)", "Total S/I/A"];
+    const escapeCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const rows = semesterRekap.map((row, idx) => [
+      idx + 1,
+      row.nisn,
+      row.nama,
+      row.S,
+      row.I,
+      row.D,
+      row.A,
+      row.S + row.I + row.A,
+    ]);
+    const csvContent = "\uFEFF" + [header, ...rows].map((r) => r.map(escapeCsv).join(",")).join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `rekap-presensi-kelas-${tingkatan}-${rombelNama}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const handleToggleDay = (dayId) => {
     setActiveDays((prev) => {
       if (prev.includes(dayId)) {
@@ -505,27 +549,34 @@ export default function WalikelasDailyPresensiPanel({
             </div>
 
             {/* Save Config & Reset Link */}
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-              <button
-                type="button"
-                disabled={savingConfig}
-                onClick={() => handleSaveConfig(false)}
-                className="btn btn-primary"
-                style={{ minHeight: "40px", padding: "8px 16px", fontSize: "0.82rem", fontWeight: "700" }}
-              >
-                {savingConfig ? "Menyimpan..." : "💾 Simpan Pengaturan"}
-              </button>
-              {config?.access_code && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                 <button
                   type="button"
                   disabled={savingConfig}
-                  onClick={() => handleSaveConfig(true)}
-                  className="btn btn-secondary"
-                  style={{ minHeight: "40px", padding: "8px 12px", fontSize: "0.78rem", fontWeight: "700" }}
-                  title="Buat link baru dan putus akses perangkat lama"
+                  onClick={() => handleSaveConfig(false)}
+                  className="btn btn-primary"
+                  style={{ minHeight: "40px", padding: "8px 16px", fontSize: "0.82rem", fontWeight: "700" }}
                 >
-                  🔄 Reset Link
+                  {savingConfig ? "Menyimpan..." : "💾 Simpan Pengaturan"}
                 </button>
+                {config?.access_code && (
+                  <button
+                    type="button"
+                    disabled={savingConfig}
+                    onClick={() => handleSaveConfig(true)}
+                    className="btn btn-secondary"
+                    style={{ minHeight: "40px", padding: "8px 12px", fontSize: "0.78rem", fontWeight: "700" }}
+                    title="Buat link baru dan putus akses perangkat lama"
+                  >
+                    🔄 Reset Link
+                  </button>
+                )}
+              </div>
+              {config?.access_code && (
+                <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
+                  ℹ️ Menekan <strong>Reset Link</strong> hanya mengganti tautan akses perwakilan — seluruh data absen yang sudah tersimpan tetap aman dan tidak terhapus.
+                </div>
               )}
             </div>
 
@@ -659,6 +710,59 @@ export default function WalikelasDailyPresensiPanel({
             )}
           </div>
 
+          {/* Executive Summary Card for Senior Teachers */}
+          <div
+            style={{
+              padding: "12px 14px",
+              borderRadius: "12px",
+              border: activeSession?.is_submitted
+                ? "1px solid rgba(16, 185, 129, 0.35)"
+                : "1px solid rgba(245, 158, 11, 0.45)",
+              backgroundColor: activeSession?.is_submitted
+                ? "rgba(16, 185, 129, 0.06)"
+                : "rgba(245, 158, 11, 0.07)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px",
+            }}
+          >
+            <div style={{ fontSize: "0.92rem", fontWeight: "800", color: "var(--text-primary)" }}>
+              {activeSession?.is_submitted ? "✅" : "⏳"} Ringkasan {formatReadableDateId(selectedDate)}
+              {selectedDate === todayStr ? " (Hari Ini)" : ""}
+            </div>
+            <div style={{ fontSize: "0.84rem", color: "var(--text-primary)", lineHeight: 1.5 }}>
+              {activeSession?.is_submitted ? (
+                <>
+                  Sudah diisi oleh <strong>{activeSession.submitted_by || "Perwakilan"}</strong>
+                  {activeSession.submitted_at
+                    ? ` pukul ${new Date(activeSession.submitted_at).toLocaleTimeString("id-ID", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}`
+                    : ""}
+                  .{" "}
+                  {selectedDayAbsences.length === 0 ? (
+                    <strong style={{ color: "#059669" }}>Semua {students.length} siswa hadir.</strong>
+                  ) : (
+                    <span>
+                      Yang tidak hadir / dispen ({selectedDayAbsences.length} siswa):{" "}
+                      <strong>
+                        {selectedDayAbsences
+                          .map((a) => `${maskName(a.nama)} (${a.statusLabel})`)
+                          .join(", ")}
+                      </strong>
+                      .
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span>
+                  Belum diisi untuk tanggal ini. Secara bawaan semua siswa dianggap <strong>Hadir</strong>; tandai siswa yang <strong>Sakit / Izin / Dispen / Alpha</strong> di bawah lalu klik <strong>Simpan Absen</strong>.
+                </span>
+              )}
+            </div>
+          </div>
+
           <DailyPresensiEditor
             key={`${selectedDate}-${activeSession?.updated_at || "new"}`}
             students={students}
@@ -666,6 +770,7 @@ export default function WalikelasDailyPresensiPanel({
             dateLabel={formatReadableDateId(selectedDate)}
             isToday={selectedDate === todayStr}
             isSchoolDay={isSchoolDayDate(selectedDate, activeDays)}
+            showFullLabels={true}
             isSubmitted={Boolean(activeSession?.is_submitted)}
             submittedBy={activeSession?.submitted_by}
             submittedAt={activeSession?.submitted_at}
@@ -860,25 +965,56 @@ export default function WalikelasDailyPresensiPanel({
 
           {/* Rekap Ketidakhadiran Semester */}
           <div className="glass-card" style={{ padding: "0", overflow: "hidden" }}>
-            <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)" }}>
-              <div style={{ fontSize: "0.82rem", fontWeight: "700" }}>
-                Rekap Ketidakhadiran Harian Kelas ({sessions.filter((s) => s.is_submitted).length} hari tercatat)
+            <div
+              style={{
+                padding: "12px 16px",
+                borderBottom: "1px solid var(--border-color)",
+                backgroundColor: "var(--bg-secondary)",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "10px",
+                flexWrap: "wrap",
+              }}
+            >
+              <div>
+                <div style={{ fontSize: "0.88rem", fontWeight: "800", color: "var(--text-primary)" }}>
+                  Rekap Ketidakhadiran Harian Kelas ({sessions.filter((s) => s.is_submitted).length} hari tercatat)
+                </div>
+                <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", marginTop: "2px" }}>
+                  Akumulasi dari absensi harian kelas (Wali Kelas / Perwakilan), terpisah dari absensi per mata pelajaran.
+                </div>
               </div>
-              <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)", marginTop: "2px" }}>
-                Akumulasi dari absensi harian kelas (Wali Kelas / Perwakilan), terpisah dari absensi per mata pelajaran.
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={handleDownloadRekapCsv}
+                  className="btn btn-secondary"
+                  style={{ minHeight: "36px", padding: "6px 12px", fontSize: "0.78rem", fontWeight: "700" }}
+                >
+                  📥 Unduh Excel (CSV)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => typeof window !== "undefined" && window.print()}
+                  className="btn btn-secondary"
+                  style={{ minHeight: "36px", padding: "6px 12px", fontSize: "0.78rem", fontWeight: "700" }}
+                >
+                  🖨️ Cetak Rekap
+                </button>
               </div>
             </div>
             <div style={{ overflowX: "auto" }}>
               <table className="premium-table" style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
                   <tr>
-                    <th style={{ textAlign: "left", padding: "10px 14px" }}>No</th>
-                    <th style={{ textAlign: "left", padding: "10px 14px" }}>Nama Siswa</th>
-                    <th style={{ textAlign: "center", padding: "10px 10px", color: "#b45309" }}>Sakit (S)</th>
-                    <th style={{ textAlign: "center", padding: "10px 10px", color: "#1d4ed8" }}>Izin (I)</th>
-                    <th style={{ textAlign: "center", padding: "10px 10px", color: "#6d28d9" }}>Dispen (D)</th>
-                    <th style={{ textAlign: "center", padding: "10px 10px", color: "#b91c1c" }}>Alpha (A)</th>
-                    <th style={{ textAlign: "center", padding: "10px 10px" }}>Total S/I/A</th>
+                    <th style={{ textAlign: "left", padding: "11px 14px", fontSize: "0.82rem" }}>No</th>
+                    <th style={{ textAlign: "left", padding: "11px 14px", fontSize: "0.82rem" }}>Nama Siswa</th>
+                    <th style={{ textAlign: "center", padding: "11px 10px", fontSize: "0.82rem", color: "#b45309" }}>Sakit (S)</th>
+                    <th style={{ textAlign: "center", padding: "11px 10px", fontSize: "0.82rem", color: "#1d4ed8" }}>Izin (I)</th>
+                    <th style={{ textAlign: "center", padding: "11px 10px", fontSize: "0.82rem", color: "#6d28d9" }}>Dispen (D)</th>
+                    <th style={{ textAlign: "center", padding: "11px 10px", fontSize: "0.82rem", color: "#b91c1c" }}>Alpha (A)</th>
+                    <th style={{ textAlign: "center", padding: "11px 10px", fontSize: "0.82rem" }}>Total S/I/A</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -886,13 +1022,13 @@ export default function WalikelasDailyPresensiPanel({
                     const total = row.S + row.I + row.A;
                     return (
                       <tr key={row.nisn}>
-                        <td style={{ padding: "9px 14px", color: "var(--text-muted)", fontSize: "0.8rem" }}>{idx + 1}</td>
-                        <td style={{ padding: "9px 14px", fontWeight: "600", fontSize: "0.86rem" }}>{maskName(row.nama)}</td>
-                        <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.S > 0 ? "800" : "500", color: row.S > 0 ? "#b45309" : "var(--text-muted)" }}>{row.S}</td>
-                        <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.I > 0 ? "800" : "500", color: row.I > 0 ? "#1d4ed8" : "var(--text-muted)" }}>{row.I}</td>
-                        <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.D > 0 ? "800" : "500", color: row.D > 0 ? "#6d28d9" : "var(--text-muted)" }}>{row.D}</td>
-                        <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: row.A > 0 ? "800" : "500", color: row.A > 0 ? "#b91c1c" : "var(--text-muted)" }}>{row.A}</td>
-                        <td style={{ textAlign: "center", padding: "9px 10px", fontWeight: "800" }}>{total}</td>
+                        <td style={{ padding: "10px 14px", color: "var(--text-secondary)", fontSize: "0.85rem" }}>{idx + 1}</td>
+                        <td style={{ padding: "10px 14px", fontWeight: "600", fontSize: "0.9rem" }}>{maskName(row.nama)}</td>
+                        <td style={{ textAlign: "center", padding: "10px 10px", fontSize: "0.88rem", fontWeight: row.S > 0 ? "800" : "600", color: row.S > 0 ? "#b45309" : "var(--text-secondary)" }}>{row.S}</td>
+                        <td style={{ textAlign: "center", padding: "10px 10px", fontSize: "0.88rem", fontWeight: row.I > 0 ? "800" : "600", color: row.I > 0 ? "#1d4ed8" : "var(--text-secondary)" }}>{row.I}</td>
+                        <td style={{ textAlign: "center", padding: "10px 10px", fontSize: "0.88rem", fontWeight: row.D > 0 ? "800" : "600", color: row.D > 0 ? "#6d28d9" : "var(--text-secondary)" }}>{row.D}</td>
+                        <td style={{ textAlign: "center", padding: "10px 10px", fontSize: "0.88rem", fontWeight: row.A > 0 ? "800" : "600", color: row.A > 0 ? "#b91c1c" : "var(--text-secondary)" }}>{row.A}</td>
+                        <td style={{ textAlign: "center", padding: "10px 10px", fontSize: "0.9rem", fontWeight: "800" }}>{total}</td>
                       </tr>
                     );
                   })}

@@ -25,6 +25,7 @@ export default function DailyPresensiEditor({
   isToday = false,
   isSchoolDay = true,
   loadingDate = false,
+  showFullLabels = false,
   isSubmitted = false,
   submittedBy = null,
   submittedAt = null,
@@ -147,6 +148,14 @@ export default function DailyPresensiEditor({
         [nisn]: { ...existing, status: existing.status || "H", catatan },
       };
     });
+  };
+
+  const handleResetUnsaved = () => {
+    if (readOnly || saving || !dirty) return;
+    setEntries({ ...(initialEntries || {}) });
+    setChangedNisns(new Set());
+    setLastUndo(null);
+    setOpenNoteNisn(null);
   };
 
   const handleSubmit = async (forceOverwrite = false) => {
@@ -379,14 +388,17 @@ export default function DailyPresensiEditor({
                           onClick={() => handleSetStatus(s.nisn, st.id)}
                           aria-pressed={active}
                           title={st.full}
-                          className="dpe-status-btn"
+                          className={`dpe-status-btn ${showFullLabels ? "has-desktop-label" : ""}`}
                           style={{
                             backgroundColor: active ? st.activeBg : "var(--bg-primary)",
                             color: active ? "#ffffff" : "var(--text-secondary)",
                             borderColor: active ? st.activeBg : "var(--border-color)",
                           }}
                         >
-                          {st.label}
+                          <span className="dpe-btn-short">{st.label}</span>
+                          {showFullLabels && (
+                            <span className="dpe-btn-full">{st.full}</span>
+                          )}
                         </button>
                       );
                     })}
@@ -396,14 +408,15 @@ export default function DailyPresensiEditor({
                       title="Tambah / ubah catatan singkat"
                       aria-label={`Catatan untuk ${s.nama}`}
                       aria-expanded={showNoteBox}
-                      className="dpe-note-toggle"
+                      className={`dpe-note-toggle ${showFullLabels ? "has-desktop-label" : ""}`}
                       style={{
                         borderColor: hasNote || showNoteBox ? "var(--primary)" : "var(--border-color)",
-                        color: hasNote || showNoteBox ? "var(--primary)" : "var(--text-muted)",
+                        color: hasNote || showNoteBox ? "var(--primary)" : "var(--text-secondary)",
                         backgroundColor: hasNote || showNoteBox ? "rgba(59, 130, 246, 0.1)" : "var(--bg-primary)",
                       }}
                     >
-                      💬
+                      <span>💬</span>
+                      {showFullLabels && <span className="dpe-btn-full">Catatan</span>}
                     </button>
                   </div>
                 </div>
@@ -481,21 +494,35 @@ export default function DailyPresensiEditor({
       {/* Sticky Bottom Save Bar */}
       {!readOnly && !loadingDate && students.length > 0 && (
         <div className="dpe-save-bar">
-          <div style={{ fontSize: "0.78rem", color: dirty ? "var(--primary)" : "var(--text-secondary)", fontWeight: dirty ? "700" : "500" }}>
+          <div style={{ fontSize: "0.8rem", color: dirty ? "var(--primary)" : "var(--text-secondary)", fontWeight: dirty ? "700" : "500" }}>
             {dirty
               ? `● ${changedNisns.size} siswa diubah (belum disimpan)`
               : isSubmitted
                 ? "✓ Data absen sudah sah & tersimpan"
                 : "Ketuk Simpan untuk mengesahkan absen"}
           </div>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => handleSubmit(false)}
-            className="btn btn-primary dpe-save-btn"
-          >
-            {saving ? "⏳ Menyimpan..." : isSubmitted && !dirty ? "✓ Simpan Ulang Absen" : "💾 Simpan Absen"}
-          </button>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+            {dirty && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleResetUnsaved}
+                className="btn btn-secondary"
+                style={{ minHeight: "42px", padding: "8px 12px", fontSize: "0.8rem", fontWeight: "700" }}
+                title="Batalkan semua perubahan yang belum disimpan"
+              >
+                ↩️ Batal Ubah
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleSubmit(false)}
+              className="btn btn-primary dpe-save-btn"
+            >
+              {saving ? "⏳ Menyimpan..." : isSubmitted && !dirty ? "✓ Simpan Ulang Absen" : "💾 Simpan Absen"}
+            </button>
+          </div>
         </div>
       )}
     </div>

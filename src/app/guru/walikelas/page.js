@@ -1430,7 +1430,10 @@ export default function WaliKelasDashboard() {
               onReminderStateChange={setDailyReminderStatus}
             />
           ) : presensiSubTab === "guru" ? (
-            <div>
+            <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div style={{ padding: "10px 14px", borderRadius: "10px", backgroundColor: "var(--bg-secondary)", border: "1px solid var(--border-color)", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                ℹ️ <strong>Rekapan Mapel</strong> menampilkan ringkasan kehadiran siswa per pertemuan dari masing-masing guru mata pelajaran (berbeda dengan absensi harian kelas di tab <em>Harian Kelas</em>).
+              </div>
               {mataPelajaranList.length > 0 ? (
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "20px" }}>
                   {mataPelajaranList.map((mp) => {
@@ -1490,27 +1493,27 @@ export default function WaliKelasDashboard() {
                             </div>
                           </div>
 
-                          {/* Grid Stat Presensi (H, I, S, D, A) */}
+                          {/* Grid Stat Presensi (H, S, I, D, A) */}
                           <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: "6px", marginTop: "14px", textAlign: "center" }}>
-                            <div style={{ backgroundColor: "rgba(16, 185, 129, 0.08)", padding: "8px 4px", borderRadius: "var(--radius-xs)" }}>
-                              <div style={{ fontSize: "0.65rem", color: "var(--success)", fontWeight: "700" }}>HADIR (H)</div>
-                              <div style={{ fontSize: "1rem", fontWeight: "900", color: "var(--success)", marginTop: "2px" }}>{r.H}</div>
+                            <div style={{ backgroundColor: "rgba(16, 185, 129, 0.1)", padding: "8px 4px", borderRadius: "var(--radius-xs)" }}>
+                              <div style={{ fontSize: "0.65rem", color: "#059669", fontWeight: "700" }}>HADIR (H)</div>
+                              <div style={{ fontSize: "1rem", fontWeight: "900", color: "#059669", marginTop: "2px" }}>{r.H}</div>
                             </div>
-                            <div style={{ backgroundColor: "rgba(245, 158, 11, 0.08)", padding: "8px 4px", borderRadius: "var(--radius-xs)" }}>
-                              <div style={{ fontSize: "0.65rem", color: "var(--warning)", fontWeight: "700" }}>IZIN (I)</div>
-                              <div style={{ fontSize: "1rem", fontWeight: "900", color: "var(--warning)", marginTop: "2px" }}>{r.I}</div>
+                            <div style={{ backgroundColor: "rgba(245, 158, 11, 0.1)", padding: "8px 4px", borderRadius: "var(--radius-xs)" }}>
+                              <div style={{ fontSize: "0.65rem", color: "#b45309", fontWeight: "700" }}>SAKIT (S)</div>
+                              <div style={{ fontSize: "1rem", fontWeight: "900", color: "#b45309", marginTop: "2px" }}>{r.S}</div>
                             </div>
-                            <div style={{ backgroundColor: "rgba(59, 130, 246, 0.08)", padding: "8px 4px", borderRadius: "var(--radius-xs)" }}>
-                              <div style={{ fontSize: "0.65rem", color: "var(--primary)", fontWeight: "700" }}>SAKIT (S)</div>
-                              <div style={{ fontSize: "1rem", fontWeight: "900", color: "var(--primary)", marginTop: "2px" }}>{r.S}</div>
+                            <div style={{ backgroundColor: "rgba(59, 130, 246, 0.1)", padding: "8px 4px", borderRadius: "var(--radius-xs)" }}>
+                              <div style={{ fontSize: "0.65rem", color: "#1d4ed8", fontWeight: "700" }}>IZIN (I)</div>
+                              <div style={{ fontSize: "1rem", fontWeight: "900", color: "#1d4ed8", marginTop: "2px" }}>{r.I}</div>
                             </div>
-                            <div style={{ backgroundColor: "rgba(139, 92, 246, 0.08)", padding: "8px 4px", borderRadius: "var(--radius-xs)" }}>
-                              <div style={{ fontSize: "0.65rem", color: "#8b5cf6", fontWeight: "700" }}>DISP (D)</div>
-                              <div style={{ fontSize: "1rem", fontWeight: "900", color: "#8b5cf6", marginTop: "2px" }}>{r.D}</div>
+                            <div style={{ backgroundColor: "rgba(139, 92, 246, 0.1)", padding: "8px 4px", borderRadius: "var(--radius-xs)" }}>
+                              <div style={{ fontSize: "0.65rem", color: "#6d28d9", fontWeight: "700" }}>DISP (D)</div>
+                              <div style={{ fontSize: "1rem", fontWeight: "900", color: "#6d28d9", marginTop: "2px" }}>{r.D}</div>
                             </div>
-                            <div style={{ backgroundColor: "rgba(239, 68, 68, 0.08)", padding: "8px 4px", borderRadius: "var(--radius-xs)" }}>
-                              <div style={{ fontSize: "0.65rem", color: "var(--danger)", fontWeight: "700" }}>ALPHA (A)</div>
-                              <div style={{ fontSize: "1rem", fontWeight: "900", color: r.A > 0 ? "var(--danger)" : "var(--text-muted)", marginTop: "2px" }}>{r.A}</div>
+                            <div style={{ backgroundColor: "rgba(239, 68, 68, 0.1)", padding: "8px 4px", borderRadius: "var(--radius-xs)" }}>
+                              <div style={{ fontSize: "0.65rem", color: "#b91c1c", fontWeight: "700" }}>ALPHA (A)</div>
+                              <div style={{ fontSize: "1rem", fontWeight: "900", color: r.A > 0 ? "#b91c1c" : "var(--text-secondary)", marginTop: "2px" }}>{r.A}</div>
                             </div>
                           </div>
                         </div>
@@ -1548,6 +1551,72 @@ export default function WaliKelasDashboard() {
           ) : (
             /* Sub-tab 2: Detail Presensi Siswa */
             <div className="glass-card" style={{ padding: 0, overflow: "hidden" }}>
+              <div
+                style={{
+                  padding: "12px 16px",
+                  borderBottom: "1px solid var(--border-color)",
+                  backgroundColor: "var(--bg-secondary)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "10px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: "0.86rem", fontWeight: "800", color: "var(--text-primary)" }}>
+                    {selectedPresensiMapel
+                      ? `Detail Presensi Mapel: ${selectedPresensiMapel}`
+                      : "Akumulasi Kehadiran Siswa (Seluruh Mata Pelajaran)"}
+                  </div>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: "2px" }}>
+                    Dihitung dari total pertemuan seluruh guru mata pelajaran (terpisah dari absensi harian kelas).
+                  </div>
+                </div>
+                {siswa.length > 0 && (
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const header = ["No", "NISN", "Nama Siswa", "Hadir (H)", "Sakit (S)", "Izin (I)", "Dispen (D)", "Alpha (A)", "Total Pertemuan", "% Kehadiran"];
+                        const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+                        const rows = sortedSiswa.map((s, idx) => {
+                          const src = selectedPresensiMapel
+                            ? (s.kehadiranMapel?.[selectedPresensiMapel] || { H: 0, S: 0, I: 0, D: 0, A: 0 })
+                            : (s.kehadiran || { H: 0, S: 0, I: 0, D: 0, A: 0 });
+                          const h = src.H || 0, sk = src.S || 0, iz = src.I || 0, dp = src.D || 0, al = src.A || 0;
+                          const tot = h + sk + iz + dp + al;
+                          const pct = tot > 0 ? `${(((h + dp) / tot) * 100).toFixed(1)}%` : "-";
+                          return [idx + 1, s.nisn, s.nama, h, sk, iz, dp, al, tot, pct];
+                        });
+                        const csv = "\uFEFF" + [header, ...rows].map((r) => r.map(esc).join(",")).join("\n");
+                        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `presensi-mapel-${selectedPresensiMapel || "akumulasi"}.csv`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="btn btn-secondary"
+                      style={{ minHeight: "34px", padding: "5px 12px", fontSize: "0.76rem", fontWeight: "700" }}
+                    >
+                      📥 Unduh Excel (CSV)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => typeof window !== "undefined" && window.print()}
+                      className="btn btn-secondary"
+                      style={{ minHeight: "34px", padding: "5px 12px", fontSize: "0.76rem", fontWeight: "700" }}
+                    >
+                      🖨️ Cetak
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {selectedPresensiMapel && (
                 <div style={{ padding: "12px 20px", backgroundColor: "rgba(59, 130, 246, 0.08)", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div style={{ fontSize: "0.85rem", color: "var(--primary)", fontWeight: "700" }}>
@@ -1571,11 +1640,11 @@ export default function WaliKelasDashboard() {
                         <th style={{ width: "60px", textAlign: "center" }}>No</th>
                         <th style={{ width: "130px" }}>NISN</th>
                         <th>Nama Siswa</th>
-                        <th style={{ width: "90px", textAlign: "center", backgroundColor: "rgba(16, 185, 129, 0.05)" }}>Hadir (H)</th>
-                        <th style={{ width: "90px", textAlign: "center", backgroundColor: "rgba(245, 158, 11, 0.05)" }}>Izin (I)</th>
-                        <th style={{ width: "90px", textAlign: "center", backgroundColor: "rgba(59, 130, 246, 0.05)" }}>Sakit (S)</th>
-                        <th style={{ width: "95px", textAlign: "center", backgroundColor: "rgba(139, 92, 246, 0.05)" }}>Dispensasi (D)</th>
-                        <th style={{ width: "90px", textAlign: "center", backgroundColor: "rgba(239, 68, 68, 0.05)" }}>Alpha (A)</th>
+                        <th style={{ width: "90px", textAlign: "center", backgroundColor: "rgba(16, 185, 129, 0.06)", color: "#059669" }}>Hadir (H)</th>
+                        <th style={{ width: "90px", textAlign: "center", backgroundColor: "rgba(245, 158, 11, 0.06)", color: "#b45309" }}>Sakit (S)</th>
+                        <th style={{ width: "90px", textAlign: "center", backgroundColor: "rgba(59, 130, 246, 0.06)", color: "#1d4ed8" }}>Izin (I)</th>
+                        <th style={{ width: "95px", textAlign: "center", backgroundColor: "rgba(139, 92, 246, 0.06)", color: "#6d28d9" }}>Dispen (D)</th>
+                        <th style={{ width: "90px", textAlign: "center", backgroundColor: "rgba(239, 68, 68, 0.06)", color: "#b91c1c" }}>Alpha (A)</th>
                         <th style={{ width: "110px", textAlign: "center" }}>Total Pertemuan</th>
                         <th style={{ width: "110px", textAlign: "center", backgroundColor: "rgba(124, 58, 237, 0.08)" }}>% Kehadiran</th>
                       </tr>
@@ -1608,12 +1677,12 @@ export default function WaliKelasDashboard() {
                             <td style={{ textAlign: "center", fontWeight: "700" }}>{index + 1}</td>
                             <td style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "var(--text-secondary)" }}>{maskNisn(s.nisn)}</td>
                             <td style={{ fontWeight: "700", color: "var(--text-primary)" }}>{maskName(s.nama)}</td>
-                            <td style={{ textAlign: "center", fontWeight: "700", color: "var(--success)", backgroundColor: "rgba(16, 185, 129, 0.01)" }}>{h}</td>
-                            <td style={{ textAlign: "center", fontWeight: "700", color: "var(--warning)", backgroundColor: "rgba(245, 158, 11, 0.01)" }}>{i}</td>
-                            <td style={{ textAlign: "center", fontWeight: "700", color: "var(--primary)", backgroundColor: "rgba(59, 130, 246, 0.01)" }}>{sakit}</td>
-                            <td style={{ textAlign: "center", fontWeight: "700", color: "#8b5cf6", backgroundColor: "rgba(139, 92, 246, 0.01)" }}>{d}</td>
-                            <td style={{ textAlign: "center", fontWeight: "700", color: a > 0 ? "var(--danger)" : "var(--text-muted)", backgroundColor: "rgba(239, 68, 68, 0.01)" }}>
-                              {a > 0 ? a : "-"}
+                            <td style={{ textAlign: "center", fontWeight: "700", color: "#059669", backgroundColor: "rgba(16, 185, 129, 0.01)" }}>{h}</td>
+                            <td style={{ textAlign: "center", fontWeight: "700", color: sakit > 0 ? "#b45309" : "var(--text-secondary)", backgroundColor: "rgba(245, 158, 11, 0.01)" }}>{sakit}</td>
+                            <td style={{ textAlign: "center", fontWeight: "700", color: i > 0 ? "#1d4ed8" : "var(--text-secondary)", backgroundColor: "rgba(59, 130, 246, 0.01)" }}>{i}</td>
+                            <td style={{ textAlign: "center", fontWeight: "700", color: d > 0 ? "#6d28d9" : "var(--text-secondary)", backgroundColor: "rgba(139, 92, 246, 0.01)" }}>{d}</td>
+                            <td style={{ textAlign: "center", fontWeight: "700", color: a > 0 ? "#b91c1c" : "var(--text-secondary)", backgroundColor: "rgba(239, 68, 68, 0.01)" }}>
+                              {a}
                             </td>
                             <td style={{ textAlign: "center", fontWeight: "600" }}>{total}</td>
                             <td style={{ textAlign: "center", fontWeight: "900", color: percent !== null && percent < 80 ? "var(--danger)" : "var(--primary)", backgroundColor: "rgba(124, 58, 237, 0.02)" }}>

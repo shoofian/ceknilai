@@ -3514,6 +3514,29 @@ html.dark[data-theme="bw"] .btn-theme-gradient {
   100% { background-position: -200% 0; }
 }
 
+.dpe-btn-full {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .dpe-status-btn.has-desktop-label,
+  .dpe-note-toggle.has-desktop-label {
+    width: auto !important;
+    min-width: 58px;
+    padding: 0 10px !important;
+    gap: 4px;
+  }
+  .dpe-status-btn.has-desktop-label .dpe-btn-short {
+    display: none;
+  }
+  .dpe-status-btn.has-desktop-label .dpe-btn-full,
+  .dpe-note-toggle.has-desktop-label .dpe-btn-full {
+    display: inline;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+}
+
 .dpe-summary-bar {
   padding: 10px 14px;
   border-radius: 12px;
