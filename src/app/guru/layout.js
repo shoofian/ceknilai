@@ -366,7 +366,7 @@ export default function GuruLayout({ children }) {
   const navItems = [
     { icon: "🏠", name: "Dasbor", path: "/guru" },
     { icon: "📚", name: "Daftar Kelas", path: "/guru/kelas" },
-    { icon: "✨", name: "Posko Remedial", path: "/guru/remedial" },
+    { icon: "✨", name: "Siswa Remedial", path: "/guru/remedial" },
     { icon: "📁", name: "Arsip Kelas", path: "/guru/arsip" },
   ];
 

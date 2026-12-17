@@ -174,7 +174,7 @@ function PantauContent() {
             <form onSubmit={handleUnlock} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
               <div>
                 <label htmlFor="parent-pin" style={{ display: "block", fontSize: "0.78rem", fontWeight: "700", color: "var(--text-secondary)", marginBottom: "6px" }}>
-                  Kode Akses (4 Digit)
+                  Kode Akses Orang Tua (4 Digit)
                 </label>
                 <input
                   id="parent-pin"
@@ -188,6 +188,9 @@ function PantauContent() {
                   className="form-input"
                   style={{ textAlign: "center", fontSize: "1.5rem", fontWeight: "800", letterSpacing: "8px", padding: "10px 14px" }}
                 />
+                <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginTop: "6px", lineHeight: 1.4 }}>
+                  Masukkan PIN 4 digit khusus Orang Tua (berbeda dengan PIN 6 digit milik siswa).
+                </div>
               </div>
               <button type="submit" disabled={unlocking} className="btn btn-primary" style={{ padding: "11px", fontWeight: "800", fontSize: "0.9rem" }}>
                 {unlocking ? "Membuka Laporan..." : "🔓 Lihat Laporan Perkembangan"}

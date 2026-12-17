@@ -6376,7 +6376,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                           : "none",
                     }}
                   >
-                    + Komponen
+                    + Tugas / Nilai
                   </button>
                 )}
 
@@ -8191,12 +8191,12 @@ function DetailKelasContent({ params: paramsPromise }) {
                               cursor: "pointer",
                               borderLeft: isColHidden ? "2px solid rgba(239, 68, 68, 0.45)" : "1px solid var(--border-color)"
                             }}
-                            title={isColHidden ? "Komponen ini disembunyikan dari siswa — Klik untuk Mode Fokus" : "Klik untuk masuk ke Mode Fokus"}
+                            title={isColHidden ? "Tugas ini disembunyikan dari siswa — Klik untuk isi nilai 1 kolom ke bawah" : "Klik untuk isi nilai 1 tugas ke bawah (Mode Fokus)"}
                           >
                             {true && (
                               <>
 
-                                <span style={{ position: "absolute", top: "4px", right: "6px", color: "var(--primary)", opacity: 0.8, display: "flex", alignItems: "center", justifyContent: "center" }} title="Mode Fokus">
+                                <span style={{ position: "absolute", top: "4px", right: "6px", color: "var(--primary)", opacity: 0.8, display: "flex", alignItems: "center", justifyContent: "center" }} title="Isi nilai 1 tugas ke bawah (Mode Fokus)">
                                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
                                 </span>
                               </>

@@ -359,10 +359,10 @@ export default function GuruDashboard() {
                   
                   <div style={{ display: "flex", gap: "8px", marginTop: "12px", width: "100%", flexWrap: "wrap" }} onClick={(e) => e.stopPropagation()}>
                     <Link href={`/guru/kelas/${kelas.id}`} className="btn btn-primary recent-card-btn" style={{ flex: 1, justifyContent: "center", padding: "8px 12px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none" }}>
-                      📊 Kelola
+                      📝 Isi Nilai
                     </Link>
                     <Link href={`/guru/kelas/${kelas.id}?action=quick-attendance`} className="btn" style={{ flex: 1, justifyContent: "center", padding: "8px 12px", fontSize: "0.8rem", backgroundColor: "var(--success)", color: "white", border: "none", fontWeight: "700", display: "flex", alignItems: "center", gap: "6px", textDecoration: "none" }}>
-                      ⚡ Presensi
+                      ✅ Absen
                     </Link>
                     {basePhase === "akhir" && (
                       <Link href={`/guru/kelas/${kelas.id}?action=export`} className="btn btn-secondary" style={{ flex: 1, justifyContent: "center", padding: "8px 12px", fontSize: "0.8rem", fontWeight: "700", textDecoration: "none", borderColor: "rgba(139, 92, 246, 0.45)", color: "#8b5cf6" }}>

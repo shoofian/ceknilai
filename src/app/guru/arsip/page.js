@@ -247,7 +247,7 @@ export default function ArsipKelas() {
       {/* Title */}
       <div className="page-title-section">
         <h1 className="page-title">Arsip Kelas</h1>
-        <p className="page-subtitle">Daftar kelas-kelas yang tidak aktif. Anda dapat memulihkannya kembali atau menghapusnya permanen.</p>
+        <p className="page-subtitle">Kelas yang diarsipkan tetap aman dan tidak terhapus. Anda dapat membukanya atau memulihkannya ke Daftar Kelas kapan saja.</p>
       </div>
  
       {loading ? (

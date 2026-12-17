@@ -453,6 +453,9 @@ export default function AbsenKelasRepresentativePage() {
               autoFocus
               required
             />
+            <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)", marginTop: "4px" }}>
+              Lupa NISN? Cek kartu pelajar atau tanyakan ke Wali Kelas.
+            </div>
           </div>
 
           <div className="form-group" style={{ margin: 0 }}>
