@@ -12,10 +12,13 @@ import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 import { generateWaliKelasNarrative } from "@/lib/catatanGenerator";
 import { roundScore, formatScore } from "@/lib/gradeFormat";
 import WalikelasDailyPresensiPanel from "@/components/WalikelasDailyPresensiPanel";
+import TableDensityControl, { useTableDensity, getTableDensityClass } from "@/components/TableDensityControl";
 
 export default function WaliKelasDashboard() {
   const { confirmAsync, alertAsync, promptAsync } = useConfirm();
   const { maskName, maskNisn } = usePrivacyMask();
+  const [tableDensity, setTableDensity] = useTableDensity();
+  const densityClass = getTableDensityClass(tableDensity);
 
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -630,7 +633,7 @@ export default function WaliKelasDashboard() {
                 {/* Grade Table */}
                 <div className="table-padding-container" style={{ padding: "20px 24px" }}>
                   <div style={{ border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", overflowX: "auto", backgroundColor: "var(--bg-primary)" }}>
-                    <table className="premium-table" style={{ margin: 0, width: "100%" }}>
+                    <table className={`premium-table ${densityClass}`} style={{ margin: 0, width: "100%" }}>
                       <thead>
                         <tr style={{ backgroundColor: "var(--bg-tertiary)" }}>
                           <th style={{ width: "60px", textAlign: "center", padding: "12px 10px" }}>No</th>
@@ -724,16 +727,16 @@ export default function WaliKelasDashboard() {
         }
         .wk-sticky-nisn {
           position: sticky;
-          left: 80px;
+          left: 64px;
           z-index: 10;
         }
         .wk-sticky-nama {
           position: sticky;
-          left: 200px;
+          left: 172px;
           z-index: 10;
-          width: 220px;
-          min-width: 220px;
-          max-width: 220px;
+          width: 195px;
+          min-width: 195px;
+          max-width: 195px;
           border-right: 2px solid var(--border-color);
         }
         thead .wk-sticky-rank,
@@ -1123,38 +1126,45 @@ export default function WaliKelasDashboard() {
       ) : activeTab === "leger" ? (
         <div className="glass-card" style={{ padding: 0, overflow: "hidden" }}>
           {siswa.length > 0 ? (
-            <div style={{ overflowX: "auto" }}>
-              <table className="premium-table">
-                <thead>
-                  <tr>
-                    <th 
-                      className="wk-sticky-rank"
-                      onClick={() => handleLegerSort("ranking")}
-                      style={{ width: "80px", minWidth: "80px", textAlign: "center", background: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }}
-                      title="Klik untuk mengurutkan berdasarkan ranking"
-                    >
-                      Rank {legerSortConfig.key === "ranking" ? (legerSortConfig.direction === "asc" ? " ⇅ ▲" : " ⇅ ▼") : " ⇅"}
-                    </th>
-                    <th className="wk-sticky-nisn" style={{ width: "120px", minWidth: "120px", background: "var(--bg-tertiary)" }}>NISN</th>
-                    <th 
-                      className="wk-sticky-nama"
-                      onClick={() => handleLegerSort("nama")}
-                      style={{ background: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }}
-                      title="Klik untuk mengurutkan abjad nama siswa"
-                    >
-                      Nama Siswa {legerSortConfig.key === "nama" ? (legerSortConfig.direction === "asc" ? " ⇅ ▲" : " ⇅ ▼") : " ⇅"}
-                    </th>
-                    {mataPelajaranList.map(mp => (
-                      <th key={mp.id} style={{ textAlign: "center", minWidth: "120px" }}>
-                        <div>{mp.mataPelajaran}</div>
-                        <div style={{ fontSize: "0.68rem", color: "var(--text-secondary)", fontWeight: "500", marginTop: "2px" }}>
-                          KKM: {mp.kkm} {!mp.isNilaiAkhirGenerated && "⏳"}
-                        </div>
+            <>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap", padding: "10px 16px", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--bg-secondary)" }}>
+                <span style={{ fontSize: "0.84rem", fontWeight: "700", color: "var(--text-primary)" }}>
+                  📊 Leger Nilai ({siswa.length} siswa · {mataPelajaranList.length} mapel)
+                </span>
+                <TableDensityControl density={tableDensity} onChange={setTableDensity} compact />
+              </div>
+              <div style={{ overflowX: "auto", overflowY: "auto", maxHeight: "76dvh" }}>
+                <table className={`premium-table crosshair-highlight leger-table ${densityClass}`}>
+                  <thead style={{ position: "sticky", top: 0, zIndex: 15 }}>
+                    <tr>
+                      <th 
+                        className="wk-sticky-rank"
+                        onClick={() => handleLegerSort("ranking")}
+                        style={{ width: "64px", minWidth: "64px", textAlign: "center", background: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }}
+                        title="Klik untuk mengurutkan berdasarkan ranking"
+                      >
+                        Rank {legerSortConfig.key === "ranking" ? (legerSortConfig.direction === "asc" ? "▲" : "▼") : "↕"}
                       </th>
-                    ))}
-                    <th style={{ width: "100px", textAlign: "center", backgroundColor: "rgba(59, 130, 246, 0.05)" }}>Rata-Rata</th>
-                  </tr>
-                </thead>
+                      <th className="wk-sticky-nisn" style={{ width: "108px", minWidth: "108px", background: "var(--bg-tertiary)" }}>NISN</th>
+                      <th 
+                        className="wk-sticky-nama"
+                        onClick={() => handleLegerSort("nama")}
+                        style={{ background: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }}
+                        title="Klik untuk mengurutkan abjad nama siswa"
+                      >
+                        Nama Siswa {legerSortConfig.key === "nama" ? (legerSortConfig.direction === "asc" ? "▲" : "▼") : "↕"}
+                      </th>
+                      {mataPelajaranList.map(mp => (
+                        <th key={mp.id} className="leger-mapel-th" style={{ textAlign: "center", background: "var(--bg-tertiary)" }}>
+                          <div>{mp.mataPelajaran}</div>
+                          <div style={{ fontSize: "0.66rem", color: "var(--text-secondary)", fontWeight: "500", marginTop: "2px" }}>
+                            KKM: {mp.kkm} {!mp.isNilaiAkhirGenerated && "⏳"}
+                          </div>
+                        </th>
+                      ))}
+                      <th style={{ width: "90px", textAlign: "center", backgroundColor: "var(--bg-tertiary)" }}>Rata-Rata</th>
+                    </tr>
+                  </thead>
                 <tbody>
                   {sortedSiswa.map(s => (
                     <tr key={s.nisn}>
@@ -1204,6 +1214,7 @@ export default function WaliKelasDashboard() {
                 </tbody>
               </table>
             </div>
+            </>
           ) : (
             <div style={{ padding: "60px 20px", textAlign: "center", color: "var(--text-muted)" }}>
               <span style={{ fontSize: "2.5rem" }}>📭</span>
@@ -1265,7 +1276,7 @@ export default function WaliKelasDashboard() {
             <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-muted)" }}>Catatan ini akan tampil di bagian akhir rapor cetak siswa (E. Catatan Wali Kelas).</p>
           </div>
           <div style={{ overflowX: "auto" }}>
-            <table className="table premium-table" style={{ width: "100%" }}>
+            <table className={`table premium-table ${densityClass}`} style={{ width: "100%" }}>
               <thead>
                 <tr>
                   <th style={{ width: "50px", textAlign: "center" }}>No</th>
@@ -1634,7 +1645,7 @@ export default function WaliKelasDashboard() {
 
               {siswa.length > 0 ? (
                 <div style={{ overflowX: "auto" }}>
-                  <table className="premium-table" style={{ margin: 0, width: "100%" }}>
+                  <table className={`premium-table ${densityClass}`} style={{ margin: 0, width: "100%" }}>
                     <thead>
                       <tr style={{ backgroundColor: "var(--bg-tertiary)" }}>
                         <th style={{ width: "60px", textAlign: "center" }}>No</th>
@@ -1785,7 +1796,7 @@ export default function WaliKelasDashboard() {
             </div>
           ) : perpaduanSiswa.length > 0 ? (
             <div style={{ border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", overflowX: "auto", backgroundColor: "var(--bg-primary)" }}>
-              <table className="premium-table" style={{ margin: 0, width: "100%" }}>
+              <table className={`premium-table ${densityClass}`} style={{ margin: 0, width: "100%" }}>
                 <thead>
                   <tr style={{ backgroundColor: "var(--bg-tertiary)" }}>
                     <th rowSpan={2} style={{ width: "60px", textAlign: "center", verticalAlign: "middle" }}>No</th>

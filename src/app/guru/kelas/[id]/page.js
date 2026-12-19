@@ -75,6 +75,7 @@ const StudentPhotoManagerModal = dynamic(() => import("@/components/StudentPhoto
 const AgendaModal = dynamic(() => import("@/components/AgendaModal"), { ssr: false });
 import SaveStatusBadge, { deriveSaveBadgeState } from "@/components/SaveStatusBadge";
 import { ContextualHelpToggle, ContextualHelpPanel } from "@/components/ContextualHelpBar";
+import TableDensityControl, { useTableDensity, getTableDensityClass, TABLE_DENSITY_OPTIONS } from "@/components/TableDensityControl";
 
 
 function DetailKelasContent({ params: paramsPromise }) {
@@ -837,26 +838,7 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [catatanSiswaTerpilih, setCatatanSiswaTerpilih] = useState(null); // Siswa yang sedang diedit catatannya di modal
   const [isNamaColumnExpanded, setIsNamaColumnExpanded] = useState(false);
   const [compactInputMode, setCompactInputMode] = useState(false);
-  const [tableDensity, setTableDensity] = useState("normal"); // "small" | "normal"
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      try {
-        const saved = window.localStorage.getItem("ceknilai_grade_table_density");
-        if (saved === "small" || saved === "normal") {
-          setTableDensity(saved);
-        }
-      } catch {}
-    }, 0);
-    return () => clearTimeout(t);
-  }, []);
-
-  const handleChangeTableDensity = (nextDensity) => {
-    setTableDensity(nextDensity);
-    try {
-      window.localStorage.setItem("ceknilai_grade_table_density", nextDensity);
-    } catch {}
-  };
+  const [tableDensity, handleChangeTableDensity] = useTableDensity();
   const [filterMissingDobOnly, setFilterMissingDobOnly] = useState(false);
   const [catatanDraft, setCatatanDraft] = useState({}); // { [nisn]: string }
   const [savingCatatan, setSavingCatatan] = useState({}); // { [nisn]: boolean }
@@ -6780,6 +6762,42 @@ function DetailKelasContent({ params: paramsPromise }) {
                   )}
                 </button>
 
+                <TableDensityControl
+                  density={tableDensity}
+                  onChange={handleChangeTableDensity}
+                  compact
+                />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    compactInputTouchedRef.current = true;
+                    setCompactInputMode((prev) => !prev);
+                  }}
+                  className="btn btn-secondary hide-on-mobile"
+                  style={{
+                    width: "auto",
+                    padding: "6px 9px",
+                    fontSize: "0.74rem",
+                    fontWeight: "700",
+                    borderRadius: "7px",
+                    whiteSpace: "nowrap",
+                    flexShrink: 0,
+                    minHeight: "32px",
+                    backgroundColor: !compactInputMode
+                      ? "var(--primary-glow)"
+                      : undefined,
+                    color: !compactInputMode ? "var(--primary)" : undefined,
+                    borderColor: !compactInputMode
+                      ? "var(--primary)"
+                      : undefined,
+                  }}
+                  title="Tampilkan/sembunyikan kolom NISN & Tanggal Lahir agar lebih banyak kolom nilai muat di layar"
+                  aria-pressed={!compactInputMode}
+                >
+                  🪪 NISN &amp; Tgl
+                </button>
+
                 <button
                   onClick={() => setFocusCardMode((prev) => !prev)}
                   className="btn btn-secondary"
@@ -6915,10 +6933,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 gap: "2px",
                               }}
                             >
-                              {[
-                                { id: "small", label: "Small" },
-                                { id: "normal", label: "Normal" },
-                              ].map((opt) => {
+                              {TABLE_DENSITY_OPTIONS.map((opt) => {
                                 const active = tableDensity === opt.id;
                                 return (
                                   <button
@@ -6927,6 +6942,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                     onClick={() =>
                                       handleChangeTableDensity(opt.id)
                                     }
+                                    title={opt.title}
                                     style={{
                                       padding: "4px 9px",
                                       borderRadius: "5px",
@@ -7432,10 +7448,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                         gap: "2px",
                                       }}
                                     >
-                                      {[
-                                        { id: "small", label: "Small" },
-                                        { id: "normal", label: "Normal" },
-                                      ].map((opt) => {
+                                      {TABLE_DENSITY_OPTIONS.map((opt) => {
                                         const active = tableDensity === opt.id;
                                         return (
                                           <button
@@ -7444,6 +7457,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                             onClick={() =>
                                               handleChangeTableDensity(opt.id)
                                             }
+                                            title={opt.title}
                                             style={{
                                               padding: "5px 12px",
                                               borderRadius: "6px",
@@ -8323,7 +8337,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                 borderRadius: 0, 
                 borderRight: "none", 
                 borderLeft: "none", 
-                maxHeight: isFocusCard ? "none" : "70dvh", 
+                maxHeight: isFocusCard ? "none" : "76dvh", 
                 height: isFocusCard ? "100%" : undefined,
                 flex: isFocusCard ? "1 1 auto" : undefined,
                 minHeight: 0,
@@ -8349,7 +8363,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                   }
                 });
               return (
-                <table className={`premium-table crosshair-highlight ${tableDensity === "small" ? "table-density-small" : ""}`} style={{ width: "100%", minWidth: compactInputMode ? "100%" : "800px" }}>
+                <table className={`premium-table crosshair-highlight ${getTableDensityClass(tableDensity)}`} style={{ width: "100%", minWidth: compactInputMode ? "100%" : "680px" }}>
                   <thead style={{ position: "sticky", top: 0, zIndex: 20 }}>
                     <tr>
                       <th className="col-select" rowSpan={hasGroups ? 2 : 1} style={{ width: "44px", minWidth: "44px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", position: "sticky", left: 0, top: 0, zIndex: 35 }}>
@@ -8368,10 +8382,10 @@ function DetailKelasContent({ params: paramsPromise }) {
                       </th>
                       {!compactInputMode && (
                         <>
-                          <th rowSpan={hasGroups ? 2 : 1} style={{ width: "140px", minWidth: "140px", cursor: "pointer", userSelect: "none", backgroundColor: "var(--bg-tertiary)" }} onClick={() => handleSort('nisn')}>
+                          <th rowSpan={hasGroups ? 2 : 1} style={{ width: "112px", minWidth: "108px", cursor: "pointer", userSelect: "none", backgroundColor: "var(--bg-tertiary)" }} onClick={() => handleSort('nisn')}>
                             NISN {sortConfig.key === 'nisn' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}
                           </th>
-                          <th rowSpan={hasGroups ? 2 : 1} style={{ width: "140px", minWidth: "140px", backgroundColor: "var(--bg-tertiary)" }}>Tanggal Lahir</th>
+                          <th rowSpan={hasGroups ? 2 : 1} style={{ width: "102px", minWidth: "98px", backgroundColor: "var(--bg-tertiary)" }}>Tanggal Lahir</th>
                         </>
                       )}
                       
@@ -8424,7 +8438,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                             style={{
                               position: "relative",
                               textAlign: "center",
-                              minWidth: "105px",
+                              minWidth: "80px",
                               backgroundColor: "var(--bg-tertiary)",
                               backgroundImage: isColHidden ? "linear-gradient(rgba(239, 68, 68, 0.1), rgba(239, 68, 68, 0.1))" : undefined,
                               cursor: "pointer",
@@ -8501,7 +8515,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                         </th>
                       )}
  
-                      <th className="col-final" rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "120px", minWidth: "110px", paddingTop: "8px", paddingBottom: "8px", backgroundColor: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('finalScore')}>
+                      <th className="col-final" rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "100px", minWidth: "96px", paddingTop: "6px", paddingBottom: "6px", backgroundColor: "var(--bg-tertiary)", cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('finalScore')}>
                         <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "center" }}>
                           <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", lineHeight: 1.2 }}>
                             N. AKHIR {sortConfig.key === 'finalScore' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}
@@ -8535,7 +8549,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                           </button>
                         </div>
                       </th>
-                      <th className="col-aksi" rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "180px", minWidth: "180px", backgroundColor: "var(--bg-tertiary)" }}>Aksi</th>
+                      <th className="col-aksi" rowSpan={hasGroups ? 2 : 1} style={{ textAlign: "center", width: "58px", minWidth: "54px", backgroundColor: "var(--bg-tertiary)" }}>Aksi</th>
                     </tr>
                     {hasGroups && (
                       <tr>
@@ -8551,7 +8565,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                 style={{
                                   position: "relative",
                                   textAlign: "center",
-                                  minWidth: "85px",
+                                  minWidth: "70px",
                                   backgroundColor: "var(--bg-tertiary)",
                                   backgroundImage: `linear-gradient(${isColHidden ? "rgba(239, 68, 68, 0.08)" : gTheme.subBg}, ${isColHidden ? "rgba(239, 68, 68, 0.08)" : gTheme.subBg})`,
                                   fontSize: "0.75rem",
@@ -8641,7 +8655,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                         </td>
                         {!compactInputMode && (
                           <>
-                            <td data-label="NISN" style={{ width: "140px", minWidth: "140px", fontFamily: "monospace", fontSize: "0.85rem", fontWeight: "600" }}>
+                            <td data-label="NISN" style={{ width: "112px", minWidth: "108px", fontFamily: "monospace", fontSize: "0.82rem", fontWeight: "600" }}>
                               {isTemporaryNisn(student.nisn) ? (
                                 <div
                                   style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-start", gap: "2px" }}
@@ -8708,7 +8722,7 @@ function DetailKelasContent({ params: paramsPromise }) {
                                   backgroundColor: isColHidden ? "rgba(239, 68, 68, 0.025)" : undefined
                                 }}
                               >
-                                <div className="grade-input-wrap" style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", position: "relative", width: "80px", gap: isRemedialTableMode && !sub.isPresensi ? "2px" : 0 }}>
+                                <div className="grade-input-wrap" style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", position: "relative", width: "66px", gap: isRemedialTableMode && !sub.isPresensi ? "2px" : 0 }}>
                                   {sub.isPresensi ? (
                                     <div 
                                       className="form-input" 

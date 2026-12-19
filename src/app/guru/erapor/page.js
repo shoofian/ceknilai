@@ -9,12 +9,15 @@ import { usePrivacyMask } from '@/components/PrivacyMaskContext';
 import { useConfirm } from '@/components/ConfirmProvider';
 import SaveStatusBadge from '@/components/SaveStatusBadge';
 import { ContextualHelpToggle, ContextualHelpPanel } from '@/components/ContextualHelpBar';
+import TableDensityControl, { useTableDensity, getTableDensityClass } from '@/components/TableDensityControl';
 
 export default function ERaporDashboard() {
   const router = useRouter();
   const fileInputRef = useRef(null);
   const { maskName, maskNisn, maskDob } = usePrivacyMask();
   const { confirmAsync } = useConfirm();
+  const [tableDensity, setTableDensity] = useTableDensity();
+  const densityClass = getTableDensityClass(tableDensity);
   
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -552,22 +555,25 @@ export default function ERaporDashboard() {
             </div>
           </div>
           
-          <div style={{ position: "relative", width: "100%", maxWidth: "300px" }}>
-            <Search size={18} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
-            <input 
-              type="text" 
-              placeholder="Cari nama atau NISN..." 
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="form-input"
-              style={{ paddingLeft: "36px" }}
-            />
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", width: "100%", maxWidth: "490px", justifyContent: "flex-end" }}>
+            <TableDensityControl density={tableDensity} onChange={setTableDensity} compact />
+            <div style={{ position: "relative", flex: "1 1 200px", maxWidth: "280px" }}>
+              <Search size={18} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
+              <input 
+                type="text" 
+                placeholder="Cari nama atau NISN..." 
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="form-input"
+                style={{ paddingLeft: "36px" }}
+              />
+            </div>
           </div>
         </div>
 
-        <div className="table-container">
-          <table className="premium-table">
-            <thead>
+        <div className="table-container" style={{ maxHeight: "72dvh", overflowY: "auto" }}>
+          <table className={`premium-table ${densityClass}`}>
+            <thead style={{ position: "sticky", top: 0, zIndex: 12 }}>
               <tr>
                 <th style={{ width: "50px" }}>No</th>
                 <th>Nama Lengkap</th>
@@ -660,7 +666,7 @@ export default function ERaporDashboard() {
               </div>
 
               <div className="table-container" style={{ overflowX: "auto", margin: 0, borderRadius: "12px", border: "1px solid var(--border-color)" }}>
-                <table className="premium-table crosshair-highlight" style={{ minWidth: "1200px", margin: 0 }}>
+                <table className={`premium-table crosshair-highlight ${densityClass}`} style={{ minWidth: "1200px", margin: 0 }}>
                   <thead>
                     <tr>
                       <th style={{ width: "50px", position: "sticky", left: 0, zIndex: 10, backgroundColor: "var(--bg-secondary)" }}>No</th>

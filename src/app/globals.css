@@ -493,43 +493,43 @@ a {
   }
 }
 
-/* Gradebook Density Mode: Small */
+/* Gradebook Density Mode: Small (Padat) */
 .premium-table.table-density-small {
   min-width: 480px !important;
 }
 
 .premium-table.table-density-small th {
-  padding: 6px 5px !important;
+  padding: 4px 5px !important;
   font-size: 0.68rem !important;
-  line-height: 1.2 !important;
+  line-height: 1.15 !important;
   letter-spacing: 0.01em !important;
 }
 
 .premium-table.table-density-small td {
-  padding: 6px 5px !important;
-  font-size: 0.76rem !important;
-  line-height: 1.25 !important;
+  padding: 3px 5px !important;
+  font-size: 0.78rem !important;
+  line-height: 1.2 !important;
 }
 
 .premium-table.table-density-small .grade-col-header {
-  min-width: 72px !important;
+  min-width: 64px !important;
 }
 
 .premium-table.table-density-small .grade-subcol-header {
-  min-width: 68px !important;
-  font-size: 0.65rem !important;
-  padding: 4px 5px !important;
+  min-width: 58px !important;
+  font-size: 0.64rem !important;
+  padding: 3px 4px !important;
 }
 
 .premium-table.table-density-small .grade-input-wrap {
-  width: 64px !important;
+  width: 54px !important;
 }
 
 .premium-table.table-density-small .form-input,
 .premium-table.table-density-small .grade-cell-input {
   min-width: 0 !important;
-  min-height: 28px !important;
-  padding: 3px 4px !important;
+  min-height: 26px !important;
+  padding: 2px 4px !important;
   font-size: 0.78rem !important;
 }
 
@@ -577,8 +577,8 @@ a {
 }
 
 .premium-table.table-density-small .col-aksi {
-  width: 64px !important;
-  min-width: 64px !important;
+  width: 48px !important;
+  min-width: 48px !important;
 }
 
 @media (min-width: 641px) and (max-width: 1024px) {
@@ -635,6 +635,160 @@ a {
   .premium-table.table-density-small .col-add button {
     min-height: 32px !important;
     font-size: 1rem !important;
+  }
+}
+
+/* Table Density Mode: Comfortable (Lega) */
+.premium-table.table-density-comfortable th {
+  padding: 13px 16px !important;
+  font-size: 0.84rem !important;
+}
+
+.premium-table.table-density-comfortable td {
+  padding: 12px 16px !important;
+  font-size: 0.94rem !important;
+  line-height: 1.4 !important;
+}
+
+.premium-table.table-density-comfortable .grade-input-wrap {
+  width: 82px !important;
+}
+
+.premium-table.table-density-comfortable .grade-cell-input {
+  min-height: 38px !important;
+  padding: 6px 8px !important;
+  font-size: 0.92rem !important;
+}
+
+/* Presensi Table Density Rules */
+.presensi-table .presensi-pertemuan-th {
+  min-width: 78px;
+  padding: 6px 5px !important;
+}
+
+.presensi-table .presensi-cell-td {
+  padding: 4px 4px !important;
+  text-align: center;
+}
+
+.presensi-table .presensi-cell-btn {
+  width: 34px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.presensi-table .presensi-stat-col {
+  min-width: 36px;
+  padding: 6px 4px !important;
+}
+
+.presensi-table .presensi-pct-col {
+  min-width: 60px;
+  padding: 6px 5px !important;
+}
+
+.presensi-table .presensi-header-actions {
+  margin-top: 4px;
+  gap: 3px;
+}
+
+.presensi-table .presensi-header-btn {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px;
+  font-size: 0.74rem;
+}
+
+.presensi-table.table-density-small .presensi-pertemuan-th {
+  min-width: 64px !important;
+  padding: 4px 3px !important;
+}
+
+.presensi-table.table-density-small .presensi-cell-td {
+  padding: 2px 3px !important;
+}
+
+.presensi-table.table-density-small .presensi-cell-btn {
+  width: 28px !important;
+  height: 26px !important;
+  border-radius: 6px !important;
+  font-size: 0.8rem !important;
+}
+
+.presensi-table.table-density-small .presensi-stat-col {
+  min-width: 30px !important;
+  padding: 3px 3px !important;
+}
+
+.presensi-table.table-density-small .presensi-pct-col {
+  min-width: 50px !important;
+  padding: 3px 4px !important;
+}
+
+.presensi-table.table-density-small .presensi-avatar-wrap {
+  display: none !important;
+}
+
+.presensi-table.table-density-small .presensi-header-actions {
+  margin-top: 3px !important;
+  gap: 2px !important;
+}
+
+.presensi-table.table-density-small .presensi-header-btn {
+  min-width: 22px !important;
+  min-height: 22px !important;
+  font-size: 0.68rem !important;
+}
+
+.presensi-table.table-density-comfortable .presensi-pertemuan-th {
+  min-width: 96px !important;
+  padding: 10px 8px !important;
+}
+
+.presensi-table.table-density-comfortable .presensi-cell-td {
+  padding: 6px !important;
+}
+
+.presensi-table.table-density-comfortable .presensi-cell-btn {
+  width: 42px !important;
+  height: 42px !important;
+  border-radius: 10px !important;
+  font-size: 1.05rem !important;
+}
+
+.presensi-table.table-density-comfortable .presensi-stat-col {
+  min-width: 48px !important;
+}
+
+.presensi-table.table-density-comfortable .presensi-pct-col {
+  min-width: 76px !important;
+}
+
+.presensi-table.table-density-comfortable .presensi-header-btn {
+  min-width: 30px !important;
+  min-height: 30px !important;
+  font-size: 0.82rem !important;
+}
+
+/* Leger Table Density Rules */
+.leger-table .leger-mapel-th {
+  min-width: 86px;
+}
+
+.leger-table.table-density-small .leger-mapel-th {
+  min-width: 66px !important;
+}
+
+/* Touch Device Safety Targets */
+@media (pointer: coarse) {
+  .presensi-table.table-density-small .presensi-cell-btn {
+    width: 34px !important;
+    height: 32px !important;
+  }
+
+  .premium-table.table-density-small .grade-cell-input {
+    min-height: 32px !important;
   }
 }
 
@@ -812,21 +966,23 @@ input[type="date"].form-input {
 
 .premium-table th {
   background: var(--bg-tertiary);
-  padding: 16px 20px;
+  padding: 9px 10px;
   font-family: var(--font-heading);
   font-weight: 600;
-  font-size: 0.85rem;
+  font-size: 0.78rem;
+  line-height: 1.25;
   color: var(--text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   border-bottom: 1px solid var(--border-color);
 }
 
 .premium-table td {
-  padding: 16px 20px;
+  padding: 7px 10px;
   border-bottom: 1px solid var(--border-color);
   color: var(--text-primary);
-  font-size: 0.95rem;
+  font-size: 0.875rem;
+  line-height: 1.3;
   transition: var(--transition);
 }
 

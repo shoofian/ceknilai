@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import UserAvatar from "@/components/UserAvatar";
 import SaveStatusBadge, { deriveSaveBadgeState } from "@/components/SaveStatusBadge";
+import TableDensityControl, { useTableDensity, getTableDensityClass } from "@/components/TableDensityControl";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 /**
@@ -40,6 +41,7 @@ export default function PresensiTab({
   renderQuickStartWizard,
 }) {
   const { isPrivacyMasked, maskName } = usePrivacyMask();
+  const [tableDensity, setTableDensity] = useTableDensity();
   const [settingsExpanded, setSettingsExpanded] = useState(false);
   const [dailyClassInfo, setDailyClassInfo] = useState(null);
   const [dailyInfoExpanded, setDailyInfoExpanded] = useState(false);
@@ -123,7 +125,7 @@ export default function PresensiTab({
   const saveBadgeState = deriveSaveBadgeState(saveStatus);
 
   return (
-    <div className="animate-fade-in" style={{ padding: "20px 0", display: "flex", flexDirection: "column", gap: "16px" }}>
+    <div className="animate-fade-in" style={{ padding: "14px 0", display: "flex", flexDirection: "column", gap: "12px" }}>
       <style jsx>{`
         .presensi-mobile-strip {
           display: none;
@@ -214,6 +216,7 @@ export default function PresensiTab({
         </div>
 
         <div className="presensi-actions-grid" style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          <TableDensityControl density={tableDensity} onChange={setTableDensity} compact />
           <button
             type="button"
             onClick={async () => {
@@ -614,8 +617,8 @@ export default function PresensiTab({
       )}
 
       {/* Tabel Presensi */}
-      <div className="table-container" style={{ margin: 0, borderRadius: 0, borderRight: "none", borderLeft: "none", overflowX: "auto" }}>
-        <table className="premium-table crosshair-highlight presensi-table" style={{ width: "100%", minWidth: "600px" }}>
+      <div className="table-container" style={{ margin: 0, borderRadius: 0, borderRight: "none", borderLeft: "none", overflowX: "auto", overflowY: "auto", maxHeight: "76dvh" }}>
+        <table className={`premium-table crosshair-highlight presensi-table ${getTableDensityClass(tableDensity)}`} style={{ width: "100%", minWidth: "520px" }}>
           <thead style={{ position: "sticky", top: 0, zIndex: 20 }}>
             <tr>
               <th className="col-select" style={{ width: "44px", minWidth: "44px", textAlign: "center", backgroundColor: "var(--bg-tertiary)" }}>
@@ -640,8 +643,8 @@ export default function PresensiTab({
                 return (
                   <th
                     key={p.id}
+                    className="presensi-pertemuan-th"
                     style={{
-                      minWidth: "96px",
                       textAlign: "center",
                       backgroundColor: "var(--bg-tertiary)",
                       position: "relative",
@@ -673,31 +676,29 @@ export default function PresensiTab({
                       )}
                     </div>
 
-                    {/* Aksi Header Pertemuan — target sentuh min 30px & jarak aman sebelum Hapus */}
-                    <div style={{ display: "flex", gap: "6px", justifyContent: "center", alignItems: "center", marginTop: "8px" }}>
+                    {/* Aksi Header Pertemuan */}
+                    <div className="presensi-header-actions" style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
                       <button
                         type="button"
+                        className="presensi-header-btn"
                         onClick={(e) => { e.currentTarget.blur(); handleOpenEditPertemuan(p); }}
                         title="Ubah Pertemuan"
                         aria-label={`Ubah ${p.nama}`}
-                        style={{ background: "rgba(59, 130, 246, 0.1)", borderRadius: "6px", minWidth: "30px", minHeight: "30px", padding: "4px", border: "none", color: "var(--primary)", cursor: "pointer", fontSize: "0.82rem", display: "flex", alignItems: "center", justifyContent: "center" }}
+                        style={{ background: "rgba(59, 130, 246, 0.1)", borderRadius: "6px", border: "none", color: "var(--primary)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
                       >
                         ✏️
                       </button>
                       <button
                         type="button"
+                        className="presensi-header-btn"
                         onClick={(e) => { e.currentTarget.blur(); togglePertemuanLock(p.id); }}
                         aria-label={isUnlocked ? `Kunci ${p.nama}` : `Buka kunci ${p.nama}`}
                         style={{
                           background: isUnlocked ? "rgba(239, 68, 68, 0.18)" : "var(--bg-secondary)",
                           border: isUnlocked ? "1px solid #ef4444" : "1px solid var(--border-color)",
                           borderRadius: "6px",
-                          minWidth: "30px",
-                          minHeight: "30px",
-                          padding: "4px",
                           color: isUnlocked ? "#ef4444" : "var(--text-muted)",
                           cursor: "pointer",
-                          fontSize: "0.82rem",
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
@@ -709,6 +710,7 @@ export default function PresensiTab({
                       </button>
                       <button
                         type="button"
+                        className="presensi-header-btn"
                         onClick={(e) => {
                           e.currentTarget.blur();
                           triggerConfirm(
@@ -738,7 +740,7 @@ export default function PresensiTab({
                         }}
                         title="Hapus Pertemuan"
                         aria-label={`Hapus ${p.nama}`}
-                        style={{ marginLeft: "4px", background: "rgba(239, 68, 68, 0.1)", borderRadius: "6px", minWidth: "30px", minHeight: "30px", padding: "4px", border: "none", color: "var(--danger)", cursor: "pointer", fontSize: "0.82rem", display: "flex", alignItems: "center", justifyContent: "center" }}
+                        style={{ marginLeft: "2px", background: "rgba(239, 68, 68, 0.1)", borderRadius: "6px", border: "none", color: "var(--danger)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
                       >
                         🗑️
                       </button>
@@ -755,12 +757,12 @@ export default function PresensiTab({
 
               {sortedPertemuan.length > 0 && (
                 <>
-                  <th style={{ minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "var(--success)", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>H</th>
-                  <th style={{ minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "var(--warning)", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>I</th>
-                  <th style={{ minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "#3b82f6", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>S</th>
-                  <th style={{ minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "var(--danger)", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>A</th>
-                  <th style={{ minWidth: "50px", textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "#8b5cf6", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>D</th>
-                  <th style={{ minWidth: "78px", textAlign: "center", backgroundColor: "var(--bg-secondary)", color: "var(--primary)", fontWeight: "800", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>% Hadir</th>
+                  <th className="presensi-stat-col" style={{ textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "var(--success)", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>H</th>
+                  <th className="presensi-stat-col" style={{ textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "var(--warning)", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>I</th>
+                  <th className="presensi-stat-col" style={{ textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "#3b82f6", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>S</th>
+                  <th className="presensi-stat-col" style={{ textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "var(--danger)", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>A</th>
+                  <th className="presensi-stat-col" style={{ textAlign: "center", backgroundColor: "var(--bg-tertiary)", color: "#8b5cf6", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>D</th>
+                  <th className="presensi-pct-col" style={{ textAlign: "center", backgroundColor: "var(--bg-secondary)", color: "var(--primary)", fontWeight: "800", opacity: unlockedPertemuanIds.length > 0 ? 0.35 : 1, transition: "opacity 0.2s ease" }}>% Hadir</th>
                 </>
               )}
             </tr>
@@ -794,12 +796,14 @@ export default function PresensiTab({
                     style={{ position: "sticky", zIndex: 12, fontWeight: "600", backgroundColor: sIdx % 2 === 0 ? "var(--bg-secondary)" : "var(--bg-primary)", cursor: "pointer", boxShadow: "4px 0 8px rgba(0,0,0,0.05)" }}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", width: "100%", overflow: "hidden" }}>
-                      <UserAvatar
-                        src={siswa.fotoUrl}
-                        name={siswa.nama}
-                        size={26}
-                        masked={isPrivacyMasked}
-                      />
+                      <span className="presensi-avatar-wrap" style={{ display: "inline-flex", flexShrink: 0 }}>
+                        <UserAvatar
+                          src={siswa.fotoUrl}
+                          name={siswa.nama}
+                          size={24}
+                          masked={isPrivacyMasked}
+                        />
+                      </span>
                       <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", flex: 1, minWidth: 0, display: "block" }}>
                         {formatNameForMobile(siswa.nama, isNamaColumnExpanded)}
                       </span>
@@ -815,15 +819,16 @@ export default function PresensiTab({
                     return (
                       <td
                         key={p.id}
+                        className="presensi-cell-td"
                         style={{
                           textAlign: "center",
-                          padding: "6px",
                           opacity: isDimmed ? 0.35 : 1,
                           transition: "opacity 0.2s ease",
                         }}
                       >
                         <button
                           type="button"
+                          className="presensi-cell-btn"
                           onClick={(e) => handlePresensiCellClick(e, siswa.nisn, siswa.nama, p.id, val, isUnlocked)}
                           onContextMenu={(e) => handlePresensiContextMenu(e, siswa.nisn, siswa.nama, p.id, val, isUnlocked)}
                           onTouchStart={(e) => {
@@ -847,12 +852,12 @@ export default function PresensiTab({
                           }}
                           title={!isUnlocked ? "Kolom terkunci. Klik ikon gembok di atas/bawah kolom untuk mengedit." : "Klik 1x untuk Hadir (H). Klik lagi / klik kanan / tahan untuk membuka pilihan kehadiran (H/I/S/A/D/Reset)"}
                           style={{
-                            width: "42px",
-                            height: "42px",
-                            borderRadius: "10px",
                             fontWeight: "800",
                             cursor: !isUnlocked ? "not-allowed" : "pointer",
-                            fontSize: val === "" ? "1.1rem" : "1.05rem",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            lineHeight: 1,
                             backgroundColor:
                               val === "H"
                                 ? "#10b981"
@@ -929,12 +934,12 @@ export default function PresensiTab({
                       const summaryOpacity = unlockedPertemuanIds.length > 0 ? 0.35 : 1;
                       return (
                         <>
-                          <td style={{ textAlign: "center", fontWeight: "700", color: "var(--success)", backgroundColor: "rgba(16, 185, 129, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countH}</td>
-                          <td style={{ textAlign: "center", fontWeight: "700", color: "var(--warning)", backgroundColor: "rgba(245, 158, 11, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countI}</td>
-                          <td style={{ textAlign: "center", fontWeight: "700", color: "#3b82f6", backgroundColor: "rgba(59, 130, 246, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countS}</td>
-                          <td style={{ textAlign: "center", fontWeight: "700", color: "var(--danger)", backgroundColor: "rgba(239, 68, 68, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countA}</td>
-                          <td style={{ textAlign: "center", fontWeight: "700", color: "#8b5cf6", backgroundColor: "rgba(139, 92, 246, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countD}</td>
-                          <td style={{ textAlign: "center", fontWeight: "800", color: "var(--primary)", backgroundColor: "rgba(59, 130, 246, 0.05)", fontSize: "1rem", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{persentase}%</td>
+                          <td className="presensi-stat-col" style={{ textAlign: "center", fontWeight: "700", color: "var(--success)", backgroundColor: "rgba(16, 185, 129, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countH}</td>
+                          <td className="presensi-stat-col" style={{ textAlign: "center", fontWeight: "700", color: "var(--warning)", backgroundColor: "rgba(245, 158, 11, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countI}</td>
+                          <td className="presensi-stat-col" style={{ textAlign: "center", fontWeight: "700", color: "#3b82f6", backgroundColor: "rgba(59, 130, 246, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countS}</td>
+                          <td className="presensi-stat-col" style={{ textAlign: "center", fontWeight: "700", color: "var(--danger)", backgroundColor: "rgba(239, 68, 68, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countA}</td>
+                          <td className="presensi-stat-col" style={{ textAlign: "center", fontWeight: "700", color: "#8b5cf6", backgroundColor: "rgba(139, 92, 246, 0.02)", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{countD}</td>
+                          <td className="presensi-pct-col" style={{ textAlign: "center", fontWeight: "800", color: "var(--primary)", backgroundColor: "rgba(59, 130, 246, 0.05)", fontSize: "0.92rem", opacity: summaryOpacity, transition: "opacity 0.2s ease" }}>{persentase}%</td>
                         </>
                       );
                     })()}
