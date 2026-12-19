@@ -10303,9 +10303,10 @@ function DetailKelasContent({ params: paramsPromise }) {
 
           .presensi-actions-grid {
             display: grid !important;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 6px !important;
             width: 100%;
-            margin-top: 4px;
+            margin-top: 2px;
           }
 
           .buku-nilai-header {
@@ -10313,12 +10314,12 @@ function DetailKelasContent({ params: paramsPromise }) {
             flex-direction: row !important;
             align-items: flex-start !important;
             justify-content: space-between !important;
-            gap: 4px !important;
-            flex-wrap: nowrap !important;
+            gap: 8px !important;
+            flex-wrap: wrap !important;
           }
           
           .buku-nilai-title {
-            flex: 1 1 auto !important;
+            flex: 1 1 100% !important;
           }
 
           .buku-nilai-title h4 {
@@ -10330,14 +10331,16 @@ function DetailKelasContent({ params: paramsPromise }) {
           }
 
           .buku-nilai-actions {
-            width: auto !important;
-            justify-content: flex-end !important;
+            width: 100% !important;
+            justify-content: space-between !important;
+            flex-wrap: wrap !important;
+            gap: 6px !important;
             flex-shrink: 0 !important;
             padding-bottom: 0 !important;
             margin-top: 2px !important;
           }
           
-          .buku-nilai-actions button {
+          .buku-nilai-actions .btn {
             padding: 6px 10px !important;
             font-size: 0.75rem !important;
             flex: 0 0 auto !important;

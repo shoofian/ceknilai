@@ -636,6 +636,24 @@ a {
     min-height: 32px !important;
     font-size: 1rem !important;
   }
+
+  .presensi-table.table-density-small .col-select {
+    width: 26px !important;
+    min-width: 26px !important;
+    padding: 2px !important;
+  }
+
+  .presensi-table.table-density-small .col-no {
+    width: 24px !important;
+    min-width: 24px !important;
+    padding: 2px !important;
+  }
+
+  .presensi-table.table-density-small .sticky-nama {
+    max-width: clamp(92px, 28vw, 110px) !important;
+    min-width: clamp(92px, 28vw, 110px) !important;
+    width: clamp(92px, 28vw, 110px) !important;
+  }
 }
 
 /* Table Density Mode: Comfortable (Lega) */
@@ -662,8 +680,13 @@ a {
 
 /* Presensi Table Density Rules */
 .presensi-table .presensi-pertemuan-th {
-  min-width: 78px;
-  padding: 6px 5px !important;
+  min-width: 74px;
+  max-width: 96px;
+  padding: 5px 4px !important;
+}
+
+.presensi-table .presensi-pertemuan-meta {
+  max-width: 78px;
 }
 
 .presensi-table .presensi-cell-td {
@@ -701,8 +724,37 @@ a {
 }
 
 .presensi-table.table-density-small .presensi-pertemuan-th {
-  min-width: 64px !important;
-  padding: 4px 3px !important;
+  min-width: 52px !important;
+  max-width: 58px !important;
+  width: 54px !important;
+  padding: 4px 2px !important;
+}
+
+.presensi-table.table-density-small .presensi-pertemuan-meta {
+  display: none !important;
+}
+
+.presensi-table.table-density-small .presensi-header-secondary-btn {
+  display: none !important;
+}
+
+.presensi-table.table-density-small .presensi-pertemuan-focus-icon {
+  display: none !important;
+}
+
+.presensi-table.table-density-small .presensi-pertemuan-title {
+  padding-right: 0 !important;
+  font-size: 0.72rem !important;
+}
+
+.presensi-table.table-density-small .presensi-pertemuan-date {
+  font-size: 0.64rem !important;
+}
+
+.presensi-table.table-density-small .sticky-nama span {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
 }
 
 .presensi-table.table-density-small .presensi-cell-td {
@@ -783,8 +835,8 @@ a {
 /* Touch Device Safety Targets */
 @media (pointer: coarse) {
   .presensi-table.table-density-small .presensi-cell-btn {
-    width: 34px !important;
-    height: 32px !important;
+    width: 32px !important;
+    height: 30px !important;
   }
 
   .premium-table.table-density-small .grade-cell-input {

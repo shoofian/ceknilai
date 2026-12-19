@@ -6,6 +6,21 @@ import SaveStatusBadge, { deriveSaveBadgeState } from "@/components/SaveStatusBa
 import TableDensityControl, { useTableDensity, getTableDensityClass } from "@/components/TableDensityControl";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
+const BULAN_PENDEK = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+function formatMeetingDateByDensity(isoDate, density) {
+  const raw = String(isoDate || "").trim();
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return raw;
+  const [, , mm, dd] = match;
+  if (density === "small") return `${dd}/${mm}`;
+  if (density === "normal") {
+    const mIdx = Number(mm) - 1;
+    return `${dd} ${BULAN_PENDEK[mIdx] || mm}`;
+  }
+  return raw;
+}
+
 /**
  * Tab Presensi (Kehadiran) terisolasi dengan sticky columns yang konsisten,
  * kontrol sentuh ramah Fitts's Law, rollback error otomatis, dan ringkasan mobile.
@@ -190,10 +205,10 @@ export default function PresensiTab({
       `}</style>
 
       {/* Header & Main Actions */}
-      <div className="presensi-header-wrap" style={{ padding: "0 24px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
-        <div style={{ flex: "1 1 260px", minWidth: 0 }}>
+      <div className="presensi-header-wrap" style={{ padding: "0 24px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "10px" }}>
+        <div style={{ flex: "1 1 240px", minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <h4 style={{ fontSize: "1.25rem", fontWeight: "800", margin: 0 }}>📅 Tabel Presensi (Kehadiran)</h4>
+            <h4 style={{ fontSize: "clamp(1.02rem, 4vw, 1.22rem)", fontWeight: "800", margin: 0 }}>📅 Tabel Presensi</h4>
             <SaveStatusBadge
               status={saveBadgeState.status}
               savingCount={saveBadgeState.savingCount}
@@ -203,20 +218,19 @@ export default function PresensiTab({
               compact
             />
           </div>
-          <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "5px", marginBottom: "4px", lineHeight: 1.45 }}>
+          <p className="hide-on-mobile" style={{ fontSize: "0.79rem", color: "var(--text-secondary)", marginTop: "4px", marginBottom: "3px", lineHeight: 1.4 }}>
             Absen harian Wali Kelas otomatis tampil di sini. Data kehadiran ikut masuk ke rekap nilai dan Jurnal Mengajar.
           </p>
-          <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: 0, marginBottom: 0 }}>
-            <strong style={{ color: "var(--success)" }}>H</strong> (Hadir) •{" "}
-            <strong style={{ color: "#3b82f6" }}>I</strong> (Izin) •{" "}
-            <strong style={{ color: "var(--warning)" }}>S</strong> (Sakit) •{" "}
-            <strong style={{ color: "#8b5cf6" }}>D</strong> (Dispensasi) •{" "}
-            <strong style={{ color: "var(--danger)" }}>A</strong> (Alpha)
+          <p style={{ fontSize: "0.73rem", color: "var(--text-secondary)", marginTop: "3px", marginBottom: 0 }}>
+            <strong style={{ color: "var(--success)" }}>H</strong>:Hadir ·{" "}
+            <strong style={{ color: "#3b82f6" }}>I</strong>:Izin ·{" "}
+            <strong style={{ color: "var(--warning)" }}>S</strong>:Sakit ·{" "}
+            <strong style={{ color: "#8b5cf6" }}>D</strong>:Dispen ·{" "}
+            <strong style={{ color: "var(--danger)" }}>A</strong>:Alpha
           </p>
         </div>
 
         <div className="presensi-actions-grid" style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-          <TableDensityControl density={tableDensity} onChange={setTableDensity} compact />
           <button
             type="button"
             onClick={async () => {
@@ -228,8 +242,10 @@ export default function PresensiTab({
             }}
             className="btn"
             style={{
-              fontSize: "0.78rem",
-              padding: "8px 12px",
+              fontSize: "0.76rem",
+              padding: "7px 8px",
+              minWidth: 0,
+              overflow: "hidden",
               backgroundColor: "rgba(59, 130, 246, 0.08)",
               color: "#3b82f6",
               border: "1px solid rgba(59, 130, 246, 0.25)",
@@ -239,7 +255,7 @@ export default function PresensiTab({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              gap: "5px",
+              gap: "4px",
               whiteSpace: "nowrap",
               minHeight: "36px",
             }}
@@ -251,8 +267,10 @@ export default function PresensiTab({
             onClick={() => setAgendaModalOpen(true)}
             className="btn"
             style={{
-              fontSize: "0.78rem",
-              padding: "8px 12px",
+              fontSize: "0.76rem",
+              padding: "7px 8px",
+              minWidth: 0,
+              overflow: "hidden",
               backgroundColor: "var(--bg-secondary)",
               color: "var(--text-primary)",
               border: "1px solid var(--border-color)",
@@ -262,7 +280,7 @@ export default function PresensiTab({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              gap: "5px",
+              gap: "4px",
               whiteSpace: "nowrap",
               minHeight: "36px",
             }}
@@ -271,9 +289,9 @@ export default function PresensiTab({
             {sortedPertemuan.length > 0 && unmarkedJurnalCount > 0 && (
               <span
                 style={{
-                  fontSize: "0.66rem",
+                  fontSize: "0.65rem",
                   fontWeight: "800",
-                  padding: "2px 6px",
+                  padding: "1px 5px",
                   borderRadius: "999px",
                   backgroundColor: "rgba(245, 158, 11, 0.16)",
                   color: "#d97706",
@@ -281,7 +299,8 @@ export default function PresensiTab({
                   lineHeight: 1.1,
                 }}
               >
-                {unmarkedJurnalCount} belum
+                {unmarkedJurnalCount}
+                <span className="hide-on-mobile"> belum</span>
               </span>
             )}
           </button>
@@ -290,19 +309,21 @@ export default function PresensiTab({
             onClick={handleOpenAddPertemuan}
             className="btn btn-primary"
             style={{
-              fontSize: "0.78rem",
-              padding: "8px 12px",
+              fontSize: "0.76rem",
+              padding: "7px 8px",
+              minWidth: 0,
+              overflow: "hidden",
               fontWeight: "700",
               borderRadius: "8px",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              gap: "5px",
+              gap: "4px",
               whiteSpace: "nowrap",
               minHeight: "36px",
             }}
           >
-            ➕ Tambah Pertemuan
+            ➕ Tambah<span className="hide-on-mobile"> Pertemuan</span>
           </button>
         </div>
       </div>
@@ -432,58 +453,58 @@ export default function PresensiTab({
         </div>
       )}
 
-      {/* Collapsible Settings Strip (% Hadir) */}
+      {/* Merged Compact Utility Bar (Density + % Hadir) */}
       <div className="presensi-header-wrap" style={{ padding: "0 24px" }}>
         <div
           style={{
             background: "var(--bg-secondary)",
             border: "1px solid var(--border-color)",
             borderRadius: "10px",
-            padding: "10px 14px",
+            padding: "8px 10px",
             display: "flex",
             flexDirection: "column",
-            gap: "10px",
+            gap: "8px",
           }}
         >
-          <button
-            type="button"
-            onClick={() => setSettingsExpanded((prev) => !prev)}
-            aria-expanded={settingsExpanded}
-            style={{
-              background: "none",
-              border: "none",
-              padding: 0,
-              cursor: "pointer",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "10px",
-              width: "100%",
-              textAlign: "left",
-              color: "var(--text-primary)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <span style={{ fontSize: "0.78rem", fontWeight: "700", color: "var(--text-secondary)" }}>
-                ⚙️ Hitungan % Hadir:
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+            <TableDensityControl density={tableDensity} onChange={setTableDensity} compact />
+            <button
+              type="button"
+              onClick={() => setSettingsExpanded((prev) => !prev)}
+              aria-expanded={settingsExpanded}
+              style={{
+                background: "none",
+                border: "none",
+                padding: "4px 2px",
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                color: "var(--text-primary)",
+                fontFamily: "inherit",
+              }}
+            >
+              <span style={{ fontSize: "0.74rem", fontWeight: "700", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
+                ⚙️ % Hadir:
               </span>
               <span
                 style={{
-                  fontSize: "0.74rem",
+                  fontSize: "0.71rem",
                   fontWeight: "800",
-                  padding: "2px 8px",
+                  padding: "2px 7px",
                   borderRadius: "999px",
                   backgroundColor: "var(--primary-glow)",
                   color: "var(--primary)",
+                  whiteSpace: "nowrap",
                 }}
               >
                 {activeStatusLabels}
               </span>
-            </div>
-            <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", fontWeight: "600", whiteSpace: "nowrap" }}>
-              {settingsExpanded ? "Tutup ▲" : "Ubah ▼"}
-            </span>
-          </button>
+              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "700" }}>
+                {settingsExpanded ? "▲" : "▾"}
+              </span>
+            </button>
+          </div>
 
           {settingsExpanded && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", paddingTop: "8px", borderTop: "1px dashed var(--border-color)" }}>
@@ -595,14 +616,17 @@ export default function PresensiTab({
       {sortedPertemuan.length > 0 && (
         <div className="presensi-header-wrap" style={{ padding: "0 24px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
           {unlockedPertemuanIds.length === 0 ? (
-            <div style={{ flex: 1, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(245, 158, 11, 0.08)", border: "1px solid rgba(245, 158, 11, 0.25)", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-              <span>🔒 Kolom pertemuan terkunci untuk mencegah salah ketuk. Buka 🔓 pertemuan untuk mengabsen.</span>
+            <div style={{ flex: 1, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "6px", padding: "6px 10px", borderRadius: "8px", backgroundColor: "rgba(245, 158, 11, 0.08)", border: "1px solid rgba(245, 158, 11, 0.25)", fontSize: "0.74rem", color: "var(--text-secondary)" }}>
+              <span>
+                🔒 Kolom terkunci
+                <span className="hide-on-mobile"> untuk mencegah salah ketuk. Buka 🔓 pertemuan untuk mengabsen.</span>
+              </span>
               {latestPertemuan && (
                 <button
                   type="button"
                   onClick={handleOpenLastPertemuan}
                   className="btn btn-secondary"
-                  style={{ padding: "4px 10px", fontSize: "0.74rem", fontWeight: "700" }}
+                  style={{ padding: "3px 9px", fontSize: "0.71rem", fontWeight: "700", whiteSpace: "nowrap" }}
                 >
                   🔓 Buka {latestPertemuan.nama.replace(/Pertemuan/i, "Pert.")}
                 </button>
@@ -618,7 +642,7 @@ export default function PresensiTab({
 
       {/* Tabel Presensi */}
       <div className="table-container" style={{ margin: 0, borderRadius: 0, borderRight: "none", borderLeft: "none", overflowX: "auto", overflowY: "auto", maxHeight: "76dvh" }}>
-        <table className={`premium-table crosshair-highlight presensi-table ${getTableDensityClass(tableDensity)}`} style={{ width: "100%", minWidth: "520px" }}>
+        <table className={`premium-table crosshair-highlight presensi-table ${getTableDensityClass(tableDensity)}`} style={{ width: "100%", minWidth: tableDensity === "small" ? "340px" : "520px" }}>
           <thead style={{ position: "sticky", top: 0, zIndex: 20 }}>
             <tr>
               <th className="col-select" style={{ width: "44px", minWidth: "44px", textAlign: "center", backgroundColor: "var(--bg-tertiary)" }}>
@@ -657,20 +681,22 @@ export default function PresensiTab({
                       onClick={() => setFocusColumn({ type: "presensi", id: p.id, nama: p.nama, kegiatan: p.kegiatan })}
                       title="Klik untuk masuk ke Mode Fokus Pertemuan"
                     >
-                      <span style={{ fontSize: "0.84rem", fontWeight: "800", color: "var(--text-primary)", paddingRight: "14px" }} title={p.nama}>
+                      <span className="presensi-pertemuan-title" style={{ fontSize: "0.82rem", fontWeight: "800", color: "var(--text-primary)", paddingRight: "14px", whiteSpace: "nowrap" }} title={p.nama}>
                         {p.nama.replace(/Pertemuan/i, "Pert.")}
                       </span>
-                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: "600" }}>{p.tanggal}</div>
-                      <span style={{ position: "absolute", top: "4px", right: "6px", color: "var(--primary)", opacity: 0.8, display: "flex", alignItems: "center", justifyContent: "center" }} title="Mode Fokus">
+                      <div className="presensi-pertemuan-date" style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontWeight: "600", whiteSpace: "nowrap" }} title={p.tanggal}>
+                        {formatMeetingDateByDensity(p.tanggal, tableDensity)}
+                      </div>
+                      <span className="presensi-pertemuan-focus-icon" style={{ position: "absolute", top: "4px", right: "6px", color: "var(--primary)", opacity: 0.8, display: "flex", alignItems: "center", justifyContent: "center" }} title="Mode Fokus">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
                       </span>
                       {p.materi && (
-                        <div style={{ fontSize: "0.66rem", color: "var(--text-secondary)", fontWeight: "500", maxWidth: "100px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: "2px", fontStyle: "italic" }} title={`Materi: ${p.materi}`}>
+                        <div className="presensi-pertemuan-meta" style={{ fontSize: "0.65rem", color: "var(--text-secondary)", fontWeight: "500", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: "2px", fontStyle: "italic" }} title={`Materi: ${p.materi}`}>
                           {p.materi}
                         </div>
                       )}
                       {p.kegiatan && (
-                        <div style={{ fontSize: "0.66rem", color: "var(--text-secondary)", fontWeight: "500", maxWidth: "100px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: "1px", fontStyle: "italic" }} title={`Kegiatan: ${p.kegiatan}`}>
+                        <div className="presensi-pertemuan-meta" style={{ fontSize: "0.65rem", color: "var(--text-secondary)", fontWeight: "500", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: "1px", fontStyle: "italic" }} title={`Kegiatan: ${p.kegiatan}`}>
                           {p.kegiatan}
                         </div>
                       )}
@@ -680,7 +706,7 @@ export default function PresensiTab({
                     <div className="presensi-header-actions" style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
                       <button
                         type="button"
-                        className="presensi-header-btn"
+                        className="presensi-header-btn presensi-header-secondary-btn"
                         onClick={(e) => { e.currentTarget.blur(); handleOpenEditPertemuan(p); }}
                         title="Ubah Pertemuan"
                         aria-label={`Ubah ${p.nama}`}
@@ -710,7 +736,7 @@ export default function PresensiTab({
                       </button>
                       <button
                         type="button"
-                        className="presensi-header-btn"
+                        className="presensi-header-btn presensi-header-secondary-btn"
                         onClick={(e) => {
                           e.currentTarget.blur();
                           triggerConfirm(
