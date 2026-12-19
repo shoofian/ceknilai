@@ -40,6 +40,9 @@ export default function PresensiTab({
   formatNameForMobile,
   unlockedPertemuanIds,
   togglePertemuanLock,
+  onMarkAllPresent,
+  isMarkingAllPresent = false,
+  onLockAllPertemuan,
   handleLockedAction,
   handleOpenAddPertemuan,
   handleOpenEditPertemuan,
@@ -58,6 +61,7 @@ export default function PresensiTab({
   const { isPrivacyMasked, maskName } = usePrivacyMask();
   const [tableDensity, setTableDensity] = useTableDensity();
   const [settingsExpanded, setSettingsExpanded] = useState(false);
+  const [showLegend, setShowLegend] = useState(false);
   const [dailyClassInfo, setDailyClassInfo] = useState(null);
   const [dailyInfoExpanded, setDailyInfoExpanded] = useState(false);
   const [dailyDate, setDailyDate] = useState("");
@@ -138,6 +142,15 @@ export default function PresensiTab({
   const latestPertemuan = sortedPertemuan.length > 0 ? sortedPertemuan[sortedPertemuan.length - 1] : null;
   const unmarkedJurnalCount = sortedPertemuan.filter((p) => !p?.statusJurnal).length;
   const saveBadgeState = deriveSaveBadgeState(saveStatus);
+  const activeUnlockedPertemuan = [...sortedPertemuan]
+    .reverse()
+    .find((p) => unlockedPertemuanIds.includes(p.id)) || null;
+  const blankCountForActive = activeUnlockedPertemuan
+    ? studentsToRender.filter((s) => {
+        const v = s?.nilai?.[`_presensi_${activeUnlockedPertemuan.id}`];
+        return v === undefined || v === null || v === "";
+      }).length
+    : 0;
 
   return (
     <div className="animate-fade-in" style={{ padding: "14px 0", display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -207,7 +220,7 @@ export default function PresensiTab({
       {/* Header & Main Actions */}
       <div className="presensi-header-wrap" style={{ padding: "0 24px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "10px" }}>
         <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" }}>
             <h4 style={{ fontSize: "clamp(1.02rem, 4vw, 1.22rem)", fontWeight: "800", margin: 0 }}>📅 Tabel Presensi</h4>
             <SaveStatusBadge
               status={saveBadgeState.status}
@@ -217,17 +230,51 @@ export default function PresensiTab({
               savedLabel="Tersimpan otomatis"
               compact
             />
+            <button
+              type="button"
+              onClick={() => setShowLegend((v) => !v)}
+              aria-expanded={showLegend}
+              title="Tampilkan keterangan kode kehadiran H/I/S/D/A"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+                padding: "3px 8px",
+                borderRadius: "999px",
+                fontSize: "0.7rem",
+                fontWeight: "700",
+                fontFamily: "inherit",
+                cursor: "pointer",
+                border: showLegend ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                backgroundColor: showLegend ? "var(--primary-glow)" : "var(--bg-secondary)",
+                color: showLegend ? "var(--primary)" : "var(--text-secondary)",
+                whiteSpace: "nowrap",
+              }}
+            >
+              ⓘ H/I/S/D/A
+            </button>
           </div>
-          <p className="hide-on-mobile" style={{ fontSize: "0.79rem", color: "var(--text-secondary)", marginTop: "4px", marginBottom: "3px", lineHeight: 1.4 }}>
-            Absen harian Wali Kelas otomatis tampil di sini. Data kehadiran ikut masuk ke rekap nilai dan Jurnal Mengajar.
-          </p>
-          <p style={{ fontSize: "0.73rem", color: "var(--text-secondary)", marginTop: "3px", marginBottom: 0 }}>
-            <strong style={{ color: "var(--success)" }}>H</strong>:Hadir ·{" "}
-            <strong style={{ color: "#3b82f6" }}>I</strong>:Izin ·{" "}
-            <strong style={{ color: "var(--warning)" }}>S</strong>:Sakit ·{" "}
-            <strong style={{ color: "#8b5cf6" }}>D</strong>:Dispen ·{" "}
-            <strong style={{ color: "var(--danger)" }}>A</strong>:Alpha
-          </p>
+          {showLegend && (
+            <div
+              className="animate-fade-in"
+              style={{
+                marginTop: "6px",
+                padding: "6px 10px",
+                borderRadius: "8px",
+                backgroundColor: "var(--bg-secondary)",
+                border: "1px solid var(--border-color)",
+                fontSize: "0.73rem",
+                color: "var(--text-secondary)",
+                lineHeight: 1.45,
+              }}
+            >
+              <strong style={{ color: "var(--success)" }}>H</strong> Hadir ·{" "}
+              <strong style={{ color: "#3b82f6" }}>I</strong> Izin ·{" "}
+              <strong style={{ color: "var(--warning)" }}>S</strong> Sakit ·{" "}
+              <strong style={{ color: "#8b5cf6" }}>D</strong> Dispen ·{" "}
+              <strong style={{ color: "var(--danger)" }}>A</strong> Alpha — ketuk sel kosong = Hadir; ketuk ulang / tahan untuk ubah.
+            </div>
+          )}
         </div>
 
         <div className="presensi-actions-grid" style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
@@ -612,31 +659,66 @@ export default function PresensiTab({
         </>
       )}
 
-      {/* Panduan Pengisian Cepat + Tombol Buka Pertemuan Terakhir */}
-      {sortedPertemuan.length > 0 && (
-        <div className="presensi-header-wrap" style={{ padding: "0 24px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-          {unlockedPertemuanIds.length === 0 ? (
-            <div style={{ flex: 1, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "6px", padding: "6px 10px", borderRadius: "8px", backgroundColor: "rgba(245, 158, 11, 0.08)", border: "1px solid rgba(245, 158, 11, 0.25)", fontSize: "0.74rem", color: "var(--text-secondary)" }}>
-              <span>
-                🔒 Kolom terkunci
-                <span className="hide-on-mobile"> untuk mencegah salah ketuk. Buka 🔓 pertemuan untuk mengabsen.</span>
+      {/* Active-Only Quick Bar (muncul hanya saat ada pertemuan yang dibuka kuncinya) */}
+      {activeUnlockedPertemuan && (
+        <div className="presensi-header-wrap" style={{ padding: "0 24px" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "8px",
+              padding: "6px 10px",
+              borderRadius: "9px",
+              backgroundColor: "rgba(5, 150, 105, 0.08)",
+              border: "1px solid rgba(5, 150, 105, 0.28)",
+            }}
+          >
+            <button
+              type="button"
+              disabled={isMarkingAllPresent || blankCountForActive === 0 || !onMarkAllPresent}
+              onClick={() => onMarkAllPresent?.(activeUnlockedPertemuan.id)}
+              style={{
+                padding: "5px 11px",
+                borderRadius: "7px",
+                border: "none",
+                backgroundColor:
+                  blankCountForActive === 0 ? "rgba(5, 150, 105, 0.16)" : "#059669",
+                color: blankCountForActive === 0 ? "#059669" : "#ffffff",
+                fontSize: "0.75rem",
+                fontWeight: "800",
+                fontFamily: "inherit",
+                cursor:
+                  isMarkingAllPresent || blankCountForActive === 0
+                    ? "default"
+                    : "pointer",
+                opacity: isMarkingAllPresent ? 0.7 : 1,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {isMarkingAllPresent
+                ? "⏳ Menyimpan..."
+                : blankCountForActive > 0
+                  ? `✓ Semua Hadir (${blankCountForActive} kosong)`
+                  : "✓ Semua Terisi"}
+            </button>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "0.74rem", fontWeight: "700", color: "var(--text-secondary)" }}>
+              <span style={{ whiteSpace: "nowrap" }}>
+                🔓 {activeUnlockedPertemuan.nama.replace(/Pertemuan/i, "Pert.")} terbuka
               </span>
-              {latestPertemuan && (
+              {typeof onLockAllPertemuan === "function" && (
                 <button
                   type="button"
-                  onClick={handleOpenLastPertemuan}
+                  onClick={onLockAllPertemuan}
                   className="btn btn-secondary"
                   style={{ padding: "3px 9px", fontSize: "0.71rem", fontWeight: "700", whiteSpace: "nowrap" }}
                 >
-                  🔓 Buka {latestPertemuan.nama.replace(/Pertemuan/i, "Pert.")}
+                  🔒 Kunci
                 </button>
               )}
             </div>
-          ) : (
-            <div style={{ fontSize: "0.76rem", color: "var(--primary)", fontWeight: "600" }}>
-              💡 Ketuk sel kosong = langsung <strong>Hadir (H)</strong> • Tahan atau klik ulang sel untuk menu <strong>H / I / S / A / D</strong>.
-            </div>
-          )}
+          </div>
         </div>
       )}
 
@@ -702,18 +784,20 @@ export default function PresensiTab({
                       )}
                     </div>
 
-                    {/* Aksi Header Pertemuan */}
+                    {/* Aksi Header Pertemuan — Progressive disclosure: Edit & Hapus hanya tampil saat kolom dibuka */}
                     <div className="presensi-header-actions" style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
-                      <button
-                        type="button"
-                        className="presensi-header-btn presensi-header-secondary-btn"
-                        onClick={(e) => { e.currentTarget.blur(); handleOpenEditPertemuan(p); }}
-                        title="Ubah Pertemuan"
-                        aria-label={`Ubah ${p.nama}`}
-                        style={{ background: "rgba(59, 130, 246, 0.1)", borderRadius: "6px", border: "none", color: "var(--primary)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
-                      >
-                        ✏️
-                      </button>
+                      {isUnlocked && (
+                        <button
+                          type="button"
+                          className="presensi-header-btn presensi-header-secondary-btn"
+                          onClick={(e) => { e.currentTarget.blur(); handleOpenEditPertemuan(p); }}
+                          title="Ubah Pertemuan"
+                          aria-label={`Ubah ${p.nama}`}
+                          style={{ background: "rgba(59, 130, 246, 0.1)", borderRadius: "6px", border: "none", color: "var(--primary)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+                        >
+                          ✏️
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="presensi-header-btn"
@@ -734,42 +818,44 @@ export default function PresensiTab({
                       >
                         {isUnlocked ? "🔓" : "🔒"}
                       </button>
-                      <button
-                        type="button"
-                        className="presensi-header-btn presensi-header-secondary-btn"
-                        onClick={(e) => {
-                          e.currentTarget.blur();
-                          triggerConfirm(
-                            `Apakah Anda yakin ingin menghapus "${p.nama}"? Seluruh data kehadiran untuk pertemuan ini akan ikut terhapus secara permanen.`,
-                            async () => {
-                              const prevSkema = kelas.skemaPenilaian;
-                              const updatedSkema = {
-                                ...prevSkema,
-                                pertemuan: (prevSkema?.pertemuan || []).filter((pt) => pt.id !== p.id),
-                              };
-                              setKelas((prev) => ({ ...prev, skemaPenilaian: updatedSkema }));
-                              try {
-                                const res = await fetch(`/api/kelas/${kelas.id}`, {
-                                  method: "PATCH",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({ skemaPenilaian: updatedSkema }),
-                                });
-                                if (!res.ok) throw new Error("Gagal menghapus pertemuan");
-                              } catch (err) {
-                                console.error(err);
-                                setKelas((prev) => ({ ...prev, skemaPenilaian: prevSkema }));
-                                triggerAlert?.("Gagal menghapus pertemuan di server. Data dikembalikan ke semula.", null, { title: "Gagal Menghapus", isDanger: true });
-                              }
-                            },
-                            { title: "Hapus Pertemuan", confirmText: "Ya, Hapus", isDanger: true }
-                          );
-                        }}
-                        title="Hapus Pertemuan"
-                        aria-label={`Hapus ${p.nama}`}
-                        style={{ marginLeft: "2px", background: "rgba(239, 68, 68, 0.1)", borderRadius: "6px", border: "none", color: "var(--danger)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
-                      >
-                        🗑️
-                      </button>
+                      {isUnlocked && (
+                        <button
+                          type="button"
+                          className="presensi-header-btn presensi-header-secondary-btn"
+                          onClick={(e) => {
+                            e.currentTarget.blur();
+                            triggerConfirm(
+                              `Apakah Anda yakin ingin menghapus "${p.nama}"? Seluruh data kehadiran untuk pertemuan ini akan ikut terhapus secara permanen.`,
+                              async () => {
+                                const prevSkema = kelas.skemaPenilaian;
+                                const updatedSkema = {
+                                  ...prevSkema,
+                                  pertemuan: (prevSkema?.pertemuan || []).filter((pt) => pt.id !== p.id),
+                                };
+                                setKelas((prev) => ({ ...prev, skemaPenilaian: updatedSkema }));
+                                try {
+                                  const res = await fetch(`/api/kelas/${kelas.id}`, {
+                                    method: "PATCH",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ skemaPenilaian: updatedSkema }),
+                                  });
+                                  if (!res.ok) throw new Error("Gagal menghapus pertemuan");
+                                } catch (err) {
+                                  console.error(err);
+                                  setKelas((prev) => ({ ...prev, skemaPenilaian: prevSkema }));
+                                  triggerAlert?.("Gagal menghapus pertemuan di server. Data dikembalikan ke semula.", null, { title: "Gagal Menghapus", isDanger: true });
+                                }
+                              },
+                              { title: "Hapus Pertemuan", confirmText: "Ya, Hapus", isDanger: true }
+                            );
+                          }}
+                          title="Hapus Pertemuan"
+                          aria-label={`Hapus ${p.nama}`}
+                          style={{ marginLeft: "2px", background: "rgba(239, 68, 68, 0.1)", borderRadius: "6px", border: "none", color: "var(--danger)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+                        >
+                          🗑️
+                        </button>
+                      )}
                     </div>
                   </th>
                 );

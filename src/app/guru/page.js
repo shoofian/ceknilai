@@ -55,6 +55,7 @@ export default function GuruDashboard() {
   const [activeClassesList, setActiveClassesList] = useState([]);
   const [activityLogs, setActivityLogs] = useState([]);
   const [selectedHeroClassId, setSelectedHeroClassId] = useState("");
+  const [showManualGuide, setShowManualGuide] = useState(false);
   const { basePhase, meta: phaseMeta } = useSemesterPhase();
 
   const fetchDashboardData = useCallback(async () => {
@@ -338,6 +339,11 @@ export default function GuruDashboard() {
   const isWalikelas = Boolean(
     guruProfile?.walikelas_tingkatan && guruProfile?.walikelas_rombel_nama
   );
+  const hasGraduatedGuide =
+    activeClassesList.length > 0 &&
+    readiness.classesNeedingSetup < activeClassesList.length &&
+    (stats.gradedStudentsCount || 0) > 0;
+  const showGuideCard = !hasGraduatedGuide || showManualGuide;
   const currentGuide = GUIDE_STEPS_BY_PHASE[basePhase] || GUIDE_STEPS_BY_PHASE.tengah;
 
   if (loading) {
@@ -866,17 +872,45 @@ export default function GuruDashboard() {
       )}
 
       {/* Main Grid Dashboard */}
-      <div className="grid-cols-2" style={{ alignItems: "start" }}>
+      <div className={showGuideCard ? "grid-cols-2" : "grid-cols-1"} style={{ alignItems: "start" }}>
         
         {/* Left Side: Recent Classes */}
-        <div className="glass-card" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h4 style={{ fontSize: "1.2rem", fontWeight: "700" }}>📚 Kelas Aktif Terbaru</h4>
-            <Link href="/guru/kelas" style={{ fontSize: "0.85rem", fontWeight: "600" }}>Lihat Semua →</Link>
+        <div className="glass-card" style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <h4 style={{ fontSize: "1.2rem", fontWeight: "700", margin: 0 }}>📚 Kelas Aktif Terbaru</h4>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              {hasGraduatedGuide && (
+                <button
+                  type="button"
+                  onClick={() => setShowManualGuide((v) => !v)}
+                  style={{
+                    padding: "4px 10px",
+                    borderRadius: "999px",
+                    fontSize: "0.74rem",
+                    fontWeight: "700",
+                    fontFamily: "inherit",
+                    cursor: "pointer",
+                    border: showManualGuide ? "1px solid var(--primary)" : "1px solid var(--border-color)",
+                    backgroundColor: showManualGuide ? "var(--primary-glow)" : "var(--bg-tertiary)",
+                    color: showManualGuide ? "var(--primary)" : "var(--text-secondary)",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {showManualGuide ? "✕ Tutup Panduan" : "❓ Panduan"}
+                </button>
+              )}
+              <Link href="/guru/kelas" style={{ fontSize: "0.85rem", fontWeight: "600" }}>Lihat Semua →</Link>
+            </div>
           </div>
 
           {recentClasses.length > 0 ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <div
+              style={
+                showGuideCard
+                  ? { display: "flex", flexDirection: "column", gap: "12px" }
+                  : { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "12px" }
+              }
+            >
               {recentClasses.map((kelas) => (
                 <div
                   key={kelas.id}
@@ -956,9 +990,35 @@ export default function GuruDashboard() {
           )}
         </div>
 
-        {/* Right Side: Quick Guides & Steps */}
-        <div className="glass-card" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          <h4 style={{ fontSize: "1.2rem", fontWeight: "700" }}>{currentGuide.heading}</h4>
+        {/* Right Side: Quick Guides & Steps (Graduation Pattern: collapses once teacher has active graded classes) */}
+        {showGuideCard && (
+          <div className="glass-card" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+              <h4 style={{ fontSize: "1.2rem", fontWeight: "700", margin: 0 }}>{currentGuide.heading}</h4>
+              {hasGraduatedGuide && (
+                <button
+                  type="button"
+                  onClick={() => setShowManualGuide(false)}
+                  aria-label="Tutup panduan"
+                  style={{
+                    background: "var(--bg-tertiary)",
+                    border: "1px solid var(--border-color)",
+                    borderRadius: "8px",
+                    width: "28px",
+                    height: "28px",
+                    cursor: "pointer",
+                    color: "var(--text-secondary)",
+                    fontSize: "0.82rem",
+                    fontWeight: "700",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
           
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             {currentGuide.steps.map((step, idx) => (
@@ -1009,7 +1069,8 @@ export default function GuruDashboard() {
               )}
             </div>
           )}
-        </div>
+          </div>
+        )}
 
       </div>
 

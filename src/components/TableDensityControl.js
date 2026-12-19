@@ -41,18 +41,26 @@ function subscribe(callback) {
   const handler = () => callback();
   window.addEventListener("storage", handler);
   window.addEventListener(TABLE_DENSITY_EVENT, handler);
+  window.addEventListener("resize", handler);
   return () => {
     window.removeEventListener("storage", handler);
     window.removeEventListener(TABLE_DENSITY_EVENT, handler);
+    window.removeEventListener("resize", handler);
   };
 }
 
 function getSnapshot() {
   try {
     if (typeof window === "undefined") return "normal";
-    return normalizeTableDensity(
-      window.localStorage.getItem(TABLE_DENSITY_STORAGE_KEY)
-    );
+    const stored = window.localStorage.getItem(TABLE_DENSITY_STORAGE_KEY);
+    if (
+      stored === "small" ||
+      stored === "normal" ||
+      stored === "comfortable"
+    ) {
+      return stored;
+    }
+    return window.innerWidth <= 480 ? "small" : "normal";
   } catch {
     return "normal";
   }

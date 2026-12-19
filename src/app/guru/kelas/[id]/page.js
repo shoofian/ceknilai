@@ -587,6 +587,33 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrCardModalOpen, setQrCardModalOpen] = useState(false);
   const [unlockedPertemuanIds, setUnlockedPertemuanIds] = useState([]);
+  const autoUnlockTodayRef = useRef(false);
+  const [liveToast, setLiveToast] = useState(null);
+  const liveToastTimerRef = useRef(null);
+  const [isMarkingAllPresent, setIsMarkingAllPresent] = useState(false);
+
+  const showLiveToast = (payload, durationMs = 4200) => {
+    if (liveToastTimerRef.current) {
+      clearTimeout(liveToastTimerRef.current);
+      liveToastTimerRef.current = null;
+    }
+    setLiveToast(payload);
+    if (durationMs > 0) {
+      liveToastTimerRef.current = setTimeout(() => {
+        setLiveToast(null);
+        liveToastTimerRef.current = null;
+      }, durationMs);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (liveToastTimerRef.current) {
+        clearTimeout(liveToastTimerRef.current);
+      }
+    };
+  }, []);
+
   const togglePertemuanLock = (pertemuanId) => {
     setUnlockedPertemuanIds(prev => 
       prev.includes(pertemuanId) 
@@ -1915,6 +1942,19 @@ function DetailKelasContent({ params: paramsPromise }) {
           data.siswa.sort((a, b) => (a.nama || "").localeCompare(b.nama || ""));
         }
         setKelas(data);
+        if (!autoUnlockTodayRef.current && !data?.archived) {
+          const nowLocal = new Date();
+          const todayIsoLocal = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, "0")}-${String(nowLocal.getDate()).padStart(2, "0")}`;
+          const todayMeeting = (data?.skemaPenilaian?.pertemuan || []).find(
+            (p) => String(p?.tanggal || "").trim().slice(0, 10) === todayIsoLocal
+          );
+          if (todayMeeting) {
+            autoUnlockTodayRef.current = true;
+            setUnlockedPertemuanIds((prev) =>
+              prev.length === 0 ? [todayMeeting.id] : prev
+            );
+          }
+        }
 // Initialize grade range states from class skemaPenilaian or defaults
         if (data.skemaPenilaian) {
           setGradeA(data.skemaPenilaian.A ?? 85);
@@ -2643,15 +2683,97 @@ function DetailKelasContent({ params: paramsPromise }) {
     setRadialHoverStatus(null);
   };
 
+  const handleMarkAllPresentForPertemuan = async (pertemuanId) => {
+    if (handleLockedAction() || isMarkingAllPresent || !pertemuanId) return;
+    const prevSiswa = kelas?.siswa || [];
+    const blankStudents = prevSiswa.filter((s) => {
+      const v = s?.nilai?.[`_presensi_${pertemuanId}`];
+      return v === undefined || v === null || v === "";
+    });
+    if (blankStudents.length === 0) {
+      showLiveToast({
+        icon: "✓",
+        message: "Semua siswa di pertemuan ini sudah terisi",
+        tone: "success",
+      }, 2800);
+      return;
+    }
+
+    const blankNisnSet = new Set(blankStudents.map((s) => s.nisn));
+    setIsMarkingAllPresent(true);
+    setKelas((prev) => {
+      if (!prev || !prev.siswa) return prev;
+      return {
+        ...prev,
+        siswa: prev.siswa.map((s) =>
+          blankNisnSet.has(s.nisn)
+            ? {
+                ...s,
+                nilai: {
+                  ...(s.nilai || {}),
+                  [`_presensi_${pertemuanId}`]: "H",
+                },
+              }
+            : s
+        ),
+      };
+    });
+
+    try {
+      const res = await fetch(`/api/kelas/${classId}/siswa/bulk-nilai`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          updates: blankStudents.map((s) => ({
+            nisn: s.nisn,
+            nilai: { [`_presensi_${pertemuanId}`]: "H" },
+          })),
+        }),
+      });
+      if (!res.ok) throw new Error("Mark all present failed");
+      showLiveToast(
+        {
+          icon: "✅",
+          message: `${blankStudents.length} siswa ditandai Hadir · masuk ke Jurnal`,
+          tone: "success",
+          actionLabel: "📖 Buka Jurnal",
+          onAction: () => {
+            setLiveToast(null);
+            setAgendaModalOpen(true);
+          },
+        },
+        5000
+      );
+    } catch (err) {
+      console.error("Failed to mark all present", err);
+      setKelas((prev) => (prev ? { ...prev, siswa: prevSiswa } : prev));
+      triggerAlert("Gagal menyimpan presensi massal. Data dikembalikan ke semula.", null, { title: "Gagal", isDanger: true });
+    } finally {
+      setIsMarkingAllPresent(false);
+    }
+  };
+
   const handlePresensiCellClick = (e, studentNisn, studentNama, pertemuanId, currentVal, isUnlocked) => {
     if (!isUnlocked) {
-      const cellKey = `${studentNisn}-${pertemuanId}`;
-      const now = Date.now();
-      const lastClick = lastClickRef.current[cellKey] || 0;
-      lastClickRef.current[cellKey] = now;
-      if (now - lastClick < 500) {
-        triggerAlert("Kolom presensi ini masih terkunci. Silakan klik tombol gembok (🔓 Buka) di bagian atas atau bawah kolom terlebih dahulu untuk dapat mengubah data presensi.", null, { title: "🔒 Kolom Terkunci" });
-      }
+      const pert = (kelas?.skemaPenilaian?.pertemuan || []).find(
+        (p) => String(p.id) === String(pertemuanId)
+      );
+      const shortName = (pert?.nama || "Pertemuan").replace(/Pertemuan/i, "Pert.");
+      showLiveToast(
+        {
+          icon: "🔒",
+          message: `${shortName} terkunci`,
+          tone: "warning",
+          actionLabel: "🔓 Buka Sekarang",
+          onAction: () => {
+            setUnlockedPertemuanIds((prev) =>
+              prev.includes(pertemuanId) ? prev : [...prev, pertemuanId]
+            );
+            setLiveToast(null);
+          },
+        },
+        4000
+      );
       return;
     }
 
@@ -6342,6 +6464,9 @@ function DetailKelasContent({ params: paramsPromise }) {
           formatNameForMobile={formatNameForMobile}
           unlockedPertemuanIds={unlockedPertemuanIds}
           togglePertemuanLock={togglePertemuanLock}
+          onMarkAllPresent={handleMarkAllPresentForPertemuan}
+          isMarkingAllPresent={isMarkingAllPresent}
+          onLockAllPertemuan={() => setUnlockedPertemuanIds([])}
           handleLockedAction={handleLockedAction}
           handleOpenAddPertemuan={handleOpenAddPertemuan}
           handleOpenEditPertemuan={handleOpenEditPertemuan}
@@ -6467,9 +6592,6 @@ function DetailKelasContent({ params: paramsPromise }) {
                       </div>
                     )}
                   </div>
-                  <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", margin: 0, lineHeight: 1.45 }}>
-                    Nilai yang diketik di sini tersimpan otomatis, langsung terhubung ke Posko Remedial, Analitik kelas, dan pemetaan e-Rapor.
-                  </p>
                 </>
               );
             })()}
@@ -14272,6 +14394,81 @@ function DetailKelasContent({ params: paramsPromise }) {
           handleApplyPresensi={handleApplyPresensi}
           handleApplyBulkPresensi={handleApplyBulkPresensi}
         />
+      )}
+
+      {/* Reactive Live Toast (Just-in-Time Feedback) */}
+      {liveToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-fade-in no-print"
+          style={{
+            position: "fixed",
+            left: "50%",
+            transform: "translateX(-50%)",
+            bottom: "78px",
+            zIndex: 1150,
+            maxWidth: "calc(100vw - 24px)",
+            width: "max-content",
+            display: "flex",
+            alignItems: "center",
+            gap: "10px",
+            flexWrap: "wrap",
+            padding: "9px 14px",
+            borderRadius: "999px",
+            backgroundColor: "var(--bg-secondary)",
+            border:
+              liveToast.tone === "success"
+                ? "1px solid rgba(5, 150, 105, 0.45)"
+                : "1px solid rgba(217, 119, 6, 0.45)",
+            boxShadow: "var(--shadow-lg)",
+            fontSize: "0.8rem",
+            fontWeight: "700",
+            color: "var(--text-primary)",
+          }}
+        >
+          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+            <span aria-hidden="true">{liveToast.icon}</span>
+            <span>{liveToast.message}</span>
+          </span>
+          {liveToast.actionLabel && typeof liveToast.onAction === "function" && (
+            <button
+              type="button"
+              onClick={liveToast.onAction}
+              style={{
+                padding: "4px 10px",
+                borderRadius: "999px",
+                border: "none",
+                cursor: "pointer",
+                fontFamily: "inherit",
+                fontSize: "0.75rem",
+                fontWeight: "800",
+                whiteSpace: "nowrap",
+                backgroundColor:
+                  liveToast.tone === "success" ? "#059669" : "#d97706",
+                color: "#ffffff",
+              }}
+            >
+              {liveToast.actionLabel}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setLiveToast(null)}
+            aria-label="Tutup notifikasi"
+            style={{
+              background: "none",
+              border: "none",
+              color: "var(--text-muted)",
+              cursor: "pointer",
+              fontSize: "0.82rem",
+              fontWeight: "800",
+              padding: "0 2px",
+            }}
+          >
+            ✕
+          </button>
+        </div>
       )}
 
       {/* Modal Jurnal Mengajar 1-Klik Terhubung Presensi */}
