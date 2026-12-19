@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import UserAvatar from "@/components/UserAvatar";
+import SaveStatusBadge, { deriveSaveBadgeState } from "@/components/SaveStatusBadge";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
 
 /**
@@ -118,6 +119,8 @@ export default function PresensiTab({
 
   const studentsToRender = sortedStudents && sortedStudents.length > 0 ? sortedStudents : (kelas.siswa || []);
   const latestPertemuan = sortedPertemuan.length > 0 ? sortedPertemuan[sortedPertemuan.length - 1] : null;
+  const unmarkedJurnalCount = sortedPertemuan.filter((p) => !p?.statusJurnal).length;
+  const saveBadgeState = deriveSaveBadgeState(saveStatus);
 
   return (
     <div className="animate-fade-in" style={{ padding: "20px 0", display: "flex", flexDirection: "column", gap: "16px" }}>
@@ -185,10 +188,23 @@ export default function PresensiTab({
       `}</style>
 
       {/* Header & Main Actions */}
-      <div className="presensi-header-wrap" style={{ padding: "0 24px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-        <div>
-          <h4 style={{ fontSize: "1.25rem", fontWeight: "800", margin: 0 }}>📅 Tabel Presensi (Kehadiran)</h4>
-          <p style={{ fontSize: "0.84rem", color: "var(--text-secondary)", marginTop: "4px", marginBottom: 0 }}>
+      <div className="presensi-header-wrap" style={{ padding: "0 24px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
+        <div style={{ flex: "1 1 260px", minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <h4 style={{ fontSize: "1.25rem", fontWeight: "800", margin: 0 }}>📅 Tabel Presensi (Kehadiran)</h4>
+            <SaveStatusBadge
+              status={saveBadgeState.status}
+              savingCount={saveBadgeState.savingCount}
+              failedCount={saveBadgeState.failedCount}
+              idleLabel="Tersimpan otomatis"
+              savedLabel="Tersimpan otomatis"
+              compact
+            />
+          </div>
+          <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "5px", marginBottom: "4px", lineHeight: 1.45 }}>
+            Absen harian Wali Kelas otomatis tampil di sini. Data kehadiran ikut masuk ke rekap nilai dan Jurnal Mengajar.
+          </p>
+          <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: 0, marginBottom: 0 }}>
             <strong style={{ color: "var(--success)" }}>H</strong> (Hadir) •{" "}
             <strong style={{ color: "#3b82f6" }}>I</strong> (Izin) •{" "}
             <strong style={{ color: "var(--warning)" }}>S</strong> (Sakit) •{" "}
@@ -249,6 +265,22 @@ export default function PresensiTab({
             }}
           >
             📖 Jurnal
+            {sortedPertemuan.length > 0 && unmarkedJurnalCount > 0 && (
+              <span
+                style={{
+                  fontSize: "0.66rem",
+                  fontWeight: "800",
+                  padding: "2px 6px",
+                  borderRadius: "999px",
+                  backgroundColor: "rgba(245, 158, 11, 0.16)",
+                  color: "#d97706",
+                  border: "1px solid rgba(245, 158, 11, 0.35)",
+                  lineHeight: 1.1,
+                }}
+              >
+                {unmarkedJurnalCount} belum
+              </span>
+            )}
           </button>
           <button
             type="button"

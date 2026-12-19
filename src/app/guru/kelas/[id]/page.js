@@ -72,6 +72,9 @@ const AnalitikTab = dynamic(() => import("@/components/kelas/AnalitikTab"), { ss
 const KendalaTab = dynamic(() => import("@/components/kelas/KendalaTab"), { ssr: false });
 const PresensiTab = dynamic(() => import("@/components/kelas/PresensiTab"), { ssr: false });
 const StudentPhotoManagerModal = dynamic(() => import("@/components/StudentPhotoManagerModal"), { ssr: false });
+const AgendaModal = dynamic(() => import("@/components/AgendaModal"), { ssr: false });
+import SaveStatusBadge, { deriveSaveBadgeState } from "@/components/SaveStatusBadge";
+import { ContextualHelpToggle, ContextualHelpPanel } from "@/components/ContextualHelpBar";
 
 
 function DetailKelasContent({ params: paramsPromise }) {
@@ -81,6 +84,11 @@ function DetailKelasContent({ params: paramsPromise }) {
   const searchParams = useSearchParams();
   const quickAttendanceTriggered = useRef(false);
   const quickExportTriggered = useRef(false);
+  const quickJurnalTriggered = useRef(false);
+  const quickQrCardTriggered = useRef(false);
+  const quickFocusTodayTriggered = useRef(false);
+  const skemaRef = useRef(null);
+  const pertemuanQueueRef = useRef(Promise.resolve());
 
   const { isPrivacyMasked, maskName, maskNisn, maskDob } = usePrivacyMask();
   const { overrideMode } = useSemesterPhase();
@@ -596,6 +604,7 @@ function DetailKelasContent({ params: paramsPromise }) {
   const [pertemuanMateri, setPertemuanMateri] = useState("");
   const [pertemuanKegiatan, setPertemuanKegiatan] = useState("");
   const [agendaModalOpen, setAgendaModalOpen] = useState(false);
+  const [showContextHelp, setShowContextHelp] = useState(false);
   const [studentActionModal, setStudentActionModal] = useState(null);
   const [defaultBulkStatus, setDefaultBulkStatus] = useState(""); // empty/blank by default
 
@@ -2008,8 +2017,59 @@ function DetailKelasContent({ params: paramsPromise }) {
 
       const cleanUrl = window.location.pathname;
       window.history.replaceState({ ...window.history.state, as: cleanUrl, url: cleanUrl }, '', cleanUrl);
+    } else if (action === 'jurnal' && !quickJurnalTriggered.current) {
+      quickJurnalTriggered.current = true;
+      setActiveTab('presensi');
+      setAgendaModalOpen(true);
+
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({ ...window.history.state, as: cleanUrl, url: cleanUrl }, '', cleanUrl);
+    } else if (action === 'qr-card' && !quickQrCardTriggered.current) {
+      quickQrCardTriggered.current = true;
+      setQrCardModalOpen(true);
+
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({ ...window.history.state, as: cleanUrl, url: cleanUrl }, '', cleanUrl);
+    } else if (action === 'focus-today' && !quickFocusTodayTriggered.current) {
+      quickFocusTodayTriggered.current = true;
+      const now = new Date();
+      const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const todayMeeting = (kelas.skemaPenilaian?.pertemuan || []).find(
+        (p) => String(p?.tanggal || '').trim().slice(0, 10) === todayIso
+      );
+      queueMicrotask(() => {
+        setActiveTab('presensi');
+        if (todayMeeting) {
+          setUnlockedPertemuanIds((prev) =>
+            prev.includes(todayMeeting.id) ? prev : [...prev, todayMeeting.id]
+          );
+          setFocusColumn({
+            type: 'presensi',
+            id: todayMeeting.id,
+            nama: todayMeeting.nama,
+            kegiatan: todayMeeting.kegiatan || todayMeeting.keterangan || '',
+          });
+        } else {
+          handleOpenAddPertemuan();
+        }
+      });
+
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({ ...window.history.state, as: cleanUrl, url: cleanUrl }, '', cleanUrl);
     }
   }, [kelas, searchParams]);
+
+  useEffect(() => {
+    skemaRef.current = kelas?.skemaPenilaian || null;
+  }, [kelas?.skemaPenilaian]);
+
+  useEffect(() => {
+    if (kelas?.id && !kelas?.archived) {
+      try {
+        localStorage.setItem("ceknilai_hero_kelas_id", String(kelas.id));
+      } catch (_) {}
+    }
+  }, [kelas?.id, kelas?.archived]);
 
   // === DYNAMIC WEIGHT COMPUTATIONS ===  // Derived values for validation
   const totalBobot = (kelas ? kelas.kolomNilai.reduce((sum, col) => sum + (Number(col.bobot) || 0), 0) : 0) 
@@ -4165,6 +4225,111 @@ function DetailKelasContent({ params: paramsPromise }) {
     return false;
   };
 
+  // === JURNAL MENGAJAR 1-KLIK (TERHUBUNG PRESENSI) ===
+  const getLocalIsoDate = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  };
+
+  const handlePatchPertemuan = async (pertemuanId, patch) => {
+    if (handleLockedAction()) return false;
+    const run = async () => {
+      const prevSkema = skemaRef.current || kelas?.skemaPenilaian || {};
+      const prevList = Array.isArray(prevSkema.pertemuan) ? prevSkema.pertemuan : [];
+      const nextList = prevList.map((p) =>
+        String(p.id) === String(pertemuanId) ? { ...p, ...patch } : p
+      );
+      const updatedSkema = { ...prevSkema, pertemuan: nextList };
+      skemaRef.current = updatedSkema;
+      setKelas((prev) =>
+        prev ? { ...prev, skemaPenilaian: updatedSkema } : prev
+      );
+
+      try {
+        const res = await fetch(`/api/kelas/${kelas.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ skemaPenilaian: updatedSkema }),
+        });
+        if (!res.ok) throw new Error("Gagal menyimpan jurnal");
+        return true;
+      } catch (err) {
+        console.error("Error patching pertemuan", err);
+        skemaRef.current = prevSkema;
+        setKelas((prev) =>
+          prev ? { ...prev, skemaPenilaian: prevSkema } : prev
+        );
+        return false;
+      }
+    };
+
+    const resultPromise = pertemuanQueueRef.current.then(run, run);
+    pertemuanQueueRef.current = resultPromise.catch(() => {});
+    return resultPromise;
+  };
+
+  const handleQuickAddPertemuanToday = async () => {
+    if (handleLockedAction()) return null;
+    const run = async () => {
+      const prevSkema = skemaRef.current || kelas?.skemaPenilaian || {};
+      const prevList = Array.isArray(prevSkema.pertemuan) ? prevSkema.pertemuan : [];
+      const newPertemuanId = Date.now().toString();
+      const newPertemuan = {
+        id: newPertemuanId,
+        nama: `Pert. ${prevList.length + 1}`,
+        tanggal: getLocalIsoDate(),
+        materi: "",
+        kegiatan: "",
+        statusJurnal: "",
+      };
+      const updatedSkema = {
+        ...prevSkema,
+        pertemuan: [...prevList, newPertemuan],
+      };
+
+      try {
+        const res = await fetch(`/api/kelas/${kelas.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ skemaPenilaian: updatedSkema }),
+        });
+        if (!res.ok) return null;
+        skemaRef.current = updatedSkema;
+        setKelas((prev) =>
+          prev ? { ...prev, skemaPenilaian: updatedSkema } : prev
+        );
+        setUnlockedPertemuanIds((prev) =>
+          prev.includes(newPertemuanId) ? prev : [...prev, newPertemuanId]
+        );
+        return newPertemuan;
+      } catch (err) {
+        console.error("Error quick-adding pertemuan", err);
+        return null;
+      }
+    };
+
+    const resultPromise = pertemuanQueueRef.current.then(run, run);
+    pertemuanQueueRef.current = resultPromise.catch(() => {});
+    return resultPromise;
+  };
+
+  const handleGoToAttendanceFromJurnal = (pertemuan) => {
+    setAgendaModalOpen(false);
+    setActiveTab("presensi");
+    setUnlockedPertemuanIds((prev) =>
+      prev.includes(pertemuan.id) ? prev : [...prev, pertemuan.id]
+    );
+    setFocusColumn({
+      type: "presensi",
+      id: pertemuan.id,
+      nama: pertemuan.nama,
+      kegiatan: pertemuan.kegiatan || pertemuan.keterangan || "",
+    });
+  };
+
   // === SPREADSHEET AUTO SAVE ON BLUR & DEBOUNCE (5 DETIK) ===
   const handleGradeChange = (studentNisn, colId, rawVal) => {
     let val = rawVal;
@@ -5966,43 +6131,125 @@ function DetailKelasContent({ params: paramsPromise }) {
 
       {/* Tab Navigation - Single Line Grid (No Scroll) */}
       {viewMode === 'tabs' ? (
-        <div style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
-          gap: "4px",
-          backgroundColor: "var(--bg-secondary)",
-          padding: "4px",
-          borderRadius: "var(--radius-md)",
-          border: "1px solid var(--border-color)",
-          width: "100%"
-        }}>
-          {[{ id: "nilai", label: "📊 Nilai" }, { id: "presensi", label: "📅 Presensi" }, { id: "analitik", label: "📈 Analitik" }, { id: "tindak-lanjut", label: "📢 Kendala" }].map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className="btn"
-              style={{
-                padding: "8px",
-                fontSize: "0.8rem",
-                fontWeight: "700",
-                borderRadius: "var(--radius-sm)",
-                border: "none",
-                cursor: "pointer",
-                transition: "all 0.2s",
-                backgroundColor: activeTab === tab.id ? "var(--primary)" : "transparent",
-                color: activeTab === tab.id ? "#ffffff" : "var(--text-secondary)",
-                boxShadow: activeTab === tab.id ? "0 2px 8px rgba(59,130,246,0.35)" : "none",
-                whiteSpace: "nowrap",
-                justifyContent: "center",
-                display: "flex",
-                alignItems: "center"
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", width: "100%" }}>
+          <div style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))",
+            gap: "4px",
+            backgroundColor: "var(--bg-secondary)",
+            padding: "4px",
+            borderRadius: "var(--radius-md)",
+            border: "1px solid var(--border-color)",
+            flex: "1 1 320px",
+            minWidth: 0
+          }}>
+            {[{ id: "nilai", label: "📊 Nilai" }, { id: "presensi", label: "📅 Presensi" }, { id: "analitik", label: "📈 Analitik" }, { id: "tindak-lanjut", label: "📢 Kendala" }].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className="btn"
+                style={{
+                  padding: "8px",
+                  fontSize: "0.8rem",
+                  fontWeight: "700",
+                  borderRadius: "var(--radius-sm)",
+                  border: "none",
+                  cursor: "pointer",
+                  transition: "all 0.2s",
+                  backgroundColor: activeTab === tab.id ? "var(--primary)" : "transparent",
+                  color: activeTab === tab.id ? "#ffffff" : "var(--text-secondary)",
+                  boxShadow: activeTab === tab.id ? "0 2px 8px rgba(59,130,246,0.35)" : "none",
+                  whiteSpace: "nowrap",
+                  justifyContent: "center",
+                  display: "flex",
+                  alignItems: "center"
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <ContextualHelpToggle
+            isOpen={showContextHelp}
+            onToggle={() => setShowContextHelp(prev => !prev)}
+            label="Panduan Tab Ini"
+          />
         </div>
-      ) : null}
+      ) : (
+        <div style={{ display: "flex", justifyContent: "flex-end", width: "100%" }}>
+          <ContextualHelpToggle
+            isOpen={showContextHelp}
+            onToggle={() => setShowContextHelp(prev => !prev)}
+            label="Panduan Tab Ini"
+          />
+        </div>
+      )}
+
+      {showContextHelp && (() => {
+        const helpByTab = {
+          nilai: {
+            title: "Panduan Tab Buku Nilai",
+            flowSummary: "Nilai yang Anda ketik di sini tersimpan otomatis, langsung dihitung ke Nilai Akhir, tampil di Analitik & Posko Remedial, serta siap dipetakan ke e-Rapor.",
+            steps: [
+              { title: "Atur Komponen & Bobot", desc: "Siapkan komponen (Tugas, UH, UTS, UAS) agar total bobot tepat 100%." },
+              { title: "Ketik Nilai atau Mode Fokus", desc: "Isi langsung pada tabel, atau klik judul kolom untuk pengisian fokus di HP/laptop." },
+              { title: "Cetak & Ekspor", desc: "Gunakan menu Cetak & Ekspor saat siap mencetak PDF, Excel, atau kirim ke e-Rapor." },
+            ],
+            tip: "Gunakan tombol Undo/Redo (↩️/↪️) atau Ctrl+Z bila salah mengetik nilai.",
+          },
+          presensi: {
+            title: "Panduan Tab Presensi & Jurnal",
+            flowSummary: "Absen harian Wali Kelas otomatis tampil di atas tabel. Data S/I/A/D langsung ditarik ke rekap nilai dan lembar Jurnal Mengajar.",
+            steps: [
+              { title: "Tambah Pertemuan", desc: "Klik ➕ Tambah Pertemuan atau gunakan 📷 Scan QR untuk absensi cepat." },
+              { title: "Buka Gembok / Mode Fokus", desc: "Buka ikon gembok atau klik judul pertemuan agar tidak salah ketuk sel lain." },
+              { title: "Catat Jurnal 1-Klik", desc: "Buka tombol 📖 Jurnal untuk menandai Terlaksana & mencetak PDF Jurnal siap tanda tangan." },
+            ],
+            tip: "Di HP, klik judul pertemuan untuk masuk ke tampilan daftar vertikal ramah jempol.",
+          },
+          analitik: {
+            title: "Panduan Tab Analitik Kelas",
+            flowSummary: "Grafik dan ringkasan dihitung otomatis dari Buku Nilai kelas ini — tidak perlu menghitung rata-rata manual di Excel.",
+            steps: [
+              { title: "Pantau Ketuntasan KKM", desc: "Lihat seberapa banyak siswa yang sudah tuntas dan distribusi predikat kelas." },
+              { title: "Cek Komponen Terendah", desc: "Kenali materi/ujian mana yang nilainya paling banyak di bawah KKM." },
+              { title: "Langsung Tindak Lanjut", desc: "Klik siswa atau komponen bermasalah untuk membuka Mode Fokus perbaikan." },
+            ],
+            tip: "Gunakan Mode Samaran (🙈) di bilah atas saat menampilkan layar lewat proyektor.",
+          },
+          "tindak-lanjut": {
+            title: "Panduan Tab Kendala & Tindak Lanjut",
+            flowSummary: "Daftar siswa yang belum tuntas atau mengajukan klarifikasi ditarik langsung dari Buku Nilai dan Portal Siswa.",
+            steps: [
+              { title: "Periksa Antrean Kendala", desc: "Lihat tiket klarifikasi nilai, nilai kosong, dan siswa yang memerlukan perhatian." },
+              { title: "Tindak Lanjut / Remedial", desc: "Perbaiki nilai atau tanggapi kendala langsung tanpa berpindah-pindah menu." },
+              { title: "Sinkron Otomatis", desc: "Setelah nilai diperbaiki, tiket terkait otomatis tertutup dan status siswa diperbarui." },
+            ],
+            tip: "Untuk menangani remedial dari banyak kelas sekaligus, buka menu Posko Remedial.",
+          },
+        };
+        const cfg = helpByTab[activeTab] || helpByTab.nilai;
+        return (
+          <ContextualHelpPanel
+            isOpen={showContextHelp}
+            title={cfg.title}
+            flowSummary={cfg.flowSummary}
+            steps={cfg.steps}
+            tip={cfg.tip}
+            onClose={() => setShowContextHelp(false)}
+            actionSlot={
+              <button
+                type="button"
+                onClick={() => setPanduanModalOpen(true)}
+                className="btn btn-secondary"
+                style={{ padding: "4px 10px", fontSize: "0.74rem", fontWeight: "700" }}
+              >
+                📖 Panduan Lengkap
+              </button>
+            }
+          />
+        );
+      })()}
 
       {/* Back Button for Dashboard Mode */}
       {viewMode === 'dashboard' && activeTab !== 'dashboard' && (
@@ -6162,10 +6409,7 @@ function DetailKelasContent({ params: paramsPromise }) {
         <div className="buku-nilai-header" style={{ padding: "0 24px 16px 24px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", flexShrink: 0 }}>
           <div className="buku-nilai-title" style={{ flex: "1 1 200px" }}>
             {(() => {
-              const vals = Object.values(saveStatus || {});
-              const savingCount = vals.filter(v => v === "saving").length;
-              const failedCount = vals.filter(v => v === "failed").length;
-              const savedAny = vals.some(v => v === "saved");
+              const badgeState = deriveSaveBadgeState(saveStatus);
               return (
                 <>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
@@ -6175,19 +6419,14 @@ function DetailKelasContent({ params: paramsPromise }) {
                         Mode Fokus
                       </span>
                     )}
-                    {savingCount > 0 ? (
-                      <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(59, 130, 246, 0.12)", color: "#2563eb", fontWeight: "700" }}>
-                        ⏳ Menyimpan ({savingCount})...
-                      </span>
-                    ) : failedCount > 0 ? (
-                      <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(239, 68, 68, 0.14)", color: "#dc2626", fontWeight: "800" }}>
-                        ⚠️ {failedCount} sel gagal simpan
-                      </span>
-                    ) : savedAny ? (
-                      <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(16, 185, 129, 0.12)", color: "#059669", fontWeight: "700" }}>
-                        ✓ Tersimpan otomatis
-                      </span>
-                    ) : null}
+                    <SaveStatusBadge
+                      status={badgeState.status}
+                      savingCount={badgeState.savingCount}
+                      failedCount={badgeState.failedCount}
+                      idleLabel="Tersimpan otomatis"
+                      savedLabel="Tersimpan otomatis"
+                      compact
+                    />
                     {undoRedoToast && (
                       <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: "999px", backgroundColor: "rgba(59, 130, 246, 0.12)", color: "var(--primary)", fontWeight: "700" }}>
                         {undoRedoToast}
@@ -6246,8 +6485,8 @@ function DetailKelasContent({ params: paramsPromise }) {
                       </div>
                     )}
                   </div>
-                  <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", margin: 0 }}>
-                    Ketik nilai pada tabel. Tersimpan otomatis saat pindah sel.
+                  <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", margin: 0, lineHeight: 1.45 }}>
+                    Nilai yang diketik di sini tersimpan otomatis, langsung terhubung ke Posko Remedial, Analitik kelas, dan pemetaan e-Rapor.
                   </p>
                 </>
               );
@@ -14018,68 +14257,19 @@ function DetailKelasContent({ params: paramsPromise }) {
         />
       )}
 
-      {/* Modal Jurnal Agenda */}
-      {agendaModalOpen && (
-        <div className="animate-fade-in" onClick={() => setAgendaModalOpen(false)} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1050, padding: "20px" }}>
-          <div className="glass-card animate-fade-in" onClick={e => e.stopPropagation()} style={{ backgroundColor: "var(--bg-primary)", maxWidth: "600px", width: "100%", padding: 0, maxHeight: "85dvh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
-            <div className="modal-header" style={{ padding: "16px 20px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-tertiary)", position: "sticky", top: 0, zIndex: 10 }}>
-              <h3 style={{ margin: 0, fontSize: "1.2rem", display: "flex", alignItems: "center", gap: "8px" }}>
-                📖 Jurnal Agenda Pembelajaran
-              </h3>
-              <button onClick={() => setAgendaModalOpen(false)} style={{ background: "none", border: "none", fontSize: "1.2rem", cursor: "pointer", color: "var(--text-muted)" }}>✕</button>
-            </div>
-            <div style={{ padding: "16px 20px", overflowY: "auto" }}>
-              {kelas.skemaPenilaian?.pertemuan?.length > 0 ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                  <p style={{ margin: "0 0 12px 0", fontSize: "0.85rem", color: "var(--text-muted)" }}>
-                    Terisi: {kelas.skemaPenilaian.pertemuan.filter(p => p.materi || p.kegiatan || p.keterangan).length} dari {kelas.skemaPenilaian.pertemuan.length} Pertemuan
-                  </p>
-                  {kelas.skemaPenilaian.pertemuan.map((p, idx) => {
-                    const currentKegiatan = p.kegiatan || p.keterangan || "";
-                    return (
-                      <div key={p.id} style={{ display: "flex", gap: "16px", alignItems: "flex-start", padding: "12px", backgroundColor: "var(--bg-secondary)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", flexWrap: "wrap" }}>
-                        <div style={{ minWidth: "120px", flex: "0 0 auto" }}>
-                          <strong style={{ fontSize: "0.95rem", color: "var(--text-primary)" }}>{p.nama}</strong>
-                          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px" }}>{p.tanggal}</div>
-                        </div>
-                        <div style={{ flex: "1 1 200px", fontSize: "0.85rem", alignSelf: "center", display: "flex", flexDirection: "column", gap: "6px" }}>
-                          {p.materi ? (
-                            <div>
-                              <span style={{ fontWeight: "700", color: "var(--text-primary)" }}>Materi: </span>
-                              <span style={{ color: "var(--text-primary)" }}>{p.materi}</span>
-                            </div>
-                          ) : (
-                            <div style={{ fontStyle: "italic", color: "var(--text-muted)" }}>Materi belum diisi</div>
-                          )}
-                          {currentKegiatan ? (
-                            <div>
-                              <span style={{ fontWeight: "700", color: "var(--text-secondary)" }}>Kegiatan: </span>
-                              <span style={{ color: "var(--text-secondary)" }}>{currentKegiatan}</span>
-                            </div>
-                          ) : (
-                            <div style={{ fontStyle: "italic", color: "var(--text-muted)" }}>Kegiatan belum diisi</div>
-                          )}
-                        </div>
-                        <button 
-                          onClick={() => { setAgendaModalOpen(false); handleOpenEditPertemuan(p); }} 
-                          className="btn btn-secondary" 
-                          style={{ padding: "6px 12px", fontSize: "0.8rem", borderColor: "var(--border-color)", flex: "0 0 auto", marginLeft: "auto" }}
-                        >
-                          ✏️ Tulis
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div style={{ textAlign: "center", padding: "40px 20px", color: "var(--text-muted)", fontStyle: "italic" }}>
-                  Belum ada data pertemuan.
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Modal Jurnal Mengajar 1-Klik Terhubung Presensi */}
+      <AgendaModal
+        isOpen={agendaModalOpen}
+        kelas={kelas}
+        guruProfile={guruProfile}
+        isLocked={isLocked}
+        handleLockedAction={handleLockedAction}
+        onPatchPertemuan={handlePatchPertemuan}
+        onQuickAddToday={handleQuickAddPertemuanToday}
+        onOpenEditPertemuan={(p) => { setAgendaModalOpen(false); handleOpenEditPertemuan(p); }}
+        onGoToAttendance={handleGoToAttendanceFromJurnal}
+        onClose={() => setAgendaModalOpen(false)}
+      />
 
       {/* RADIAL SPEED-DIAL PRESENSI OVERLAY (Portaled to document.body so it floats above all modals including Mode Fokus) */}
       {presensiRadial && typeof document !== "undefined" && createPortal((() => {

@@ -2542,6 +2542,35 @@ export async function logAktivitasNilai(guruUsername, kelasNama, siswaNama, nisn
   }
 }
 
+export async function getGuruRecentActivityLogs(guruUsername, days = 56) {
+  if (!supabase || !guruUsername) return [];
+  try {
+    const safeDays = Number.isFinite(Number(days)) && Number(days) > 0 ? Number(days) : 56;
+    const cutoffIso = new Date(Date.now() - safeDays * 86400000).toISOString();
+    const { data, error } = await supabase
+      .from('log_aktivitas_guru')
+      .select('aksi, detail, created_at')
+      .eq('guru_username', guruUsername)
+      .gte('created_at', cutoffIso)
+      .order('created_at', { ascending: false })
+      .limit(300);
+
+    if (error) {
+      console.error('Error fetching recent teacher activity logs:', error);
+      return [];
+    }
+
+    return (data || []).map((row) => ({
+      aksi: row.aksi,
+      detail: row.detail,
+      timestamp: row.created_at,
+    }));
+  } catch (err) {
+    console.error('Unexpected error in getGuruRecentActivityLogs:', err);
+    return [];
+  }
+}
+
 export async function getSuperadminTeacherLogs() {
   if (!supabase) return [];
   try {

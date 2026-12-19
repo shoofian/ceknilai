@@ -7,6 +7,8 @@ import { FileText, Printer, Search, Users, CheckCircle, AlertTriangle, ArrowLeft
 import * as XLSX from 'xlsx';
 import { usePrivacyMask } from '@/components/PrivacyMaskContext';
 import { useConfirm } from '@/components/ConfirmProvider';
+import SaveStatusBadge from '@/components/SaveStatusBadge';
+import { ContextualHelpToggle, ContextualHelpPanel } from '@/components/ContextualHelpBar';
 
 export default function ERaporDashboard() {
   const router = useRouter();
@@ -24,6 +26,7 @@ export default function ERaporDashboard() {
   const [guru, setGuru] = useState(null);
   const [showBiodataModal, setShowBiodataModal] = useState(false);
   const [onlyIncompleteModal, setOnlyIncompleteModal] = useState(false);
+  const [showContextHelp, setShowContextHelp] = useState(false);
 
   const [selectedSemester, setSelectedSemester] = useState("Ganjil");
 
@@ -81,6 +84,19 @@ export default function ERaporDashboard() {
     () => students.filter((s) => s.status_pengisian !== "Selesai"),
     [students]
   );
+
+  const completedBiodataCount = Math.max(0, students.length - incompleteBiodataStudents.length);
+  const biodataPercent =
+    students.length > 0
+      ? Math.round((completedBiodataCount / students.length) * 100)
+      : 0;
+  const eraporSaveStatus = isUploading
+    ? "saving"
+    : uploadStatus.type === "error"
+      ? "error"
+      : uploadStatus.type === "success"
+        ? "saved"
+        : "idle";
 
   const handlePrintAllGuard = async () => {
     if (incompleteBiodataStudents.length > 0) {
@@ -350,30 +366,78 @@ export default function ERaporDashboard() {
       )}
 
       {/* Header */}
-      <div className="glass-card" style={{ padding: "24px", display: "flex", alignItems: "center", gap: "16px" }}>
-        <div style={{ backgroundColor: "var(--primary-glow)", padding: "16px", borderRadius: "16px", color: "var(--primary)" }}>
-          <FileText size={32} />
+      <div className="glass-card" style={{ padding: "24px", display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: "16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "16px", flex: "1 1 300px", minWidth: 0 }}>
+          <div style={{ backgroundColor: "var(--primary-glow)", padding: "16px", borderRadius: "16px", color: "var(--primary)", flexShrink: 0 }}>
+            <FileText size={32} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <h1 style={{ fontSize: "clamp(1.35rem, 3vw, 1.8rem)", fontWeight: "800", margin: "0 0 6px 0", display: "flex", alignItems: "center", gap: "8px" }}>
+              e-Rapor Kurikulum Merdeka
+            </h1>
+            <p className="page-subtitle" style={{ margin: 0, lineHeight: 1.45 }}>
+              Kelola dan cetak rapor Kelas {guru?.walikelas_tingkatan} {guru?.walikelas_rombel_nama}. Biodata &amp; nilai di sini langsung masuk ke lembar Identitas Peserta Didik dan cetakan e-Rapor resmi.
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 style={{ fontSize: "1.8rem", fontWeight: "800", margin: "0 0 8px 0", display: "flex", alignItems: "center", gap: "8px" }}>
-            e-Rapor Kurikulum Merdeka
-          </h1>
-          <p className="page-subtitle" style={{ margin: 0 }}>
-            Kelola dan cetak rapor peserta didik Kelas {guru?.walikelas_tingkatan} {guru?.walikelas_rombel_nama}
-          </p>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <SaveStatusBadge
+            status={eraporSaveStatus}
+            idleLabel="Tersimpan di database"
+            savedLabel="Biodata tersimpan"
+            compact
+          />
+          <ContextualHelpToggle
+            isOpen={showContextHelp}
+            onToggle={() => setShowContextHelp((v) => !v)}
+            label="Panduan"
+          />
         </div>
       </div>
 
+      {/* Priority 7: Contextual Help Panel */}
+      <ContextualHelpPanel
+        isOpen={showContextHelp}
+        title="Panduan Cepat e-Rapor & Biodata"
+        flowSummary="Data siswa yang dilengkapi di sini langsung dipakai pada halaman Identitas Peserta Didik dan seluruh cetakan rapor semester agar tidak ada kolom penting yang terlewat kosong."
+        steps={[
+          { title: "Impor Excel atau Cek Kekurangan", desc: "Unduh Format Kosong / ekspor Dapodik, lalu impor ke sistem untuk mengisi biodata massal." },
+          { title: "Pratinjau Rapor Per Siswa", desc: "Klik Pratinjau Rapor untuk memeriksa nama, nilai, catatan, dan tampilan cetak A4 sebelum mencetak." },
+          { title: "Cetak Semua Rapor (Pre-Flight)", desc: "Sistem otomatis memberi peringatan jika masih ada siswa dengan biodata belum lengkap." },
+        ]}
+        tip="Gunakan tombol Filter: Belum Lengkap di modal Detail Kelengkapan agar cepat melihat data mana saja yang masih kurang."
+        onClose={() => setShowContextHelp(false)}
+      />
+
       {/* Dashboard Stats & Actions */}
-      <div className="grid-cols-2" style={{ marginBottom: "24px" }}>
-        <div className="stat-card">
-          <div>
-            <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", fontWeight: "600", textTransform: "uppercase" }}>Total Siswa Perwalian</p>
-            <h3 style={{ fontSize: "2rem", marginTop: "4px" }}>{students.length}</h3>
+      <div className="grid-cols-2" style={{ marginBottom: "8px" }}>
+        <div className="stat-card" style={{ flexDirection: "column", alignItems: "stretch", gap: "10px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
+            <div>
+              <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", fontWeight: "600", textTransform: "uppercase", margin: 0 }}>Total Siswa Perwalian</p>
+              <h3 style={{ fontSize: "2rem", margin: "4px 0 0" }}>{students.length}</h3>
+            </div>
+            <div className="stat-icon" style={{ backgroundColor: "var(--primary-glow)", color: "var(--primary)" }}>
+              👥
+            </div>
           </div>
-          <div className="stat-icon" style={{ backgroundColor: "var(--primary-glow)", color: "var(--primary)" }}>
-            👥
-          </div>
+          {students.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "0.78rem" }}>
+                <span style={{ fontWeight: "700", color: "var(--text-primary)" }}>
+                  {completedBiodataCount} / {students.length} biodata lengkap ({biodataPercent}%)
+                </span>
+                <span style={{ fontWeight: "700", color: incompleteBiodataStudents.length === 0 ? "var(--success)" : "#d97706" }}>
+                  {incompleteBiodataStudents.length === 0
+                    ? "✓ Siap cetak"
+                    : `kurang ${incompleteBiodataStudents.length} siswa`}
+                </span>
+              </div>
+              <div style={{ width: "100%", height: "6px", borderRadius: "999px", backgroundColor: "var(--bg-tertiary)", overflow: "hidden" }}>
+                <div style={{ width: `${biodataPercent}%`, height: "100%", borderRadius: "999px", backgroundColor: incompleteBiodataStudents.length === 0 ? "var(--success)" : "var(--warning)", transition: "width 0.25s ease" }} />
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="glass-card" style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
@@ -404,7 +468,7 @@ export default function ERaporDashboard() {
       </div>
 
       {/* Pre-Flight Readiness Banner */}
-      {students.length > 0 && incompleteBiodataStudents.length > 0 && (
+      {students.length > 0 && incompleteBiodataStudents.length > 0 ? (
         <div
           className="glass-card"
           style={{
@@ -421,19 +485,42 @@ export default function ERaporDashboard() {
           <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "0.88rem" }}>
             <AlertTriangle size={20} style={{ color: "#d97706", flexShrink: 0 }} />
             <span>
-              <strong>Pre-Flight e-Rapor:</strong> {incompleteBiodataStudents.length} dari {students.length} siswa masih memiliki biodata yang belum lengkap sebelum cetak rapor.
+              <strong>Pre-Flight e-Rapor:</strong> {completedBiodataCount} / {students.length} biodata lengkap ({biodataPercent}%) ·{" "}
+              <strong style={{ color: "#d97706" }}>kurang {incompleteBiodataStudents.length} siswa</strong> yang belum lengkap sebelum cetak rapor.
             </span>
           </div>
           <button
             type="button"
-            onClick={() => setShowBiodataModal(true)}
+            onClick={() => {
+              setOnlyIncompleteModal(true);
+              setShowBiodataModal(true);
+            }}
             className="btn btn-secondary"
             style={{ padding: "6px 12px", fontSize: "0.8rem", fontWeight: "700" }}
           >
-            Periksa Kelengkapan →
+            Lengkapi {incompleteBiodataStudents.length} Siswa →
           </button>
         </div>
-      )}
+      ) : students.length > 0 ? (
+        <div
+          className="glass-card"
+          style={{
+            padding: "12px 18px",
+            display: "flex",
+            alignItems: "center",
+            gap: "10px",
+            fontSize: "0.86rem",
+            borderLeft: "4px solid var(--success)",
+            backgroundColor: "var(--success-glow)",
+            color: "var(--text-primary)",
+          }}
+        >
+          <CheckCircle size={18} style={{ color: "var(--success)", flexShrink: 0 }} />
+          <span>
+            <strong style={{ color: "var(--success)" }}>✓ Semua biodata lengkap ({students.length}/{students.length})</strong> — dokumen Identitas Peserta Didik dan e-Rapor siap dicetak.
+          </span>
+        </div>
+      ) : null}
 
       {/* Table Section */}
       <div className="glass-card">

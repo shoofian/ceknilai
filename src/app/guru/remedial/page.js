@@ -4,6 +4,8 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { usePrivacyMask } from "@/components/PrivacyMaskContext";
+import SaveStatusBadge, { deriveSaveBadgeState } from "@/components/SaveStatusBadge";
+import { ContextualHelpToggle, ContextualHelpPanel } from "@/components/ContextualHelpBar";
 import {
   REMEDIAL_POLICY_LABELS,
   getRemedialConfig,
@@ -73,6 +75,7 @@ export default function PoskoRemedialLintasKelas() {
   const [draftInputs, setDraftInputs] = useState({}); // { [`${kelasId}|${nisn}|${colId}`]: string }
   const [saveStates, setSaveStates] = useState({}); // { [`${kelasId}|${nisn}|${colId}`]: 'saving' | 'saved' | 'error' }
   const [recentHistory, setRecentHistory] = useState([]);
+  const [showContextHelp, setShowContextHelp] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -233,6 +236,21 @@ export default function PoskoRemedialLintasKelas() {
   const totalOpenTicketCount = useMemo(
     () => indexedEntries.reduce((sum, e) => sum + e.openTicketCount, 0),
     [indexedEntries]
+  );
+
+  const totalIndexedCount = indexedEntries.length;
+  const tuntasStudentCount = Math.max(0, totalIndexedCount - totalNeedRemedialCount);
+  const tuntasPercent =
+    totalIndexedCount > 0
+      ? Math.round((tuntasStudentCount / totalIndexedCount) * 100)
+      : 100;
+  const totalBlankStudentCount = useMemo(
+    () => indexedEntries.filter((e) => e.blankCount > 0).length,
+    [indexedEntries]
+  );
+  const saveBadgeState = useMemo(
+    () => deriveSaveBadgeState(saveStates),
+    [saveStates]
   );
 
   // Selected class & student object (live synced with `classes` state)
@@ -825,12 +843,20 @@ export default function PoskoRemedialLintasKelas() {
           <h1 className="page-title" style={{ fontSize: "clamp(1.18rem, 2.5vw, 1.48rem)", margin: 0 }}>
             ✨ Posko Remedial
           </h1>
-          <p className="page-subtitle hide-on-mobile" style={{ margin: "2px 0 0 0", fontSize: "0.84rem" }}>
-            Cari siswa lintas kelas dan langsung input nilai perbaikan tanpa pindah halaman.
+          <p className="page-subtitle" style={{ margin: "3px 0 0 0", fontSize: "0.82rem", lineHeight: 1.4 }}>
+            Nilai perbaikan di sini tersimpan otomatis, langsung memperbarui Buku Nilai kelas, dan menutup tiket klarifikasi siswa.
           </p>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+          <SaveStatusBadge
+            status={saveBadgeState.status}
+            savingCount={saveBadgeState.savingCount}
+            failedCount={saveBadgeState.failedCount}
+            idleLabel="Tersimpan otomatis"
+            savedLabel="Nilai tersimpan"
+            compact
+          />
           <span
             style={{
               padding: "5px 10px",
@@ -886,8 +912,89 @@ export default function PoskoRemedialLintasKelas() {
           >
             {totalNeedRemedialCount > 0 ? `${totalNeedRemedialCount} Siswa < KKM` : "✓ Tuntas"}
           </span>
+          <ContextualHelpToggle
+            isOpen={showContextHelp}
+            onToggle={() => setShowContextHelp((v) => !v)}
+            label="Panduan"
+          />
         </div>
       </div>
+
+      {/* Priority 7: Contextual Help Panel */}
+      <ContextualHelpPanel
+        isOpen={showContextHelp}
+        title="Panduan Cepat Posko Remedial"
+        flowSummary="Setiap nilai perbaikan yang disimpan di sini langsung dikirim ke Buku Nilai kelas terkait, menghitung ulang nilai akhir sesuai kebijakan remedial kelas, dan menutup tiket klarifikasi yang cocok."
+        steps={[
+          { title: "Cari atau Pilih dari Antrean", desc: "Ketik nama/NISN/kelas, atau langsung pilih siswa di panel kiri yang memiliki nilai di bawah KKM / kosong." },
+          { title: "Ketik Nilai Perbaikan", desc: "Masukkan angka perbaikan pada komponen bermasalah lalu tekan Enter atau klik Simpan." },
+          { title: "Selesai Tanpa Pindah Kelas", desc: "Progres ketuntasan langsung naik dan perubahan otomatis tercatat di Buku Nilai kelas." },
+        ]}
+        tip="Tekan tombol / atau Ctrl+K kapan saja untuk langsung fokus ke kotak pencarian siswa."
+        onClose={() => setShowContextHelp(false)}
+      />
+
+      {/* Priority 4: Concrete "Kurang Berapa" Progress Strip */}
+      {totalIndexedCount > 0 && (
+        <div
+          className="glass-card"
+          style={{
+            padding: "12px 16px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "8px",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "10px",
+              flexWrap: "wrap",
+              fontSize: "0.82rem",
+            }}
+          >
+            <span style={{ color: "var(--text-primary)", fontWeight: "700" }}>
+              {tuntasStudentCount} / {totalIndexedCount} siswa tuntas ({tuntasPercent}%)
+              {totalNeedRemedialCount > 0 ? (
+                <span style={{ color: "var(--danger)", fontWeight: "700" }}>
+                  {" "}· kurang {totalNeedRemedialCount} siswa di bawah KKM
+                </span>
+              ) : (
+                <span style={{ color: "var(--success)", fontWeight: "700" }}>
+                  {" "}· ✓ Semua siswa sudah memenuhi KKM
+                </span>
+              )}
+              {totalBlankStudentCount > 0 && (
+                <span style={{ color: "#d97706", fontWeight: "700" }}>
+                  {" "}· {totalBlankStudentCount} ada nilai kosong
+                </span>
+              )}
+            </span>
+          </div>
+          <div
+            style={{
+              width: "100%",
+              height: "6px",
+              borderRadius: "999px",
+              backgroundColor: "var(--bg-tertiary)",
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                width: `${tuntasPercent}%`,
+                height: "100%",
+                borderRadius: "999px",
+                backgroundColor:
+                  totalNeedRemedialCount === 0 ? "var(--success)" : "var(--primary)",
+                transition: "width 0.25s ease",
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Single Clean Global Search Bar */}
       <div className="glass-card posko-search-card">

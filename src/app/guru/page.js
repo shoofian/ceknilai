@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import SemesterPhaseSelector, { useSemesterPhase } from "@/components/SemesterPhaseSelector";
 import UserAvatar from "@/components/UserAvatar";
+import TodayTeachingPanel from "@/components/TodayTeachingPanel";
 import { summarizeDashboardSemesterReadiness } from "@/lib/semesterPhase";
 import { formatScore } from "@/lib/gradeFormat";
 
@@ -47,19 +48,23 @@ export default function GuruDashboard() {
     activeClassesCount: 0,
     archivedClassesCount: 0,
     totalStudentsCount: 0,
+    gradedStudentsCount: 0,
     overallAverage: null,
   });
   const [recentClasses, setRecentClasses] = useState([]);
   const [activeClassesList, setActiveClassesList] = useState([]);
+  const [activityLogs, setActivityLogs] = useState([]);
+  const [selectedHeroClassId, setSelectedHeroClassId] = useState("");
   const { basePhase, meta: phaseMeta } = useSemesterPhase();
 
   const fetchDashboardData = useCallback(async () => {
     setLoading(true);
     setFetchError("");
     try {
-      const [kelasRes, profilRes] = await Promise.all([
+      const [kelasRes, profilRes, activityRes] = await Promise.all([
         fetch("/api/kelas?archived=all"),
         fetch("/api/profil").catch(() => null),
+        fetch("/api/guru/activity-patterns").catch(() => null),
       ]);
 
       if (profilRes && profilRes.ok) {
@@ -67,6 +72,15 @@ export default function GuruDashboard() {
           const profilData = await profilRes.json();
           setGuruProfile(profilData);
         } catch (_) {}
+      }
+
+      if (activityRes && activityRes.ok) {
+        try {
+          const activityData = await activityRes.json();
+          setActivityLogs(Array.isArray(activityData?.logs) ? activityData.logs : []);
+        } catch (_) {
+          setActivityLogs([]);
+        }
       }
 
       if (!kelasRes.ok) {
@@ -149,12 +163,25 @@ export default function GuruDashboard() {
         activeClassesCount: activeClasses.length,
         archivedClassesCount: archivedClasses.length,
         totalStudentsCount: totalStudents,
+        gradedStudentsCount: totalGradedStudents,
         overallAverage: average,
       });
 
       // Ambil maksimal 3 kelas aktif terakhir untuk ditampilkan di ringkasan
       setActiveClassesList(activeClasses);
       setRecentClasses(activeClasses.slice(0, 3));
+
+      let preferredId = "";
+      try {
+        const savedHeroId = localStorage.getItem("ceknilai_hero_kelas_id");
+        if (
+          savedHeroId &&
+          activeClasses.some((c) => String(c.id) === String(savedHeroId))
+        ) {
+          preferredId = savedHeroId;
+        }
+      } catch (_) {}
+      setSelectedHeroClassId(preferredId || String(activeClasses[0]?.id || ""));
     } catch (err) {
       console.error("Failed to load dashboard statistics", err);
       setFetchError(err.message || "Terjadi kesalahan koneksi saat memuat data dasbor.");
@@ -170,6 +197,146 @@ export default function GuruDashboard() {
   const readiness = useMemo(
     () => summarizeDashboardSemesterReadiness(activeClassesList),
     [activeClassesList]
+  );
+
+  const heroClass = useMemo(() => {
+    if (activeClassesList.length === 0) return null;
+    return (
+      activeClassesList.find(
+        (c) => String(c.id) === String(selectedHeroClassId)
+      ) || activeClassesList[0]
+    );
+  }, [activeClassesList, selectedHeroClassId]);
+
+  const handleSelectHeroClass = (nextId) => {
+    setSelectedHeroClassId(nextId);
+    try {
+      localStorage.setItem("ceknilai_hero_kelas_id", String(nextId));
+    } catch (_) {}
+  };
+
+  const handleClassUpdated = useCallback((updatedClass) => {
+    if (!updatedClass?.id) return;
+    setActiveClassesList((prev) =>
+      prev.map((c) => (String(c.id) === String(updatedClass.id) ? updatedClass : c))
+    );
+    setRecentClasses((prev) =>
+      prev.map((c) => (String(c.id) === String(updatedClass.id) ? updatedClass : c))
+    );
+  }, []);
+
+  const progressMetrics = useMemo(() => {
+    const totalClasses = activeClassesList.length;
+    const readyClassesCount = Math.max(
+      0,
+      totalClasses - readiness.classesNeedingSetup
+    );
+    const classReadyPct =
+      totalClasses > 0 ? Math.round((readyClassesCount / totalClasses) * 100) : 0;
+
+    const gradedTotal = stats.gradedStudentsCount || 0;
+    const tuntasCount = Math.max(0, gradedTotal - readiness.belowKkmCount);
+    const tuntasPct =
+      gradedTotal > 0 ? Math.round((tuntasCount / gradedTotal) * 100) : 0;
+
+    const heroPertemuan = Array.isArray(heroClass?.skemaPenilaian?.pertemuan)
+      ? heroClass.skemaPenilaian.pertemuan
+      : [];
+    const heroJurnalMarked = heroPertemuan.filter((p) =>
+      Boolean(p?.statusJurnal)
+    ).length;
+    const heroJurnalUnmarked = Math.max(
+      0,
+      heroPertemuan.length - heroJurnalMarked
+    );
+    const heroJurnalPct =
+      heroPertemuan.length > 0
+        ? Math.round((heroJurnalMarked / heroPertemuan.length) * 100)
+        : 0;
+
+    let heroBelowKkm = 0;
+    if (heroClass) {
+      const kkm = Number(heroClass.skemaPenilaian?.kkm ?? 75);
+      const kolomList = Array.isArray(heroClass.kolomNilai)
+        ? heroClass.kolomNilai
+        : [];
+      const siswaList = Array.isArray(heroClass.siswa) ? heroClass.siswa : [];
+      siswaList.forEach((siswa) => {
+        let totalBobotTerisi = 0;
+        let totalNilaiTerisi = 0;
+        kolomList.forEach((col) => {
+          if (!col || col.isPresensi) return;
+          let colScore = null;
+          if (col.isGroup && Array.isArray(col.subKolom) && col.subKolom.length > 0) {
+            let subTotal = 0;
+            let subWeight = 0;
+            let subCount = 0;
+            col.subKolom.forEach((sub) => {
+              const sc = siswa?.nilai?.[sub.id];
+              if (sc !== undefined && sc !== null && sc !== "") {
+                const num = Number(sc);
+                if (!Number.isNaN(num)) {
+                  if (col.hitungMetode === "persentase") {
+                    subTotal += num * (Number(sub.bobot) || 0);
+                    subWeight += Number(sub.bobot) || 0;
+                  } else {
+                    subTotal += num;
+                  }
+                  subCount += 1;
+                }
+              }
+            });
+            if (subCount > 0) {
+              colScore =
+                col.hitungMetode === "persentase"
+                  ? subWeight > 0
+                    ? subTotal / subWeight
+                    : 0
+                  : subTotal / subCount;
+            }
+          } else {
+            const sc = siswa?.nilai?.[col.id];
+            if (sc !== undefined && sc !== null && sc !== "") {
+              const num = Number(sc);
+              if (!Number.isNaN(num)) colScore = num;
+            }
+          }
+          if (colScore !== null) {
+            const w = Number(col.bobot) || 0;
+            totalNilaiTerisi += colScore * (w / 100);
+            totalBobotTerisi += w;
+          }
+        });
+        if (totalBobotTerisi > 0) {
+          const finalScore = totalNilaiTerisi / (totalBobotTerisi / 100);
+          if (finalScore < kkm) heroBelowKkm += 1;
+        }
+      });
+    }
+
+    const heroNeedsSetup =
+      Boolean(heroClass) &&
+      ((heroClass.siswa?.length || 0) === 0 ||
+        (heroClass.kolomNilai?.length || 0) === 0);
+
+    return {
+      totalClasses,
+      readyClassesCount,
+      classReadyPct,
+      gradedTotal,
+      tuntasCount,
+      tuntasPct,
+      heroPertemuanTotal: heroPertemuan.length,
+      heroJurnalMarked,
+      heroJurnalUnmarked,
+      heroJurnalPct,
+      heroBelowKkm,
+      heroNeedsSetup,
+    };
+  }, [activeClassesList, readiness, stats.gradedStudentsCount, heroClass]);
+
+  const isWalikelas = Boolean(
+    guruProfile?.walikelas_tingkatan && guruProfile?.walikelas_rombel_nama
   );
   const currentGuide = GUIDE_STEPS_BY_PHASE[basePhase] || GUIDE_STEPS_BY_PHASE.tengah;
 
@@ -203,6 +370,56 @@ export default function GuruDashboard() {
           transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
         }
         .dash-stat-link:hover {
+          transform: translateY(-2px);
+          border-color: var(--primary);
+        }
+        .dash-hero-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 7px;
+          padding: 11px 18px;
+          border-radius: 11px;
+          font-size: 0.88rem;
+          font-weight: 800;
+          text-decoration: none;
+          min-height: 44px;
+          transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+          white-space: nowrap;
+        }
+        .dash-hero-btn:hover {
+          transform: translateY(-1px);
+        }
+        .dash-doc-card {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          padding: 16px;
+          border-radius: var(--radius-sm);
+          background-color: var(--bg-tertiary);
+          border: 1px solid var(--border-color);
+          text-decoration: none;
+          color: inherit;
+          transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+        .dash-doc-card:hover {
+          transform: translateY(-2px);
+          border-color: var(--primary);
+          box-shadow: var(--shadow-sm);
+        }
+        .dash-progress-card {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          padding: 14px 16px;
+          border-radius: var(--radius-md);
+          background-color: var(--bg-secondary);
+          border: 1px solid var(--border-color);
+          text-decoration: none;
+          color: inherit;
+          transition: transform 0.18s ease, border-color 0.18s ease;
+        }
+        .dash-progress-card:hover {
           transform: translateY(-2px);
           border-color: var(--primary);
         }
@@ -259,6 +476,271 @@ export default function GuruDashboard() {
         </div>
       )}
 
+      {/* Priority 2: Hero Card "Yang Perlu Dikerjakan Hari Ini" */}
+      {heroClass ? (
+        <section
+          aria-label="Yang perlu dikerjakan hari ini"
+          style={{
+            background: "var(--theme-gradient, linear-gradient(135deg, #1d4ed8 0%, #0f172a 100%))",
+            borderRadius: "var(--radius-lg)",
+            padding: "clamp(18px, 3.2vw, 26px)",
+            color: "#ffffff",
+            boxShadow: "var(--shadow-lg)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "18px",
+            position: "relative",
+            overflow: "hidden",
+          }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: 0, flex: "1 1 280px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <span
+                style={{
+                  fontSize: "0.72rem",
+                  fontWeight: "800",
+                  letterSpacing: "0.06em",
+                  textTransform: "uppercase",
+                  color: "rgba(255,255,255,0.85)",
+                }}
+              >
+                🎯 Yang Perlu Dikerjakan Hari Ini
+              </span>
+              <span
+                style={{
+                  fontSize: "0.68rem",
+                  fontWeight: "700",
+                  padding: "2px 9px",
+                  borderRadius: "999px",
+                  backgroundColor: "rgba(255,255,255,0.18)",
+                  color: "#ffffff",
+                  border: "1px solid rgba(255,255,255,0.28)",
+                }}
+              >
+                {phaseMeta.badge}
+              </span>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+              <h2
+                style={{
+                  margin: 0,
+                  fontSize: "clamp(1.5rem, 3.6vw, 2.05rem)",
+                  fontWeight: "900",
+                  color: "#ffffff",
+                  letterSpacing: "-0.02em",
+                  lineHeight: 1.15,
+                }}
+              >
+                {heroClass.nama}
+              </h2>
+              <span
+                style={{
+                  fontSize: "0.85rem",
+                  fontWeight: "600",
+                  color: "rgba(255,255,255,0.9)",
+                }}
+              >
+                · {heroClass.mataPelajaran || "Mata Pelajaran"}
+              </span>
+              {activeClassesList.length > 1 && (
+                <select
+                  aria-label="Pilih kelas aktif hari ini"
+                  value={String(heroClass.id)}
+                  onChange={(e) => handleSelectHeroClass(e.target.value)}
+                  style={{
+                    padding: "5px 10px",
+                    borderRadius: "999px",
+                    border: "1px solid rgba(255,255,255,0.38)",
+                    backgroundColor: "rgba(15,23,42,0.32)",
+                    color: "#ffffff",
+                    fontSize: "0.76rem",
+                    fontWeight: "700",
+                    cursor: "pointer",
+                    fontFamily: "inherit",
+                    outline: "none",
+                  }}
+                >
+                  {activeClassesList.map((c) => (
+                    <option key={c.id} value={String(c.id)} style={{ color: "#0f172a" }}>
+                      Ganti: {c.nama} ({c.mataPelajaran || "Mapel"})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <p
+              style={{
+                margin: 0,
+                fontSize: "0.86rem",
+                color: "rgba(255,255,255,0.9)",
+                lineHeight: 1.5,
+              }}
+            >
+              {heroClass.siswa?.length || 0} siswa · {progressMetrics.heroPertemuanTotal} pertemuan
+              {progressMetrics.heroNeedsSetup
+                ? " · perlu lengkapi siswa atau komponen nilai"
+                : progressMetrics.heroJurnalUnmarked > 0
+                  ? ` · kurang ${progressMetrics.heroJurnalUnmarked} jurnal belum dicatat`
+                  : progressMetrics.heroBelowKkm > 0
+                    ? ` · kurang ${progressMetrics.heroBelowKkm} siswa di bawah KKM`
+                    : " · semua siap dan terpantau rapi"}
+            </p>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            {basePhase === "awal" ? (
+              <>
+                <Link
+                  href={`/guru/kelas/${heroClass.id}`}
+                  className="dash-hero-btn"
+                  style={{
+                    backgroundColor: "#f59e0b",
+                    color: "#0f172a",
+                    boxShadow: "0 4px 14px rgba(0,0,0,0.2)",
+                  }}
+                >
+                  ⚙️ Lengkapi Kelas
+                </Link>
+                <Link
+                  href={`/guru/kelas/${heroClass.id}?action=quick-attendance`}
+                  className="dash-hero-btn"
+                  style={{
+                    backgroundColor: "rgba(255,255,255,0.16)",
+                    color: "#ffffff",
+                    border: "1px solid rgba(255,255,255,0.38)",
+                  }}
+                >
+                  ✅ Mulai Absen
+                </Link>
+              </>
+            ) : basePhase === "akhir" ? (
+              <>
+                <Link
+                  href="/guru/remedial"
+                  className="dash-hero-btn"
+                  style={{
+                    backgroundColor: "#f59e0b",
+                    color: "#0f172a",
+                    boxShadow: "0 4px 14px rgba(0,0,0,0.2)",
+                  }}
+                >
+                  ✨ Posko Remedial
+                </Link>
+                <Link
+                  href={`/guru/kelas/${heroClass.id}?action=export`}
+                  className="dash-hero-btn"
+                  style={{
+                    backgroundColor: "rgba(255,255,255,0.95)",
+                    color: "#0f172a",
+                  }}
+                >
+                  🖨️ Cetak &amp; Ekspor
+                </Link>
+                <Link
+                  href={`/guru/kelas/${heroClass.id}?action=jurnal`}
+                  className="dash-hero-btn"
+                  style={{
+                    backgroundColor: "rgba(255,255,255,0.16)",
+                    color: "#ffffff",
+                    border: "1px solid rgba(255,255,255,0.38)",
+                  }}
+                >
+                  📖 Jurnal
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link
+                  href={`/guru/kelas/${heroClass.id}?action=quick-attendance`}
+                  className="dash-hero-btn"
+                  style={{
+                    backgroundColor: "#10b981",
+                    color: "#ffffff",
+                    boxShadow: "0 4px 14px rgba(0,0,0,0.2)",
+                  }}
+                >
+                  ✅ Buka Absensi
+                </Link>
+                <Link
+                  href={`/guru/kelas/${heroClass.id}?action=jurnal`}
+                  className="dash-hero-btn"
+                  style={{
+                    backgroundColor: "rgba(255,255,255,0.95)",
+                    color: "#0f172a",
+                  }}
+                >
+                  📖 Catat Jurnal
+                </Link>
+                <Link
+                  href={`/guru/kelas/${heroClass.id}`}
+                  className="dash-hero-btn"
+                  style={{
+                    backgroundColor: "rgba(255,255,255,0.16)",
+                    color: "#ffffff",
+                    border: "1px solid rgba(255,255,255,0.38)",
+                  }}
+                >
+                  📝 Isi Nilai
+                </Link>
+              </>
+            )}
+          </div>
+        </section>
+      ) : (
+        <section
+          aria-label="Mulai cepat"
+          style={{
+            background: "var(--theme-gradient, linear-gradient(135deg, #1d4ed8 0%, #0f172a 100%))",
+            borderRadius: "var(--radius-lg)",
+            padding: "clamp(18px, 3.2vw, 26px)",
+            color: "#ffffff",
+            boxShadow: "var(--shadow-lg)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "16px",
+          }}
+        >
+          <div>
+            <span style={{ fontSize: "0.72rem", fontWeight: "800", letterSpacing: "0.06em", textTransform: "uppercase", color: "rgba(255,255,255,0.85)" }}>
+              🎯 Langkah Pertama Anda
+            </span>
+            <h2 style={{ margin: "6px 0 4px", fontSize: "clamp(1.3rem, 3vw, 1.7rem)", fontWeight: "900", color: "#ffffff" }}>
+              Siapkan Kelas Pertama dalam 1 Menit
+            </h2>
+            <p style={{ margin: 0, fontSize: "0.86rem", color: "rgba(255,255,255,0.9)" }}>
+              Tidak perlu mengisi kalender pendidikan atau jadwal rumit — langsung buat kelas dan mulai absen atau menilai.
+            </p>
+          </div>
+          <Link
+            href="/guru/kelas"
+            className="dash-hero-btn"
+            style={{
+              backgroundColor: "#f59e0b",
+              color: "#0f172a",
+              boxShadow: "0 4px 14px rgba(0,0,0,0.2)",
+            }}
+          >
+            ➕ Buat Kelas Pertama
+          </Link>
+        </section>
+      )}
+
+      {/* Cross-Class "Mengajar & Rutinitas Hari Ini" Panel */}
+      {activeClassesList.length > 0 && (
+        <TodayTeachingPanel
+          activeClasses={activeClassesList}
+          activityLogs={activityLogs}
+          isLocked={Boolean(guruProfile?.is_locked)}
+          onClassUpdated={handleClassUpdated}
+        />
+      )}
+
       {/* Stats Cards Grid */}
       <div className="grid-cols-4">
         
@@ -295,6 +777,93 @@ export default function GuruDashboard() {
         </Link>
 
       </div>
+
+      {/* Priority 4: Concrete "Kurang Berapa" Progress Strip */}
+      {activeClassesList.length > 0 && (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+            gap: "14px",
+          }}
+        >
+          <Link href="/guru/kelas" className="dash-progress-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+              <span style={{ fontSize: "0.75rem", fontWeight: "800", color: "var(--text-secondary)", textTransform: "uppercase" }}>
+                Kesiapan Kelas
+              </span>
+              <span style={{ fontSize: "0.75rem", fontWeight: "800", color: readiness.classesNeedingSetup === 0 ? "var(--success)" : "var(--primary)" }}>
+                {progressMetrics.classReadyPct}%
+              </span>
+            </div>
+            <div style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--text-primary)" }}>
+              {progressMetrics.readyClassesCount} / {progressMetrics.totalClasses} kelas siap
+            </div>
+            <div style={{ width: "100%", height: "6px", borderRadius: "999px", backgroundColor: "var(--bg-tertiary)", overflow: "hidden" }}>
+              <div style={{ width: `${progressMetrics.classReadyPct}%`, height: "100%", borderRadius: "999px", backgroundColor: readiness.classesNeedingSetup === 0 ? "var(--success)" : "var(--primary)" }} />
+            </div>
+            <span style={{ fontSize: "0.76rem", fontWeight: "700", color: readiness.classesNeedingSetup === 0 ? "var(--success)" : "#d97706" }}>
+              {readiness.classesNeedingSetup === 0
+                ? "✓ Semua kelas sudah siap dipakai"
+                : `kurang ${readiness.classesNeedingSetup} kelas perlu setup`}
+            </span>
+          </Link>
+
+          <Link href="/guru/remedial" className="dash-progress-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+              <span style={{ fontSize: "0.75rem", fontWeight: "800", color: "var(--text-secondary)", textTransform: "uppercase" }}>
+                Ketuntasan Nilai
+              </span>
+              <span style={{ fontSize: "0.75rem", fontWeight: "800", color: progressMetrics.gradedTotal > 0 && readiness.belowKkmCount === 0 ? "var(--success)" : "var(--primary)" }}>
+                {progressMetrics.gradedTotal > 0 ? `${progressMetrics.tuntasPct}%` : "—"}
+              </span>
+            </div>
+            <div style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--text-primary)" }}>
+              {progressMetrics.gradedTotal > 0
+                ? `${progressMetrics.tuntasCount} / ${progressMetrics.gradedTotal} siswa tuntas`
+                : "Belum ada nilai masuk"}
+            </div>
+            <div style={{ width: "100%", height: "6px", borderRadius: "999px", backgroundColor: "var(--bg-tertiary)", overflow: "hidden" }}>
+              <div style={{ width: `${progressMetrics.gradedTotal > 0 ? progressMetrics.tuntasPct : 0}%`, height: "100%", borderRadius: "999px", backgroundColor: readiness.belowKkmCount === 0 && progressMetrics.gradedTotal > 0 ? "var(--success)" : "var(--primary)" }} />
+            </div>
+            <span style={{ fontSize: "0.76rem", fontWeight: "700", color: progressMetrics.gradedTotal === 0 ? "var(--text-muted)" : readiness.belowKkmCount === 0 ? "var(--success)" : "var(--danger)" }}>
+              {progressMetrics.gradedTotal === 0
+                ? "Mulai isi nilai agar ketuntasan terhitung otomatis"
+                : readiness.belowKkmCount === 0
+                  ? "✓ Semua siswa ternilai memenuhi KKM"
+                  : `kurang ${readiness.belowKkmCount} siswa di bawah KKM`}
+            </span>
+          </Link>
+
+          {heroClass && (
+            <Link href={`/guru/kelas/${heroClass.id}?action=jurnal`} className="dash-progress-card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                <span style={{ fontSize: "0.75rem", fontWeight: "800", color: "var(--text-secondary)", textTransform: "uppercase" }}>
+                  Jurnal {heroClass.nama}
+                </span>
+                <span style={{ fontSize: "0.75rem", fontWeight: "800", color: progressMetrics.heroPertemuanTotal > 0 && progressMetrics.heroJurnalUnmarked === 0 ? "var(--success)" : "var(--primary)" }}>
+                  {progressMetrics.heroPertemuanTotal > 0 ? `${progressMetrics.heroJurnalPct}%` : "—"}
+                </span>
+              </div>
+              <div style={{ fontSize: "1.05rem", fontWeight: "800", color: "var(--text-primary)" }}>
+                {progressMetrics.heroPertemuanTotal > 0
+                  ? `${progressMetrics.heroJurnalMarked} / ${progressMetrics.heroPertemuanTotal} tercatat`
+                  : "Belum ada pertemuan"}
+              </div>
+              <div style={{ width: "100%", height: "6px", borderRadius: "999px", backgroundColor: "var(--bg-tertiary)", overflow: "hidden" }}>
+                <div style={{ width: `${progressMetrics.heroPertemuanTotal > 0 ? progressMetrics.heroJurnalPct : 0}%`, height: "100%", borderRadius: "999px", backgroundColor: progressMetrics.heroJurnalUnmarked === 0 && progressMetrics.heroPertemuanTotal > 0 ? "var(--success)" : "var(--primary)" }} />
+              </div>
+              <span style={{ fontSize: "0.76rem", fontWeight: "700", color: progressMetrics.heroPertemuanTotal === 0 ? "var(--text-muted)" : progressMetrics.heroJurnalUnmarked === 0 ? "var(--success)" : "#d97706" }}>
+                {progressMetrics.heroPertemuanTotal === 0
+                  ? "Klik untuk buat pertemuan & catat jurnal"
+                  : progressMetrics.heroJurnalUnmarked === 0
+                    ? "✓ Semua jurnal pertemuan tercatat"
+                    : `kurang ${progressMetrics.heroJurnalUnmarked} belum dicatat`}
+              </span>
+            </Link>
+          )}
+        </div>
+      )}
 
       {/* Main Grid Dashboard */}
       <div className="grid-cols-2" style={{ alignItems: "start" }}>
@@ -443,6 +1012,82 @@ export default function GuruDashboard() {
         </div>
 
       </div>
+
+      {/* Priority 6: Seksi Dokumen Siap Cetak */}
+      <section className="glass-card" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "8px" }}>
+          <div>
+            <h4 style={{ fontSize: "1.2rem", fontWeight: "700", margin: 0 }}>🖨️ Dokumen Siap Cetak</h4>
+            <p style={{ margin: "4px 0 0", fontSize: "0.82rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+              Format resmi dengan kop surat sekolah, siap tanda tangan kepala sekolah &amp; guru
+              {heroClass ? ` — pintasan aktif untuk kelas ${heroClass.nama}.` : "."}
+            </p>
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+            gap: "12px",
+          }}
+        >
+          <Link
+            href={heroClass ? `/guru/kelas/${heroClass.id}?action=export` : "/guru/kelas"}
+            className="dash-doc-card"
+          >
+            <span style={{ fontSize: "1.5rem" }}>📊</span>
+            <strong style={{ fontSize: "0.94rem", color: "var(--text-primary)" }}>Rekap Nilai &amp; Absensi</strong>
+            <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+              Lembar nilai &amp; kehadiran kelas, siap cetak PDF atau unduh Excel.
+            </span>
+            <span style={{ fontSize: "0.76rem", fontWeight: "700", color: "var(--primary)", marginTop: "auto", paddingTop: "4px" }}>
+              Buka Cetak &amp; Ekspor →
+            </span>
+          </Link>
+
+          <Link
+            href={heroClass ? `/guru/kelas/${heroClass.id}?action=jurnal` : "/guru/kelas"}
+            className="dash-doc-card"
+          >
+            <span style={{ fontSize: "1.5rem" }}>📖</span>
+            <strong style={{ fontSize: "0.94rem", color: "var(--text-primary)" }}>Jurnal Mengajar (PDF)</strong>
+            <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+              Otomatis memuat materi, status pertemuan &amp; daftar siswa tidak hadir.
+            </span>
+            <span style={{ fontSize: "0.76rem", fontWeight: "700", color: "var(--primary)", marginTop: "auto", paddingTop: "4px" }}>
+              Buka Jurnal Mengajar →
+            </span>
+          </Link>
+
+          <Link
+            href={heroClass ? `/guru/kelas/${heroClass.id}?action=qr-card` : "/guru/kelas"}
+            className="dash-doc-card"
+          >
+            <span style={{ fontSize: "1.5rem" }}>📇</span>
+            <strong style={{ fontSize: "0.94rem", color: "var(--text-primary)" }}>Kartu QR Presensi</strong>
+            <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+              Kartu identitas &amp; QR Code siswa untuk pemindaian cepat di kelas.
+            </span>
+            <span style={{ fontSize: "0.76rem", fontWeight: "700", color: "var(--primary)", marginTop: "auto", paddingTop: "4px" }}>
+              Cetak Kartu QR →
+            </span>
+          </Link>
+
+          {isWalikelas && (
+            <Link href="/guru/erapor" className="dash-doc-card">
+              <span style={{ fontSize: "1.5rem" }}>📄</span>
+              <strong style={{ fontSize: "0.94rem", color: "var(--text-primary)" }}>e-Rapor &amp; Biodata Siswa</strong>
+              <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+                Rapor Kurikulum Merdeka kelas {guruProfile.walikelas_tingkatan} {guruProfile.walikelas_rombel_nama}, cetak satuan atau massal.
+              </span>
+              <span style={{ fontSize: "0.76rem", fontWeight: "700", color: "var(--primary)", marginTop: "auto", paddingTop: "4px" }}>
+                Buka e-Rapor →
+              </span>
+            </Link>
+          )}
+        </div>
+      </section>
     </div>
     </>
   );
